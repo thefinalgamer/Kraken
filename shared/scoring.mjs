@@ -363,10 +363,39 @@ export const fallbackPoints = (type) => UNRATED_FALLBACK[type] ?? 2;
  *    reason: it is a placeholder, never worth farming, and it is replaced by the
  *    real price the moment Sony publishes one.
  *
+ * 4. A GAME A MOD HAS LOCKED pays nothing at all, whatever any of the above
+ *    would have said. That is the escape hatch for the one thing rarity
+ *    genuinely cannot measure - see the note on `opts.locked` below.
+ *
  * @param {Array<{type:string, rate:number|null}>} trophies - every trophy in the game
+ * @param {object} [opts] - { locked } to force the whole game to zero
  * @returns the same objects with `points` and `estimated` set
  */
-export function scoreGameTrophies(trophies, cfg = DEFAULT_SCORING, local = null) {
+export function scoreGameTrophies(trophies, cfg = DEFAULT_SCORING, local = null, opts = {}) {
+  /**
+   * A LOCKED GAME PAYS NOTHING, AND NOTHING BELOW GETS A VOTE.
+   *
+   * The one case rarity cannot see. Stroke The Cat: 71 base trophies nobody
+   * could fail, and three DLC bronzes at 0.1% worth 1,080 points between them,
+   * because PSN measures a DLC trophy against everyone who owns the BASE GAME.
+   * 0.1% there does not mean "0.1% could do it", it means "99.9% never bought
+   * the kitten pack" - purchases, not difficulty. See migration 044 and
+   * claude/shovelware-dlc-loophole.md.
+   *
+   * FIRST, before anything else in this function, and that placement is the
+   * point. The unrated path below hands out fallbackPoints() to a game with no
+   * rarity at all, and the floor hands out 1 to every trophy in a game that
+   * contains something hard. Either would quietly pay a locked game through a
+   * side door. A lock that can be routed around is not a lock.
+   *
+   * `estimated: false` because the game is not unpriced, it is priced at zero
+   * deliberately - `estimated` sets games.estimated, which makes the scan
+   * re-check the game every three days looking for rarity that will not help.
+   */
+  if (opts.locked) {
+    return trophies.map((t) => ({ ...t, points: 0, estimated: false, locked: true }));
+  }
+
   const anyRated = trophies.some((t) => !isUnrated(t.rate));
 
   if (!anyRated) {

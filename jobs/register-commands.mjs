@@ -126,6 +126,25 @@ const commands = [
         required: false,
       },
       {
+        /*
+         * SWITCHING A GAME'S POINTS OFF.
+         *
+         * The escape hatch for the one thing rarity cannot measure: a trivial
+         * game whose unbought DLC reads as ultra-rare, so PSN prices "nobody
+         * bought the pack" as if it were "nobody could do it". Stroke The Cat
+         * paid 1,151 points for 74 trophies anybody could earn in an evening.
+         * See migration 044.
+         *
+         * A boolean rather than a note, because unlike every other field here
+         * there is nothing to say about it. Either the game is junk or it is
+         * not, and False puts it straight back.
+         */
+        name: 'shovelware',
+        description: 'Switch this game\'s points off entirely. False turns them back on',
+        type: 5,
+        required: false,
+      },
+      {
         // A separate field rather than asking mods to write the date into the
         // note. Prose cannot be counted down from, and the countdown is the
         // entire reason this exists: "dead" is a warning, "12 days left" is a

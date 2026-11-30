@@ -146,6 +146,24 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
   // -- 3. re-price the trophies ---------------------------------------------
   // The same call the rescore makes, on the same inputs, so the two jobs cannot
   // disagree about what a trophy is worth depending on which one ran last.
+  //
+  // THE LOCK HAS TO BE READ HERE TOO, for exactly that reason. This job runs at
+  // the end of every scan session; the rescore runs nightly. If only one of
+  // them honoured migration 044, a locked game would come back to life the
+  // moment anybody who owns it ran /update, and go quiet again by morning.
+  //
+  // It also makes the lock self-healing: a locked game that gains a DLC trophy
+  // mid-scan is re-zeroed before the member's card is even drawn.
+  const locked = new Set();
+  for (const chunk of chunks) {
+    const rows = await db.query(
+      `SELECT np_comm_id FROM games
+        WHERE points_locked = 1 AND np_comm_id IN (${chunk.map(() => '?').join(',')})`,
+      chunk,
+    );
+    for (const r of rows) locked.add(r.np_comm_id);
+  }
+
   const pointsByGame = new Map();
   const writes = [];
   let repriced = 0;
@@ -169,6 +187,7 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
           started: started.get(row.np_comm_id) ?? 0,
           earned: new Map(defs.map(([id]) => [id, earned.get(key(row.np_comm_id, id)) ?? 0])),
         },
+        { locked: locked.has(row.np_comm_id) },
       );
       pointsByGame.set(row.np_comm_id, new Map(scored.map((t) => [t.id, t.points])));
 

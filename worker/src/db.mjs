@@ -378,6 +378,52 @@ export async function setUnobtainable(env, title, { on, note, by, closesAt = nul
   return rows.length;
 }
 
+/**
+ * Switch a game's points off, or back on, across every edition of a title.
+ *
+ * THE ONE THING RARITY CANNOT SEE. Stroke The Cat: 93% of owners platinum it,
+ * and it pays 1,151 points because three DLC bronzes sit at 0.1% - which is
+ * not "0.1% could do it" but "99.9% never bought the kitten pack". PSN
+ * denominates a DLC trophy against base-game owners, so for shovelware the
+ * figure measures purchases and nothing else. See migration 044.
+ *
+ * EVERY EDITION, matched on title, like setUnobtainable and renameGame and for
+ * the same reason: Stroke The Cat ships as a PS4 list and a PS5 list, and
+ * zeroing one while the other keeps paying is not a fix, it is a confusing
+ * half of one. A chosen version scopes it to that list, for the rare case
+ * where only one stack carries the junk DLC.
+ *
+ * IT DOES NOT TOUCH POINTS ITSELF. This sets a flag; scoreGameTrophies() reads
+ * it and the rescore and the settle do the arithmetic. Writing max_points here
+ * would be the hand-edit-loses-to-the-next-job bug that title_locked exists to
+ * prevent, in reverse.
+ *
+ * Returns how many editions were touched, so the reply can say "all 2
+ * editions" - which is how a mod finds out the PS4 stack existed.
+ */
+export async function setPointsLocked(env, title, { on, by, npCommId = null }) {
+  const scoped = Boolean(npCommId);
+  const where = scoped ? 'np_comm_id = ?' : 'title = ? COLLATE NOCASE';
+  const keyValue = scoped ? npCommId : title;
+
+  const rows = await all(
+    env,
+    `SELECT np_comm_id, title, platform, max_points FROM games WHERE ${where}`,
+    [keyValue],
+  );
+  if (!rows.length) return [];
+
+  await env.DB.prepare(
+    `UPDATE games
+        SET points_locked = ?, points_locked_by = ?, points_locked_at = ?
+      WHERE ${where}`,
+  )
+    .bind(on ? 1 : 0, on ? String(by ?? '') || null : null, on ? Date.now() : null, keyValue)
+    .run();
+
+  return rows;
+}
+
 /** Flag or clear ONE trophy. Returns whether a row actually moved. */
 export async function setTrophyUnobtainable(env, npCommId, trophyId, { on, note, by }) {
   const res = await env.DB.prepare(

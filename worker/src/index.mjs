@@ -176,6 +176,7 @@ async function handleCommand(interaction, env, ctx) {
     case 'flag':       return flagGame(interaction, env, userId, {
       title: opt('game'), note: opt('note'), closes: opt('closes'),
       version: opt('version'), trophy: opt('trophy'), rename: opt('namechange'),
+      shovelware: opt('shovelware'),
     });
     case 'supporter':  return setSupporterStar(interaction, env, opt('member'), opt('months'));
     case 'faq':        return faq(env);
@@ -1774,7 +1775,7 @@ async function flagTrophy(env, userId, { match, edition, trophyId, note, closesA
 }
 
 
-async function flagGame(interaction, env, userId, { title, note, closes, version, trophy, rename }) {
+async function flagGame(interaction, env, userId, { title, note, closes, version, trophy, rename, shovelware }) {
   // MANAGE_MESSAGES, not MANAGE_GUILD.
   //
   // Martin made JFL__Leon a mod and he still could not run this. The gate was
@@ -1942,6 +1943,91 @@ async function flagGame(interaction, env, userId, { title, note, closes, version
             ),
           ],
           undo ? COLOR.grey : COLOR.green,
+        ),
+      ],
+      { ephemeral: true },
+    );
+  }
+
+  /**
+   * SWITCHING A GAME'S POINTS OFF. `/flag <game> shovelware:True`
+   *
+   * Martin, 30 November, on Stroke The Cat: *"its shovelware and needs the
+   * points fixing"*, and he was right. 93% of owners platinum it and it still
+   * paid 1,151 points, because three DLC bronzes sit at 0.1% - which is not
+   * "0.1% could do it" but "99.9% never bought the kitten pack". PSN
+   * denominates a DLC trophy against base-game owners, so for shovelware that
+   * figure measures purchases and nothing else, and no rarity rule can tell
+   * the two apart. Migration 044 has the whole working.
+   *
+   * MOD LEVEL, like the rest of this command, which is what was asked for -
+   * *"mods cna just flag it and make it nill ?"*. Worth knowing that it is a
+   * different KIND of authority from the unobtainable flag beneath it: that
+   * one is a factual claim a mod can be checked on, this one is a judgement
+   * that takes points off members who already earned them. If that ever turns
+   * out to want narrowing, it is the same owner gate the rename above uses,
+   * and nothing else changes.
+   */
+  if (shovelware != null) {
+    /**
+     * NOT ALONGSIDE A FLAG, for the reason the rename gives: a mod who passes
+     * two things and gets one of them silently has been lied to.
+     */
+    if (clean || String(closes ?? '').trim() || String(trophy ?? '').trim() || wantsRename) {
+      return errorReply(
+        'One thing at a time. `shovelware:` switches a game\'s points off and nothing else, ' +
+          'so run it on its own.',
+      );
+    }
+
+    const lock = shovelware === true || String(shovelware).toLowerCase() === 'true';
+    let touched;
+    try {
+      touched = await db.setPointsLocked(env, match.title, {
+        on: lock,
+        by: String(userId),
+        npCommId: edition?.np_comm_id ?? null,
+      });
+    } catch (err) {
+      // The seatbelt every migration-backed feature since 019 carries.
+      if (/points_locked|no such column/i.test(String(err?.message ?? ''))) {
+        return errorReply(
+          'The shovelware columns are not in the database yet. Run migration ' +
+            '`044-shovelware-lock.sql` and try again.',
+        );
+      }
+      throw err;
+    }
+
+    if (!touched.length) return errorReply(`I have no game called **${md(match.title)}**.`);
+
+    const scope = edition
+      ? ` on **${md(edition.platform ?? 'PlayStation')}** only.`
+      : touched.length > 1
+        ? ` - all **${touched.length}** editions of the title.`
+        : '.';
+    const was = touched.reduce((n, g) => n + (Number(g.max_points) || 0), 0);
+
+    return reply(
+      [
+        container(
+          [
+            text(
+              (lock
+                ? `### Points switched off\n**${md(match.title)}** no longer pays${scope}`
+                : `### Points switched back on\n**${md(match.title)}** scores normally again${scope}`) +
+                (lock && was
+                  ? `\n\nIt was worth **${was.toLocaleString('en-GB')}** points.`
+                  : '') +
+                '\n\n-# Nothing has moved yet. Run Actions -> Admin -> rescore to re-price ' +
+                'the board, then the change shows everywhere.' +
+                (lock
+                  ? '\n-# It also stops counting toward completion, in both directions.' +
+                    '\n-# `/flag <game> shovelware:False` puts it back.'
+                  : ''),
+            ),
+          ],
+          lock ? COLOR.grey : COLOR.green,
         ),
       ],
       { ephemeral: true },

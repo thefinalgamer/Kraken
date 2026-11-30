@@ -80,6 +80,16 @@ CREATE TABLE IF NOT EXISTS games (
   -- know which symbols Sony put in a name. Written by searchKey() in
   -- shared/search.mjs, never by SQL. See migrations/043-title-search.sql.
   title_search      TEXT,
+  -- A mod has switched this game's points off. The escape hatch for the one
+  -- thing rarity cannot measure: a trivial game whose unbought DLC reads as
+  -- ultra-rare, because PSN denominates a DLC trophy against base-game owners
+  -- and so prices "nobody bought the pack" as "nobody could do it".
+  -- scoreGameTrophies() returns zero for every trophy in a locked game, so
+  -- max_points falls to 0 on its own and migration 003's completion rule then
+  -- drops it out of completion too. See migrations/044-shovelware-lock.sql.
+  points_locked     INTEGER NOT NULL DEFAULT 0,
+  points_locked_by  TEXT,                 -- discord id of whoever said so
+  points_locked_at  INTEGER,
   refreshed_at      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_games_title     ON games(title);

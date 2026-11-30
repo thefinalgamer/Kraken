@@ -1,0 +1,70 @@
+-- Switching a game's points off by hand, because rarity cannot see this one.
+--
+-- THE REPORT. Martin, 30 November, with a link to Stroke The Cat: "found this
+-- game stroke the car, its shovleware and needs the points fixing" and "its
+-- click 500 times for a trophy its really easy".
+--
+-- He was right, and the cause is not what it looks like. See
+-- claude/shovelware-dlc-loophole.md for the full working. The short version:
+--
+--   base game  71 trophies, rarest 93%        71 points
+--   DLC         3 trophies, all at 0.1%    1,080 points
+--
+-- Three bronzes called "25 Kitten Strokes", "50 Kitten Strokes" and "100
+-- Kitten Strokes" carry 94% of the game. 93% of owners platinum it.
+--
+-- WHY THE CURVE CANNOT CATCH IT. PSN denominates a DLC trophy's earn rate
+-- against everyone who owns the BASE GAME, not against people who own the DLC.
+-- So 0.1% does not mean "0.1% could do it", it means "99.9% never bought the
+-- kitten pack". The number measures purchases, not difficulty, and no rarity
+-- rule can tell those apart. It is the blind spot scoring-model.md section 7
+-- already names: "cheap games bought in a sale and never played show low rates
+-- and score points they may not deserve".
+--
+-- Worse, those 0.1% trophies also satisfy the "contains one trophy under 50%"
+-- gate, which switches the floor on for all 71 trivial base trophies. Without
+-- the DLC they would score nothing at all.
+--
+-- WHY A FLAG AND NOT A RULE. A renormalising rule was designed and rejected on
+-- measurement. The whole exposure is TEN GAMES and about 5,000 points, held by
+-- four members, none of whom loses more than 0.46% of their score. A rule
+-- correcting DLC rarity would touch every DLC trophy on the board, which
+-- section 2 says is where most real value lives. Enormous blast radius for a
+-- rounding error.
+--
+-- And the series polices itself already. RobThanatos owns 118 "Stroke The X"
+-- games; only 10 score anything. Every one WITHOUT a DLC pack is already worth
+-- exactly zero, because nothing in it is under 50% and the floor never fires.
+-- Flagging these ten puts them back in line with their own siblings rather
+-- than inventing a new rule.
+--
+-- WHAT THE FLAG DOES. scoreGameTrophies() returns zero for every trophy in a
+-- locked game. games.max_points is the sum of its trophies, so it falls to 0
+-- on its own in the rescore and the settle. Migration 003 section 8 then drops
+-- max_points = 0 games out of completion in BOTH directions, so a locked game
+-- stops paying points AND stops being a free completion boost. That second
+-- half is the one that actually matters for shovelware.
+--
+-- REVERSIBLE, AND AUDITED. Clearing the flag restores the points on the next
+-- rescore; nothing is destroyed. points_locked_by and points_locked_at exist
+-- so there is always an answer to "who zeroed my game".
+--
+-- NOT THE SAME THING AS unobtainable. That flag is a factual claim a mod can
+-- be checked on - the servers closed. This one is a judgement that removes
+-- points from members who already earned them. It is mod-level like the rest
+-- of /flag, which is what Martin asked for; moving it to owner-only is one
+-- line in flagGame() if that ever turns out to be wrong.
+--
+-- TO USE IT:  /flag <game> shovelware:True      then Actions -> Admin -> rescore
+--
+-- TO READ IT, in the D1 console:
+--
+--   SELECT title, max_points, points_locked_by,
+--          datetime(points_locked_at / 1000, 'unixepoch') AS locked
+--     FROM games WHERE points_locked = 1 ORDER BY title;
+
+ALTER TABLE games ADD COLUMN points_locked INTEGER NOT NULL DEFAULT 0;
+
+ALTER TABLE games ADD COLUMN points_locked_by TEXT;
+
+ALTER TABLE games ADD COLUMN points_locked_at INTEGER;

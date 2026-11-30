@@ -187,6 +187,16 @@ async function writeLocalCounts({ earned, started }) {
 async function rescoreTrophies(local) {
   const startedAt = Date.now();
   const games = await db.query('SELECT np_comm_id FROM games ORDER BY np_comm_id');
+
+  /**
+   * Games a mod has switched off, loaded once rather than joined per page.
+   *
+   * There are ten of them, so this is a handful of strings in a Set against a
+   * column added to 26,000 rows of page query. See migration 044.
+   */
+  const lockedRows = await db.query('SELECT np_comm_id FROM games WHERE points_locked = 1');
+  const locked = new Set(lockedRows.map((r) => r.np_comm_id));
+  if (locked.size) console.log(`${locked.size} game(s) locked to zero by a mod.`);
   console.log(`re-scoring ${games.length} games`);
 
   let changedTrophies = 0;
@@ -256,6 +266,7 @@ async function rescoreTrophies(local) {
               ),
             }
           : null,
+        { locked: locked.has(row.np_comm_id) },
       );
       const wasByeId = new Map(defs.map(([id, , , pts]) => [id, pts ?? 0]));
 

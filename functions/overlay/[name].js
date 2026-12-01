@@ -858,8 +858,16 @@ const FAIL_REFRESH = PIN_REFRESH;
 
 /**
  * And write down WHY, because "it disappears sometimes" is not something
- * anybody can act on. Migration 041; `DROP TABLE overlay_errors` when we are
- * done with it.
+ * anybody can act on. Migration 041.
+ *
+ * KEPT RATHER THAN RETIRED, 1 December 2026. It was written as a temporary
+ * hunt for Leon's vanishing bar and it caught nothing: empty after seven weeks
+ * and something like two million renders. That is not a reason to delete it.
+ * It writes only when this handler catches, which is never, so it costs
+ * nothing standing here, and the day the overlay does start throwing the table
+ * already exists instead of needing the fault reproduced first. 039's
+ * panel_log was retired the same day precisely because it was the opposite: a
+ * row a minute, forever, long after its question was answered.
  *
  * ONE ROW PER MEMBER PER MINUTE. This runs on a page that refreshes every ten
  * seconds, so without the primary key doing the throttling a single broken

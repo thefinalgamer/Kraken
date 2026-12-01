@@ -20,7 +20,7 @@
 import { verifyExtensionToken } from '../_lib/twitch-jwt.js';
 import { secureUrl } from '../_lib/page.js';
 import {
-  VOTE_SOURCES, RESULT_SHOWN_MS, parseOptions, tally, voterId, idShape,
+  VOTE_SOURCES, RESULT_SHOWN_MS, parseOptions, tally, voterId,
 } from '../../shared/votes.mjs';
 
 const HEADERS = {
@@ -131,41 +131,21 @@ async function state(env, member, voter, now = Date.now()) {
   };
 }
 
-/**
- * WRITE DOWN WHAT TWITCH ACTUALLY SENT. Temporary; migration 039 explains why
- * and how to read it, and `DROP TABLE panel_log` removes it.
+/*
+ * THE PANEL DIAGNOSTIC THAT USED TO LIVE HERE IS GONE, 1 December 2026.
  *
- * Three viewers get "Log in to Twitch to vote" while signed in, and every guess
- * so far has been wrong - ad blocker, VPN, antivirus, hard refresh, and Firefox
- * tracking protection all ruled out by UncleUrbi in turn. The token carries more
- * than the opaque id, so this records the rest of it and lets the data say what
- * the guessing could not.
+ * Migration 039 added `panel_log` because three signed-in viewers were being
+ * told to log in and five plausible theories had already been wrong - ad
+ * blocker, VPN, antivirus, hard refresh, Firefox tracking protection, all
+ * ruled out by UncleUrbi in turn. It found the real cause in about a minute:
+ * a row reading `anon` with the prefix `U`, which cannot happen if the rule is
+ * right. `voterId()` was refusing ids Twitch genuinely issues.
  *
- * NEVER THROWS AND NEVER WAITED ON. A diagnostic that can break the panel it is
- * diagnosing is worse than no diagnostic. No table yet, D1 busy, anything at
- * all: it is swallowed and the vote goes on exactly as before.
+ * The fix is live and confirmed, so the table and the write have both been
+ * retired. The history is kept in migrations 039 and 040 and in voterId()'s
+ * own comment, and the regression test for Urbi's id shape is still in
+ * test/votes.test.mjs, which is the part that actually stops it coming back.
  */
-function note(env, claims, voter) {
-  const id = String(claims?.opaque_user_id ?? '');
-  return env.DB.prepare(
-    `INSERT OR IGNORE INTO panel_log
-       (minute, channel, kind, prefix, role, unlinked, has_user, shape, len)
-     VALUES (?,?,?,?,?,?,?,?,?)`,
-  )
-    .bind(
-      Math.floor(Date.now() / 60000),
-      String(claims?.channel_id ?? ''),
-      voter ? 'known' : 'anon',
-      id.slice(0, 1) || '?',
-      String(claims?.role ?? ''),
-      claims?.is_unlinked ? 1 : 0,
-      claims?.user_id ? 1 : 0,
-      idShape(id),
-      id.length,
-    )
-    .run()
-    .catch(() => {});
-}
 
 async function context(request, env) {
   if (!env.TWITCH_EXTENSION_SECRET) return { error: json({ error: 'votes are not set up' }, 503) };
@@ -174,7 +154,6 @@ async function context(request, env) {
   const channel = String(claims.channel_id);
   if (!/^\d{1,20}$/.test(channel)) return { error: json({ error: 'bad channel' }, 400) };
   const voter = voterId(claims.opaque_user_id);
-  await note(env, claims, voter);
   const member = await env.DB.prepare(MEMBER).bind(channel).first().catch(() => null);
   if (!member) return { error: json({ vote: null }) };
   return { member, voter };

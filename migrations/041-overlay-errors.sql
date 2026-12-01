@@ -1,3 +1,36 @@
+-- KEPT, 1 December 2026. It was written as a temporary diagnostic; it has
+-- turned out to be a canary, and that is a better job for it.
+--
+-- WHAT IT FOUND: nothing, in seven weeks. The table is empty. The overlay
+-- renders somewhere near 44,000 times a day (every open OBS browser source
+-- refreshes every sixty seconds, ten when the bar is live), so that is roughly
+-- two million renders without a single thrown error.
+--
+-- READ THAT CAREFULLY, THOUGH, because the obvious conclusion is not available.
+-- The fix and the instrument shipped in the SAME push on 13 October: the
+-- recovery-speed change, the doorbell throttle and the pin/cabinet work all
+-- went out alongside this table. So "it never threw" and "it stopped throwing
+-- the moment we started watching" are indistinguishable from here, and nothing
+-- in this file can separate them. Instrument first, fix second, or you learn
+-- nothing from either. (The original note below predicted an empty table would
+-- mean "the sixty second gap all along" - that cannot be right either, since
+-- the gap only happens after a throw, on the empty error page.)
+--
+-- WHAT IS CERTAIN: whatever Leon was seeing, it was not a crash. The overlay
+-- was rendering successfully and showing the wrong thing, which is what the pin
+-- and cabinet work addressed. Martin, 1 December: "the overlay bug we already
+-- fixed and no one has moaned about it since".
+--
+-- WHY IT STAYS RATHER THAN BEING DROPPED. It only writes when the overlay
+-- throws, which is never, so it costs nothing - unlike 039's panel_log, which
+-- wrote a row a minute forever and has been retired. A table that is silent
+-- until something breaks is not clutter, it is the thing you want to already
+-- exist the day it does. The alternative is reproducing the fault first, which
+-- is exactly the position this was written to escape.
+--
+-- Everything below is the original note, left as written - including its
+-- closing instruction to drop the table, which the decision above supersedes.
+--
 -- A TEMPORARY DIAGNOSTIC. Drop it once the question below is answered.
 --
 -- THE QUESTION. JFL__Leon, 9 October: "everytime he earns a trophy his overlay

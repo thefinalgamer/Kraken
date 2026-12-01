@@ -104,13 +104,42 @@ WORKER_BASE_URL = "https://platinum-intel.martinleewilkinson1992.workers.dev"
 #                             Everything else carries on working.
 
 # Worker logs. Off by default, which means the first time something goes wrong
-# in production there is nothing to read — you turn it on, then have to
-# reproduce the fault. Cheap enough to leave on: 20 million log events are
-# included, and this Worker serves a few hundred requests a month.
+# in production there is nothing to read: you turn it on, then have to
+# reproduce the fault. Still worth leaving on, and the numbers now say so
+# properly rather than from a guess.
+#
+# THE PRICING CHANGED ON 1 DECEMBER 2026. Observability moved from an allowance
+# of log EVENTS to GB ingested plus GB-month stored, so the note that used to
+# sit here ("20 million log events are included") no longer describes anything
+# that exists. Workers Paid now includes 50 GB ingested and 10 GB-month stored
+# per cycle, then $0.25 per extra GB and $0.10 per extra GB-month.
+#
+# MEASURED ON THE DAY IT CHANGED: 1.15 GB across 574,500 events in thirteen
+# days, projecting to roughly 2.6 GB a month. That is about 5% of the
+# allowance and a bill of zero, so there is twenty times the headroom.
+#
+# THE OLD NOTE ALSO SAID "a few hundred requests a month" AND WAS OUT BY FOUR
+# THOUSAND TIMES. The real figure is near 1.3 million, a flat thirty a minute
+# around the clock, and it is the overlay doorbell: every OBS browser source
+# that is open rings GET /poll/<psn online id> on each refresh, sixty seconds
+# apart when idle and ten when the bar is live. Thirty-odd overlays sitting in
+# scenes nobody has switched to is the whole of it. Almost every one is a row
+# read and a refusal, which is exactly what the doorbell was built to be, but
+# it is still an invocation and it still logs.
+#
+# SO invocation_logs IS THE LEVER if this ever needs cutting, not
+# head_sampling_rate. It writes a line per request whether or not the code logs
+# anything, and the doorbell is very nearly all of the requests; turning it off
+# keeps every explicit console.log in the worker. Do not reach for it while the
+# bill is zero. Being blind in production has cost this project more than this
+# line item ever will.
 #
 # Set here rather than in the dashboard because `wrangler deploy` overwrites
-# dashboard observability settings with whatever this file says — so a dashboard
-# toggle would silently switch itself back off on the next push.
+# dashboard observability settings with whatever this file says, so a dashboard
+# toggle would silently switch itself back off on the next push. Pages is the
+# other way round: it deploys through Cloudflare's git integration, nothing in
+# this repo touches its settings, and as of 1 December it ingests nothing at
+# all: Workers Logs is 100% of the account's usage.
 [observability]
 enabled = true
 head_sampling_rate = 1

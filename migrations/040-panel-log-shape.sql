@@ -1,3 +1,7 @@
+-- RETIRED 1 DECEMBER 2026, with 039. See that file for how it ended.
+--
+--   DROP TABLE panel_log;
+--
 -- Two more columns on the temporary diagnostic from 039, to confirm the fix.
 --
 -- 039 CAUGHT THE BUG IMMEDIATELY: a row reading `anon` with the prefix `U` on

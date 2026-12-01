@@ -128,9 +128,16 @@ export const voterId = (opaqueUserId) => {
  * The SHAPE of an opaque id: letters become `a`, digits become `9`, and
  * anything else is left as itself. `U15185913` reads `U99999999`.
  *
- * For the diagnostic only, and it exists so that a question like "what is in
- * these ids" can be answered without storing anybody's id. It is the difference
- * between knowing there is a hyphen in there and knowing who that is.
+ * It exists so that a question like "what is actually in these ids" can be
+ * answered without storing anybody's id - the difference between knowing there
+ * is a hyphen in there and knowing whose hyphen it is.
+ *
+ * NOTHING CALLS THIS ANY MORE. Migration 039's panel_log was its only caller
+ * and both were retired on 1 December 2026, two months after the voterId fix
+ * went quiet. Kept rather than deleted because the question it answers is the
+ * one that gets asked the moment Twitch changes the id format again, and
+ * rewriting it under pressure is how the first fortnight went. Delete it
+ * freely if it is still unused in a year.
  */
 export const idShape = (opaqueUserId) => {
   const id = String(opaqueUserId ?? '').slice(0, 80);

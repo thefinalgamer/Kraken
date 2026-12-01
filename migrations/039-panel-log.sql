@@ -1,3 +1,20 @@
+-- RETIRED 1 DECEMBER 2026. It worked, and it is gone.
+--
+--   DROP TABLE panel_log;
+--
+-- It answered its question in about one minute: a row reading `anon` with the
+-- prefix `U` on it, which cannot happen if the rule is right. The cause was
+-- `voterId()` refusing ids Twitch genuinely issues (see 040). The fix went
+-- live on 13 October, UncleUrbi could vote the same day, and nobody has
+-- reported it since.
+--
+-- The write in functions/api/vote.js is gone too, along with its two tests.
+-- What survives is the regression test for Urbi's id shape in
+-- test/votes.test.mjs, which is the bug rather than the instrument, and
+-- idShape() in shared/votes.mjs, kept for the next time Twitch moves.
+--
+-- Everything below is the original note, left as written.
+--
 -- A TEMPORARY DIAGNOSTIC. Drop it once the question below is answered.
 --
 -- THE QUESTION. Three viewers - JoJo, UncleUrbi and GD - get "Log in to Twitch

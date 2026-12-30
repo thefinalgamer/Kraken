@@ -724,18 +724,17 @@ a{color:inherit}
    column; a band that runs edge to edge with its own surface is the thing
    every site has at the top, and the eye knows what it is before reading it.
 
-   The logo still sits dead centre of the PAGE — three equal columns rather
-   than flex, so it cannot drift when one side has more links than the other. */
+   Logo left, links right, lined up with the edges of what is underneath. It
+   used to be centred, which suited a round mark and does not suit a wide one. */
 header.top{
   background:linear-gradient(180deg,#0e1a1d,#0b1517);
   border-bottom:1px solid var(--edge);margin-bottom:30px;
 }
 .topin{
-  max-width:1080px;margin:0 auto;padding:20px clamp(12px,3vw,24px);
-  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;
+  max-width:1280px;margin:0 auto;padding:19px clamp(12px,3vw,24px);
+  display:flex;align-items:center;justify-content:space-between;gap:12px 24px;
 }
 header.top nav{display:flex;gap:30px;align-items:center;min-width:0}
-header.top nav.r{justify-content:flex-end}
 header.top nav a,header.top nav span{
   font-size:15px;font-weight:500;letter-spacing:.015em;text-decoration:none;white-space:nowrap;
 }
@@ -746,20 +745,15 @@ header.top nav a.on{color:var(--kraken);font-weight:600}
    than a label that says it is coming. */
 header.top nav .soon{color:var(--faint);cursor:default;opacity:.55}
 
-.mark{
-  display:flex;align-items:center;gap:13px;text-decoration:none;justify-self:center;
-}
-/* No CSS ring around it — the artwork brings its own, and two concentric
-   circles at this size is mud. */
-.mark img{width:60px;height:60px;flex:0 0 60px;display:block}
-.mark b{font-size:26px;font-weight:700;letter-spacing:-.015em}
+.mark{display:flex;align-items:center;gap:14px;text-decoration:none;flex:0 0 auto}
+.mark img{width:69px;height:58px;display:block}
+.mark img.word{width:118px;height:38px}
 .stats{color:var(--soft);font-size:13.5px;font-variant-numeric:tabular-nums}
 @media (max-width:720px){
-  .topin{grid-template-columns:1fr;justify-items:center;gap:12px;padding:16px}
-  header.top nav{order:2;gap:22px} header.top nav.r{order:3;justify-content:center}
-  .mark{order:1}
-  .mark img{width:48px;height:48px;flex:0 0 48px}
-  .mark b{font-size:22px}
+  .topin{flex-direction:column;padding:16px}
+  header.top nav{gap:8px 18px;flex-wrap:wrap;justify-content:center}
+  .mark img{width:57px;height:48px}
+  .mark img.word{width:99px;height:32px}
 }
 
 .tablewrap{overflow-x:auto;border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
@@ -2017,7 +2011,7 @@ p.warn.dead.whole b{color:#ff8e86}
    the only page on the site shaped this way, which is deliberate rather than an
    oversight: a door and a room do not need the same furniture. */
 .wrap.bare{padding-top:7vh}
-.doormark{width:132px;height:132px;display:block;margin:0 auto}
+.doormark{width:157px;height:132px;display:block;margin:0 auto}
 .doornav{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:8px 0 0}
 .doornav a,.doornav span{
   padding:11px 22px;border-radius:10px;border:1px solid var(--edge);text-decoration:none;
@@ -2878,8 +2872,8 @@ footer b{color:var(--soft);font-weight:500}
 /**
  * ONE list of what this site has, rendered two ways.
  *
- * The header splits it left and right around the logo; the front page draws the
- * same four as buttons. Keeping it as a single array means a page can never
+ * The header lists it beside the logo; the front page draws the same ones as
+ * buttons. Keeping it as a single array means a page can never
  * exist in one navigation and not the other, which is exactly the bug that
  * turns up six months later when somebody adds a route in a hurry.
  */
@@ -3026,9 +3020,6 @@ export const boardTabs = (here) => {
   </nav>`;
 };
 
-const NAV_LEFT = NAV.slice(0, 2);
-const NAV_RIGHT = NAV.slice(2);
-
 /**
  * `rel="noopener noreferrer"` on the outbound link is not superstition: without
  * noopener the page we open gets a handle on ours through window.opener and can
@@ -3092,7 +3083,7 @@ export const navButtons = () =>
 export const SITE = 'https://platinumintel.co.uk';
 
 export function page({
-  title, body, description = '', here = '', bare = false, card = '/og.png',
+  title, body, description = '', here = '', bare = false, card = '/og.png?v=2',
 }) {
   return `<!doctype html>
 <html lang="en">
@@ -3114,8 +3105,8 @@ ${description ? `<meta property="og:description" content="${esc(description)}">`
 <meta name="twitter:title" content="${esc(title)}">
 ${description ? `<meta name="twitter:description" content="${esc(description)}">` : ''}
 <meta name="twitter:image" content="${esc(SITE)}${esc(card)}">
-<link rel="icon" href="/Kraken.png" type="image/png">
-<link rel="apple-touch-icon" href="/Kraken.png">
+<link rel="icon" href="/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <style>${STYLES}</style>
 </head>
 <body>
@@ -3125,16 +3116,15 @@ ${
     ? ''
     : `<header class="top">
   <div class="topin">
-    <nav class="l">${navLinks(NAV_LEFT, here)}</nav>
-    <a class="mark" href="/" aria-label="Kraken home"><img src="/Kraken.png" alt="" width="60" height="60"><b>Kraken</b></a>
-    <nav class="r">${navLinks(NAV_RIGHT, here)}</nav>
+    <a class="mark" href="/" aria-label="Platinum Intel home"><img src="/logo-mark.png" alt="" width="69" height="58"><img class="word" src="/logo-word.png" alt="" width="118" height="38"></a>
+    <nav>${navLinks(NAV, here)}</nav>
   </div>
 </header>`
 }
 <div class="wrap${bare ? ' bare' : ''}">
   ${body}
   <div class="credit">
-    <span class="legal">Kraken is a fan project and is not affiliated with,<br>
+    <span class="legal">Platinum Intel is a fan project and is not affiliated with,<br>
       endorsed by or connected to Sony or PlayStation.</span>
     <span class="by">Brought to you by <a href="https://happysquidstudios.com"
       target="_blank" rel="noopener noreferrer">Happy Squid Studios</a>

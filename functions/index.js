@@ -471,10 +471,10 @@ export async function onRequestGet({ env }) {
 
   const body = `
     <section class="hero home">
-      <img class="doormark" src="/Kraken.png" alt="Kraken" width="132" height="132">
+      <img class="doormark" src="/logo-mark.png" alt="" width="157" height="132">
       <h1>The trophy board for <span>Platinum Intel</span></h1>
       <p class="lede">
-        Kraken scores your PlayStation trophies on how <b>hard</b> they are, not how many
+        Your PlayStation trophies are scored on how <b>hard</b> they are, not how many
         you have. Easy trophies pay nothing, rare ones pay properly, and a game is worth
         more while people here are still stuck on it.
       </p>
@@ -592,7 +592,7 @@ export async function onRequestGet({ env }) {
 
   return html(
     page({
-      title: 'Kraken',
+      title: 'Platinum Intel',
       /**
        * THIS IS THE UNFURL TEXT, so it is written for somebody who has not been
        * here before: what the place is and how big it is. The count comes from

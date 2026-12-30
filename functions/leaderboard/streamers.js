@@ -279,7 +279,7 @@ export async function onRequestGet({ env }) {
                'as earned but not yet as points. They start paying the moment the game is priced.<br>'
              : ''
          }
-         To appear here, run <b>/twitch</b> in the Discord so Kraken knows when you are live.
+         To appear here, run <b>/twitch</b> in the Discord so the bot knows when you are live.
          Nothing earned before you did that can be counted, because PSN does not say what was
          on screen.
        </footer>
@@ -292,14 +292,14 @@ export async function onRequestGet({ env }) {
        <div class="tablewrap">
          <p class="empty">
            No trophies have been earned on stream yet. Run <b>/twitch</b> in the Discord so
-           Kraken knows when you are live, then go and stream. A 0 viewer stream counts.
+           the bot knows when you are live, then go and stream. A 0 viewer stream counts.
          </p>
        </div>
        </div>`;
 
   return html(
     page({
-      title: 'Streamers · Kraken',
+      title: 'Streamers · Platinum Intel',
       description:
         'The Platinum Intel streamers board. Only trophies earned live on Twitch count, priced the same way as the all-time board.',
       here: 'board',

@@ -267,7 +267,7 @@ export async function onRequestGet({ env, request }) {
 
   return html(
     page({
-      title: 'Contested \u00b7 Kraken',
+      title: 'Contested \u00b7 Platinum Intel',
       // `active` was the key here, and page() reads `here`, so the Contested
       // link in the header never highlighted on its own page.
       here: 'contested',

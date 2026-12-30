@@ -366,7 +366,7 @@ async function main() {
           `WARNING: ${what} could not be posted to Discord — the scan itself was fine.\n` +
             `  ${err?.message ?? err}` +
             (missingAccess
-              ? '\n  This looks like a permissions problem. Give Kraken View Channel, ' +
+              ? '\n  This looks like a permissions problem. Give the bot View Channel, ' +
                 'Send Messages, Embed Links and Read Message History on that channel.'
               : ''),
         );

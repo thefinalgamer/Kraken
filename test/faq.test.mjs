@@ -86,7 +86,7 @@ test('the new sections are actually on it', async () => {
   const { out } = await render();
   const body = bodyOf(out);
   assert.ok(body.includes('The website'), 'the site explains itself');
-  assert.ok(body.includes('Supporting Kraken'));
+  assert.ok(body.includes('Supporting Platinum Intel'));
   assert.ok(body.includes('⏳'), 'the closing clock is explained');
   assert.ok(body.includes('/supporter'), 'and the new mod command is listed');
 });
@@ -95,7 +95,7 @@ test('the supporting section says plainly that the star buys nothing', async () 
   // If this ever stops being true in the copy, it has probably stopped being
   // true in the code.
   const { out } = await render();
-  const i = out.indexOf('Supporting Kraken');
+  const i = out.indexOf('Supporting Platinum Intel');
   const section = out.slice(i, i + 4000);
   assert.match(section, /Not points, not rank, not tier/);
 });

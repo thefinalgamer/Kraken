@@ -630,7 +630,7 @@ function dealCard(g, { mine, who, completion, i }) {
 
   return `<li class="slot" style="--i:${i}">
     <div class="dcard">
-      <div class="dface dback"><img src="/Kraken.png" alt="" width="192" height="192"></div>
+      <div class="dface dback"><img src="/logo-mark.png" alt="" width="192" height="162"></div>
       <div class="dface dfront${mine ? '' : ' wild'}">
         <span class="dcover">${
           g.icon_url
@@ -1903,7 +1903,7 @@ export async function onRequestGet({ params, env, request }) {
 
   return html(
     page({
-      title: `${m.psn_online_id} · Kraken`,
+      title: `${m.psn_online_id} · Platinum Intel`,
       description: `${m.psn_online_id} is ${ordinal(m.rank)} of ${total} on Platinum Intel with ${n(m.points)} points.`,
       body,
     }),

@@ -105,7 +105,7 @@ const overlaps = (ours, theirs) => {
 // ------------------------------------------------------------------ load ---
 
 console.log(`Fetching ${SOURCE}`);
-const res = await fetch(SOURCE, { headers: { 'User-Agent': 'Kraken/1.0 (Platinum Intel Discord bot)' } });
+const res = await fetch(SOURCE, { headers: { 'User-Agent': 'PlatinumIntel/1.0 (Discord bot)' } });
 if (!res.ok) throw new Error(`PSNP+ list returned ${res.status}`);
 const payload = await res.json();
 const entries = Object.entries(payload.list ?? {});

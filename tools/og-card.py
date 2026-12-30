@@ -55,8 +55,8 @@ for _ in range(46):
               fill=tuple(int(GROUND[i] + (INK[i] - GROUND[i]) * a) for i in range(3)))
 
 # ---- the mark ------------------------------------------------------------
-mark = Image.open('public/Kraken.png').convert('RGBA').resize((196, 196), Image.LANCZOS)
-img.paste(mark, (96, 150), mark)
+mark = Image.open('public/logo-mark.png').convert('RGBA').resize((222, 187), Image.LANCZOS)
+img.paste(mark, (82, 192), mark)
 
 # ---- the words -----------------------------------------------------------
 x = 336

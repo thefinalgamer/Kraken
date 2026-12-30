@@ -160,9 +160,9 @@ export async function onRequestGet() {
 
   return html(
     page({
-      title: 'Questions · Kraken',
+      title: 'Questions · Platinum Intel',
       description:
-        'How Kraken scores PlayStation trophies: rarity, your completion percentage, ' +
+        'How Platinum Intel scores PlayStation trophies: rarity, your completion percentage, ' +
         'and how the rest of the server changes what your games are worth.',
       here: 'faq',
       body,

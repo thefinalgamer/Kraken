@@ -365,7 +365,7 @@ export async function onRequestGet({ env, request }) {
 
   return html(
     page({
-      title: 'Games · Kraken',
+      title: 'Games · Platinum Intel',
       description: 'Every game the Platinum Intel hunters own, and what finishing each one pays.',
       here: 'games',
       body,

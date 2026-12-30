@@ -168,11 +168,11 @@ export async function handleCallback(request, env, ctx, dispatchScan) {
   return page(
     'Verified',
     `**${member.psn_online_id}** is yours and you're on the board. Your first scan is running now. ` +
-      'it takes a while, and Kraken will post in Discord when it lands. You can close this tab.',
+      'it takes a while, and the bot will post in Discord when it lands. You can close this tab.',
   );
 }
 
-/** Handles GET /auth/psn?code=KRAKEN-XXXXXX — bounces them to Discord. */
+/** Handles GET /auth/psn?code=INTEL-XXXXXX — bounces them to Discord. */
 export async function handleStart(request, env) {
   const url = new URL(request.url);
   const verifyCode = url.searchParams.get('code');

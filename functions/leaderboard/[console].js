@@ -50,7 +50,7 @@ export async function onRequestGet({ env, params }) {
 
   return html(
     page({
-      title: `${board.label} leaderboard \u00b7 Kraken`,
+      title: `${board.label} leaderboard \u00b7 Platinum Intel`,
       description: `The Platinum Intel ${board.label} leaderboard. ${total} hunters ranked on their ${board.label} games alone.`,
       here: 'board',
       body: `<div class="board">

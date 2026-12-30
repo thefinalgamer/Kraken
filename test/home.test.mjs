@@ -259,7 +259,7 @@ test('the link previews properly, and the card names nobody', async () => {
 
   // The card. og:image MUST be absolute or the unfurler has nothing to resolve
   // it against and shows a blank space where the picture goes.
-  assert.match(out, /<meta property="og:image" content="https:\/\/platinumintel\.co\.uk\/og\.png">/);
+  assert.match(out, /<meta property="og:image" content="https:\/\/platinumintel\.co\.uk\/og\.png\?v=2">/);
   assert.match(out, /<meta name="twitter:card" content="summary_large_image">/, 'the wide card');
   assert.match(out, /<meta property="og:description" content="[^"]+hunters[^"]+"/, 'with real counts');
   assert.ok(!/content="\/og\.png"/.test(out), 'never a relative image');

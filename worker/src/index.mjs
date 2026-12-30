@@ -108,10 +108,10 @@ export default {
           headers: { 'cache-control': 'no-store', 'access-control-allow-origin': '*' },
         });
       }
-      return new Response('Kraken is alive.', { status: 200 });
+      return new Response('Platinum Intel is alive.', { status: 200 });
     }
 
-    if (request.method !== 'POST') return new Response('Kraken is alive.', { status: 200 });
+    if (request.method !== 'POST') return new Response('Platinum Intel is alive.', { status: 200 });
 
     const signature = request.headers.get('x-signature-ed25519');
     const timestamp = request.headers.get('x-signature-timestamp');
@@ -290,7 +290,7 @@ function verificationPrompt(env, psnId, verifyCode, isRetry) {
               `### The quick way\n` +
               `Hit the button below. It uses the PlayStation account you've already linked to ` +
               `Discord under **User Settings → Connections**, so there's nothing to type. ` +
-              `Kraken reads which accounts you've connected, looks only at the PlayStation one, ` +
+              `The bot reads which accounts you've connected, looks only at the PlayStation one, ` +
               `and stores nothing else. It cannot read your messages or post as you.\n\n` +
               `### The no-permissions way\n` +
               `Put this code anywhere in your PSN **About Me**, then run \`/verify\`:\n` +
@@ -320,7 +320,7 @@ function makeVerifyCode() {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   let out = '';
   for (const b of bytes) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
-  return `KRAKEN-${out}`;
+  return `INTEL-${out}`;
 }
 
 /**
@@ -1217,7 +1217,7 @@ async function twitchSelf(env, userId, channel) {
         [
           text(
             `### Watching ${md(login)}\n` +
-              'While you are live, Kraken checks for your trophies far more often, so the pop ' +
+              'While you are live, the bot checks for your trophies far more often, so the pop ' +
               'lands seconds after the trophy instead of when your update runs.\n\n' +
               '-# Nothing is posted anywhere and nothing appears on the site. Run `/twitch` ' +
               'with no channel to stop.',
@@ -2151,7 +2151,7 @@ async function flagGame(interaction, env, userId, { title, note, closes, version
                 // read on the night the clock runs out.
                 (clean ? `\n\n> ${clean}` : '') +
                 `\n\nIt will show a countdown everywhere it appears, and it rises up ` +
-                `\`/contested\` as the date gets closer. The night it passes, Kraken marks ` +
+                `\`/contested\` as the date gets closer. The night it passes, the bot marks ` +
                 `it unobtainable on its own` +
                 (clean ? `, using those words.` : '.') +
                 `\n\n-# Nothing is unobtainable yet. Run \`/flag\` with a note and no date ` +
@@ -2349,7 +2349,7 @@ function faq(env) {
     [
       container(
         [
-          text('### Kraken FAQ\nPick a topic. The answer comes back just to you.'),
+          text('### Platinum Intel FAQ\nPick a topic. The answer comes back just to you.'),
           selectMenu('faq', 'Choose a topic…', faqOptions()),
         ],
         COLOR.blurple,

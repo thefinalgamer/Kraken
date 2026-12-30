@@ -235,7 +235,7 @@ export const FAQ = [
       '`/goal` in Discord: pick points, completion, platinums, completed games or ' +
       'trophies, a target, and a date if you want one. It shows on your page as a card ' +
       'counting from where you were when you set it, and says whether you are on pace. ' +
-      'Kraken posts it when you get there.\n\n' +
+      'The bot posts it when you get there.\n\n' +
       '**The points on a game page look lower than the game is worth. Why?**\n' +
       'Because they are *yours*, not the game\'s. A game worth 1,400 pays you 1,400 ' +
       'at 100% completion and 980 at 70%, so the number beside your name is what it ' +
@@ -279,7 +279,7 @@ export const FAQ = [
       '**How do I get it?**\n' +
       '`/overlay` in Discord. It hands you both links privately, with the sizes to set.\n\n' +
       '**Does it brand my channel?**\n' +
-      'No. There is no Kraken logo, no server name and no website address anywhere on ' +
+      'No. There is no logo, no server name and no website address anywhere on ' +
       'it. They are your numbers. The only way anybody finds out where they come from is ' +
       'you telling them.\n\n' +
       '**How do I make it bigger?**\n' +
@@ -320,7 +320,7 @@ export const FAQ = [
       'website it means ever, on your progress bars and on the trophy cards themselves. ' +
       'It is the one colour here that means nothing else.\n\n' +
       '**How does it know I am live?**\n' +
-      '`/twitch` with your channel name. Kraken checks Twitch every few minutes, and ' +
+      '`/twitch` with your channel name. The bot checks Twitch every few minutes, and ' +
       'while you are on air it asks PlayStation for new trophies every ten seconds, so a ' +
       'trophy pops seconds after the console chimes instead of waiting for your next ' +
       'update.\n\n' +
@@ -363,16 +363,16 @@ export const FAQ = [
   },
   {
     value: 'supporting',
-    label: 'Supporting Kraken',
+    label: 'Supporting Platinum Intel',
     description: 'Costs, the star, and what it does not buy',
     body:
-      '## Supporting Kraken\n\n' +
-      'Kraken is free and always will be. There is nothing behind a paywall, no board ' +
+      '## Supporting Platinum Intel\n\n' +
+      'Platinum Intel is free and always will be. There is nothing behind a paywall, no board ' +
       'you cannot see, and no advantage anybody can buy.\n\n' +
       '**So why is there a link?**\n' +
       'Hosting costs real money every month and somebody pays it. If you want to chip ' +
       'in there is a Ko-fi link in the footer of the site. If you do not, nothing about ' +
-      'Kraken changes for you. That is the deal.\n\n' +
+      'the board changes for you. That is the deal.\n\n' +
       '**What is the star next to some names?**\n' +
       'A thank-you. Bronze from the first month, silver at three, gold at six, platinum ' +
       'at a year. Once you have it you keep it, even if you stop. It says *you helped*, ' +
@@ -383,7 +383,7 @@ export const FAQ = [
       'feature. The board is a record of what people earned; the day it becomes ' +
       'something you can buy into, it is worth nothing to anybody.\n\n' +
       '**Do you see my card details?**\n' +
-      'No. Ko-fi handles all of it. The only thing that reaches Kraken is a number of ' +
+      'No. Ko-fi handles all of it. The only thing that reaches us is a number of ' +
       'months, typed in by a mod. There is no payment information in the database at ' +
       'all.',
   },
@@ -405,7 +405,7 @@ export const faqOptions = () =>
  */
 export const HOME_BLURB =
   'The trophy leaderboard is back.\n\n' +
-  'Kraken scores your PlayStation trophies on how **hard** they are, not how many you have. ' +
+  'Platinum Intel scores your PlayStation trophies on how **hard** they are, not how many you have. ' +
   'Easy trophies pay nothing, rare ones pay properly, and your overall completion multiplies ' +
   'the lot, so going back and finishing old games is the fastest way up.\n\n' +
   'It also watches the whole server: a game gets **more valuable while people here are still ' +

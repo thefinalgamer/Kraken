@@ -982,7 +982,7 @@ export async function onRequestGet({ params, env, request }) {
 
   return html(
     page({
-      title: `${g.title} · Kraken`,
+      title: `${g.title} · Platinum Intel`,
       description: `${g.title} is worth ${n(g.max_points)} points. ${
         here ? `${here} on Platinum Intel own it, ${finished} have finished it.` : ''
       }`,

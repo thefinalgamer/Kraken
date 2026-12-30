@@ -185,7 +185,7 @@ const commands = [
   },
   {
     name: 'twitch',
-    description: 'Tell Kraken your Twitch channel so the overlay reacts while you are live',
+    description: 'Tell the bot your Twitch channel so the overlay reacts while you are live',
     options: [
       {
         /**

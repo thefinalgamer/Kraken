@@ -217,7 +217,7 @@ export async function postUpdateFailure({ member, updateNo, error, interactionTo
     body =
       `## Couldn't read your trophies\n\n` +
       `**${md(member.psn_online_id)}**'s trophy list isn't public, so PlayStation won't let ` +
-      `Kraken see it.\n\n` +
+      `the bot see it.\n\n` +
       `**On your console:** Settings → Users and Accounts → Privacy → Trophies → **Anyone**\n` +
       `**On the web:** account settings on playstation.com, same option\n\n` +
       `Then run \`/update\` again. Nothing else needs doing.`;
@@ -231,7 +231,7 @@ export async function postUpdateFailure({ member, updateNo, error, interactionTo
     body =
       `## Update failed\n\n` +
       `Something went wrong scanning **${md(member.psn_online_id)}**. This is a fault at ` +
-      `Kraken's end, not yours.\n\n` +
+      `our end, not yours.\n\n` +
       `\`\`\`\n${String(error?.message ?? 'Unknown error').slice(0, 300)}\n\`\`\`\n` +
       `Your existing stats are untouched. Try \`/update\` again in a few minutes. If it ` +
       `keeps failing, flag it to a mod.`;
@@ -638,7 +638,7 @@ export async function syncTierRoles(ranked, only = null) {
 // -------------------------------------------------------------- home page ---
 
 /**
- * Kraken's home page — one message, edited in place forever.
+ * The bot's home page — one message, edited in place forever.
  *
  * What a new member sees first. A short explanation of what the board is, live
  * numbers so it never reads like a dead README, and the FAQ behind a dropdown
@@ -657,13 +657,14 @@ export async function publishHome(stats, store) {
       [
         section(
           [
-            '# 🐙 Kraken',
+            '# Platinum Intel',
             HOME_BLURB,
           ],
           thumbnail(
-            env.DISCORD_HOME_IMAGE_URL ||
-              'https://cdn.discordapp.com/embed/avatars/0.png',
-            'Kraken',
+            // Ours, off the site. It was a repo variable holding an emoji's
+            // address, which is how the octopus would have outlived the rename.
+            'https://platinumintel.co.uk/logo-square.png',
+            'Platinum Intel',
           ),
         ),
         separator(),

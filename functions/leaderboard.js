@@ -51,7 +51,7 @@ export async function onRequestGet({ env }) {
 
   return html(
     page({
-      title: 'Leaderboards \u00b7 Kraken',
+      title: 'Leaderboards \u00b7 Platinum Intel',
       description: `The Platinum Intel trophy leaderboard. ${total} hunters ranked by how hard their trophies were.`,
       here: 'board',
       body,

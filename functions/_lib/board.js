@@ -21,8 +21,8 @@ function movement(rank, prev) {
 }
 
 /**
- * The tier, in its metal. Outlined on All-time; on a console board the console's
- * name is joined to the front, filled in the same metal.
+ * The tier, in its metal. A tint on All-time; on a console board the console's
+ * name is joined to the front, solid in the same metal.
  *
  * The word is always there as well as the colour, because silver and platinum
  * are close at this size and some people cannot tell gold from bronze at all.

@@ -830,7 +830,13 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
    pill shapes we could do like slash boxes". One lean, 14 degrees, for the tabs
    and the tier badges. Each box is skewed and its words are skewed straight
    again. The strip clips its own ends, so the first and last tabs finish flush
-   with the table while every cut between them is a slash. */
+   with the table while every cut between them is a slash.
+
+   NO OUTLINES ON ANYTHING THAT LEANS. The first version had one and Martin saw
+   it straight away: "the edges look really jagged". A bright line one pixel
+   wide at 14 degrees climbs in visible steps on an ordinary monitor, whatever
+   draws it. Flat shapes with the page showing between them have no line to
+   step, and the soft contrast hides what is left. */
 .boardhead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;
   gap:14px 32px;margin:6px 0 20px}
 .boardhead h1{margin:0;font:800 clamp(34px,9vw,44px)/1 "Saira Semi Condensed","Inter",sans-serif;
@@ -850,35 +856,36 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .slashes .grp,.slashes .condeck{display:flex;align-items:center}
 .slash{
   display:flex;align-items:center;justify-content:center;position:relative;
-  height:64px;margin-left:-1px;transform:skewX(-14deg);text-decoration:none;white-space:nowrap;
+  height:64px;margin-left:3px;transform:skewX(-14deg);text-decoration:none;white-space:nowrap;
   font:700 21px/1 "Saira Semi Condensed","Inter",sans-serif;letter-spacing:.04em;text-transform:uppercase;
-  color:#c3d2d4;background:var(--panel);border:1px solid #2b6a60;
+  color:#c3d2d4;background:#1a2f34;
 }
 .slash>span{display:inline-flex;align-items:center;gap:9px;transform:skewX(14deg)}
-a.slash:hover{background:#1b3136;color:#fff}
+a.slash:hover{background:#24424a;color:#fff}
 .slash:focus-visible{outline:3px solid #fff;outline-offset:-5px}
-.slash.first{width:184px;margin-left:-20px;padding-left:20px;z-index:4}
+.slash.first{width:184px;margin-left:-20px;padding-left:20px}
 .slash.wide{width:168px}
 .slash.last{width:222px;margin-right:-20px;padding-right:20px}
-.slash.soon{color:var(--faint);background:#0f1b1e;cursor:default}
+.slash.soon{color:var(--faint);background:#132326;cursor:default}
 .slash.soon i{font-style:normal;font-size:13px;letter-spacing:.06em;color:var(--brass)}
 
 /* THE CONSOLE DECK. Named condeck because plain deck is the dice's. PS5 is a
    little smaller than All-time, with PS4 and PS3 tucked behind it, smaller and darker, until one of the three is the board you are on. Built to
    take an Xbox deck beside it one day. */
-.condeck .slash{width:100px;height:56px;z-index:3;box-shadow:5px 0 10px rgba(0,0,0,.5)}
-.condeck:not(.open) .slash:nth-child(n+2){width:56px;margin-left:-8px;padding-left:8px;
+.condeck .slash{width:100px;height:56px}
+.condeck:not(.open) .slash:nth-child(n+2){width:56px;
   font-size:15px;letter-spacing:0;color:#9db1b5}
-.condeck:not(.open) .slash:nth-child(2){height:47px;z-index:2;background:#0f1b1f}
-.condeck:not(.open) .slash:nth-child(3){height:38px;z-index:1;background:#0c1719}
-.condeck:not(.open) a.slash:hover{color:#fff;background:#1b3136}
+.condeck:not(.open) .slash:nth-child(2){height:47px;background:#16282c}
+.condeck:not(.open) .slash:nth-child(3){height:38px;background:#132326}
+.condeck:not(.open) a.slash:hover{color:#fff;background:#24424a}
 .slashes .slash.on,.slashes a.slash.on:hover{background:var(--kraken);color:var(--deep)}
 
-.tierb{display:inline-flex;transform:skewX(-14deg);border:1px solid var(--c);
+.tierb{display:inline-flex;transform:skewX(-14deg);
+  background:color-mix(in srgb,var(--c) 17%,var(--panel));
   font-size:11px;line-height:1.5;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
-.tierb b,.tierb i{font-style:normal;font-weight:700;padding:2px 9px}
-.tierb b{background:var(--c);color:var(--deep);padding:2px 8px}
-.tierb i{color:var(--c)}
+.tierb b,.tierb i{font-style:normal;font-weight:700;padding:3px 10px}
+.tierb b{background:var(--c);color:var(--deep);padding:3px 9px}
+.tierb i{color:color-mix(in srgb,var(--c) 88%,#fff)}
 .tierb span{display:inline-block;transform:skewX(14deg)}
 
 @media (max-width:760px){
@@ -887,7 +894,7 @@ a.slash:hover{background:#1b3136;color:#fff}
   .slash,.condeck .slash{font-size:18px}
   .slash.first{flex:1 1 auto;width:150px}
   .condeck .slash{width:74px}
-  .condeck:not(.open) .slash:nth-child(n+2){width:52px;font-size:14px}
+  .condeck:not(.open) .slash:nth-child(n+2){width:50px;font-size:14px}
   .condeck:not(.open) .slash:last-child{margin-right:12px}
   .slash.wide,.slash.last{flex:1 1 auto;width:auto;height:52px}
   .slash.wide{margin-left:-20px;padding-left:20px}

@@ -122,3 +122,14 @@ test('the tabs share no class with the dice, whose deck has its own spacing', ()
   // They did, for an hour: the dice's 14px gap pushed PS4 and PS3 apart.
   assert.ok(!/class="[^"]*\bdeck\b/.test(boardTabs('ps5')));
 });
+
+test('nothing that leans has an outline, because a slanted hairline goes jagged', async () => {
+  const { out } = await render('ps5');
+  const css = out.slice(out.indexOf('<style>'), out.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const leaning = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, sel]) => /\.(slash|tierb)\b/.test(sel));
+  assert.ok(leaning.length > 5);
+  for (const [, sel, body] of leaning) {
+    assert.ok(!/(^|;)\s*border(-\w+)?:/.test(body), `${sel.trim()} draws a border`);
+  }
+});

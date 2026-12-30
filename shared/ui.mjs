@@ -696,12 +696,25 @@ export function updateCard({
     );
   }
 
-  // NOTHING EARNED, BUT THE NUMBER MOVED. This is the whole of layer two seen
-  // from the receiving end: somebody else picked up a game you own and yours
-  // got more valuable, or somebody finished one and it settled back down. It
-  // needs its own branch because both of the cases below assume the member
-  // earned something this session, and the entire point of local rarity is
-  // that your score moves when you weren't playing at all.
+  // NOTHING EARNED, BUT THE NUMBER MOVED. It needs its own branch because both
+  // of the cases below assume the member earned something this session, and the
+  // entire point of local rarity is that your score moves when you weren't
+  // playing at all.
+  //
+  // DRIFT IS TWO THINGS AND THIS USED TO NAME ONLY ONE. The copy said "other
+  // members picked up games you own", which is local rarity. But `drift` is a
+  // RESIDUAL in explainDelta(): rawAfter - rawBefore - earnedRaw. It catches
+  // worldwide rarity moving too, which is the whole PlayStation population and
+  // has nothing to do with this server.
+  //
+  // MRTheChez's update 3669 lost 2,428 points and matched a worldwide rarity
+  // refresh on Clue Trophies to the second. The card would have told him his
+  // mates had finished his games. They had not.
+  //
+  // The nightly rarity sweep makes this sharper, not softer: worldwide
+  // refreshes go from roughly monthly to nightly, so a confident guess at the
+  // cause is now wrong far more often. Until the two are recorded separately
+  // the honest move is to name both and claim neither.
   //
   // No threshold. Martin's call, and it is the right one — a board that only
   // speaks up above some floor teaches people the small moves aren't real, and
@@ -733,27 +746,27 @@ export function updateCard({
       delta.drift > 0
         ? `> ### ${EMOJI.up} Rarity drift: ${signed(delta.drift)}\n> ` +
             (earnedTrophies > 0
-              ? `${zeroPaid}Every one of these points came from the server instead: other ` +
-                'members picked up games you own, and a game is worth more while people ' +
-                'are still stuck on it.'
-              : 'You earned nothing this session and gained anyway. Other members ' +
-                'picked up games you own, and a game is worth more while people are ' +
-                'still stuck on it.')
+              ? `${zeroPaid}These points came from trophies you already had going up in ` +
+                'value: either people here picked up games you own, or they got rarer ' +
+                'across PlayStation as a whole.'
+              : 'You earned nothing this session and gained anyway. Trophies you ' +
+                'already had went up in value, either because people here picked up ' +
+                'games you own or because they got rarer across PlayStation as a whole.')
         : `> **Rarity drift: ${signed(delta.drift)}**\n> ` +
             (earnedTrophies > 0
-              ? `${zeroPaid}The move is other members finishing games you own. Trophies ` +
-                'settle back towards their normal value once everybody who owns them has ' +
-                'done them. Nothing was taken away.'
+              ? `${zeroPaid}The move is trophies you already had getting more common, ` +
+                'either here as people finish games you own, or across PlayStation as a ' +
+                'whole. Nothing was taken away.'
               : "You earned nothing this session and the number still moved. That's " +
-                'other members finishing games you own. Trophies settle back towards ' +
-                'their normal value once everybody who owns them has done them. ' +
-                'Nothing was taken away.'),
+                'trophies you already had getting more common, either here as people ' +
+                'finish games you own, or across PlayStation as a whole. Nothing was ' +
+                'taken away.'),
     );
   } else if (delta.net < 0 && delta.drift < 0 && backlog >= 0) {
     lines.push(
       `> **Why the drop?** You earned ${signed(delta.earned)} points from new trophies, ` +
-        `but trophies you already had have become more common as other players caught up ` +
-        `(${signed(delta.drift)}). Nothing was taken away.`,
+        `but trophies you already had have become more common, either here or across ` +
+        `PlayStation as a whole (${signed(delta.drift)}). Nothing was taken away.`,
     );
   } else if (delta.earned && delta.drift) {
     // Even on a good update, showing the split teaches people what the number

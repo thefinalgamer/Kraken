@@ -30,6 +30,7 @@ import {
   publishLeaderboard, syncTierRoles, publishHome, publishContested, postGoalsReached,
 } from './lib/discord.mjs';
 import { settleGoals } from './lib/goals.mjs';
+import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
 import {
   CONTESTED_SQL,
   CONTESTED_MIN_OWNERS,
@@ -532,6 +533,21 @@ async function main() {
   for (const m of members) await rescoreMember(m);
 
   await recomputeRanks();
+
+  /**
+   * The PS5, PS4 and PS3 boards, now every member_games.points is final.
+   *
+   * Best-effort and on its own: All-time is already saved above, and these
+   * boards decide nobody's Discord rank. So a database that has not had
+   * migration 046 yet gets a line in the log rather than a failed night.
+   */
+  try {
+    const { rows, written, removed } = await settleConsoles(db);
+    const sizes = CONSOLES.map((c) => `${c} ${rows.filter((r) => r.console === c).length}`);
+    console.log(`\nconsole boards: ${sizes.join(', ')} (${written} rewritten, ${removed} removed)`);
+  } catch (err) {
+    console.error('Could not work out the console boards (All-time is saved regardless):', err.message);
+  }
 
   /**
    * How many games the website's index lists, for its page numbers. Counted

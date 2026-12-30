@@ -233,7 +233,9 @@ test('a trophy that scores zero is not "you earned nothing"', () => {
   assert.doesNotMatch(out, /You earned nothing this session and gained anyway/);
   assert.match(out, /The trophy you earned is common enough to score nothing/);
   assert.match(out, /More than half of PlayStation/);
-  assert.match(out, /came from the server instead/);
+  // Reworded 30 December: the card names both possible causes and claims
+  // neither. See test/drift-copy.test.mjs.
+  assert.match(out, /These points came from trophies you already had/);
 });
 
 test('somebody who really did earn nothing is still told so', () => {

@@ -33,8 +33,8 @@
  * When a record is crossed, the WRONG title lands on it as well as the wrong
  * icon, so a crossed row and the row its icon came from often end up wearing
  * the SAME wrong name. NPWR13822 and NPWR06221 were both called Grand Theft
- * Auto V; one really was, the other was Assassin's Creed Odyssey with 34
- * owners. NPWR24284 and NPWR25328 were both Monopoly Madness; one was
+ * Auto V. One really was, the other was Assassin's Creed Odyssey with 34
+ * owners. NPWR24284 and NPWR25328 were both Monopoly Madness, and one was
  * Nickelodeon All-Star Brawl with 17 owners. Both were filtered out as
  * "innocent" and only turned up when the filter was questioned.
  *
@@ -60,7 +60,7 @@
  *                       WHERE o.icon_url LIKE '%'||games.np_comm_id||'%' LIMIT 1)
  *    WHERE np_comm_id = '<the id>'
  *      AND EXISTS (SELECT 1 FROM games o2
- *                   WHERE o2.icon_url LIKE '%'||games.np_comm_id||'%');
+ *                   WHERE o2.icon_url LIKE '%'||games.np_comm_id||'%')
  *
  * If that changes nothing, we do not hold the right picture at all, and
  * because title_locked now freezes the icon too the row will keep the wrong

@@ -210,6 +210,8 @@ export async function unlinkMember(env, discordId) {
   );
   await optional('DELETE FROM votes WHERE psn_account_id = ?');
   await optional('DELETE FROM vote_backlog WHERE psn_account_id = ?');
+  // Console boards (046).
+  await optional('DELETE FROM member_consoles WHERE psn_account_id = ?');
 
   await env.DB.batch([
     env.DB.prepare(

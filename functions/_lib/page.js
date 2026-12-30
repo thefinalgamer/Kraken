@@ -684,6 +684,13 @@ export const ordinal = (v) => {
 };
 
 const STYLES = `
+/* The board heading and its tabs, and nothing else. Served from here rather than
+   Google so no visitor's address goes anywhere. A page that does not use it does
+   not download it. Licence beside the files. */
+@font-face{font-family:"Saira Semi Condensed";font-weight:700;font-display:swap;
+  src:url(/fonts/saira-semi-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Saira Semi Condensed";font-weight:800;font-display:swap;
+  src:url(/fonts/saira-semi-condensed-latin-800-normal.woff2) format("woff2")}
 :root{
   --deep:#08100f; --ground:#0c1618; --panel:#122024; --edge:#1c3036;
   --ink:#e6efec; --soft:#93a8a6; --faint:#7d939a;
@@ -817,6 +824,74 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .find button{background:var(--panel);color:var(--soft);border:1px solid var(--edge);
   border-radius:8px;padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer}
 .find button:hover{color:var(--ink);border-color:var(--faint)}
+
+/* ---- the leaderboards ---- */
+/* SLASHES, NOT PILLS. Martin, 30 December: "instead of the typical ai button
+   pill shapes we could do like slash boxes". One lean, 14 degrees, for the tabs
+   and the tier badges. Each box is skewed and its words are skewed straight
+   again. The strip clips its own ends, so the first and last tabs finish flush
+   with the table while every cut between them is a slash. */
+.boardhead{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;
+  gap:14px 32px;margin:6px 0 20px}
+.boardhead h1{margin:0;font:800 clamp(34px,9vw,44px)/1 "Saira Semi Condensed","Inter",sans-serif;
+  letter-spacing:.01em;text-transform:uppercase}
+.boardhead .names{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+.boardhead .sub{margin:0;color:var(--soft);font-size:15px}
+.boardhead .sub b{color:var(--ink)}
+.boardhead .findbox{flex:0 1 330px;min-width:0}
+.boardhead .find{margin:0;gap:0;max-width:none}
+.boardhead .find input{border-radius:0;border-right:0;height:44px;padding:0 14px}
+.boardhead .find button{border-radius:0;height:44px;padding:0 20px;color:var(--ink)}
+.boardhead .bfnote{margin:8px 0 0}
+.board .tablewrap{border-radius:0}
+
+.slashes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:8px 24px;overflow:hidden;margin:0 0 20px}
+.slashes .grp,.slashes .condeck{display:flex;align-items:center}
+.slash{
+  display:flex;align-items:center;justify-content:center;position:relative;
+  height:64px;margin-left:-1px;transform:skewX(-14deg);text-decoration:none;white-space:nowrap;
+  font:700 21px/1 "Saira Semi Condensed","Inter",sans-serif;letter-spacing:.04em;text-transform:uppercase;
+  color:#c3d2d4;background:var(--panel);border:1px solid #2b6a60;
+}
+.slash>span{display:inline-flex;align-items:center;gap:9px;transform:skewX(14deg)}
+a.slash:hover{background:#1b3136;color:#fff}
+.slash:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.slash.first{width:184px;margin-left:-20px;padding-left:20px;z-index:4}
+.slash.wide{width:168px}
+.slash.last{width:222px;margin-right:-20px;padding-right:20px}
+.slash.soon{color:var(--faint);background:#0f1b1e;cursor:default}
+.slash.soon i{font-style:normal;font-size:13px;letter-spacing:.06em;color:var(--brass)}
+
+/* THE CONSOLE DECK. Named condeck because plain deck is the dice's. PS5 is a
+   little smaller than All-time, with PS4 and PS3 tucked behind it, smaller and darker, until one of the three is the board you are on. Built to
+   take an Xbox deck beside it one day. */
+.condeck .slash{width:100px;height:56px;z-index:3;box-shadow:5px 0 10px rgba(0,0,0,.5)}
+.condeck:not(.open) .slash:nth-child(n+2){width:56px;margin-left:-8px;padding-left:8px;
+  font-size:15px;letter-spacing:0;color:#9db1b5}
+.condeck:not(.open) .slash:nth-child(2){height:47px;z-index:2;background:#0f1b1f}
+.condeck:not(.open) .slash:nth-child(3){height:38px;z-index:1;background:#0c1719}
+.condeck:not(.open) a.slash:hover{color:#fff;background:#1b3136}
+.slashes .slash.on,.slashes a.slash.on:hover{background:var(--kraken);color:var(--deep)}
+
+.tierb{display:inline-flex;transform:skewX(-14deg);border:1px solid var(--c);
+  font-size:11px;line-height:1.5;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.tierb b,.tierb i{font-style:normal;font-weight:700;padding:2px 9px}
+.tierb b{background:var(--c);color:var(--deep);padding:2px 8px}
+.tierb i{color:var(--c)}
+.tierb span{display:inline-block;transform:skewX(14deg)}
+
+@media (max-width:760px){
+  .boardhead .findbox{flex:1 1 100%}
+  .slashes .grp{flex:1 1 100%}
+  .slash,.condeck .slash{font-size:18px}
+  .slash.first{flex:1 1 auto;width:150px}
+  .condeck .slash{width:74px}
+  .condeck:not(.open) .slash:nth-child(n+2){width:52px;font-size:14px}
+  .condeck:not(.open) .slash:last-child{margin-right:12px}
+  .slash.wide,.slash.last{flex:1 1 auto;width:auto;height:52px}
+  .slash.wide{margin-left:-20px;padding-left:20px}
+}
 /* Find a hunter on a board. The row it lands on gets the site's own teal edge,
    the same mark the hunter page uses for "this is you" in the rivals table. */
 .boardfind{max-width:420px;margin:0 0 10px}
@@ -829,27 +904,12 @@ tr.hit td:first-child{box-shadow:inset 3px 0 0 var(--kraken)}
 .found a{color:var(--kraken)}
 
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;align-items:center}
-/* Centred under the mark, for the one page whose tabs are the page's subject
-   rather than a control on it. Everywhere else the tabs sort a list that is
-   already there, so they belong at the left edge with it. */
-.tabs.centre{justify-content:center;margin:0 0 18px}
 .tab{
   font-size:12.5px;padding:5px 11px;border-radius:99px;text-decoration:none;
   color:var(--soft);border:1px solid var(--edge);white-space:nowrap;
 }
 .tab:hover{color:var(--ink);border-color:var(--faint)}
 .tab.on{color:var(--deep);background:var(--kraken);border-color:var(--kraken);font-weight:600}
-/* A TAB THAT IS NOT A LINK, because the board behind it does not exist yet.
-   Dimmed, dashed, no hover, no cursor — everything about it says "not now"
-   before anybody wastes a click on it. Same rule as the unbuilt entries in the
-   header: a dead handle is worse than a note saying the door is coming.
-   The word rides inside the tab rather than beside it so the row cannot wrap
-   into a label orphaned from the thing it labels. */
-.tab.soon{
-  color:var(--faint);border-style:dashed;cursor:default;opacity:.75;
-  display:inline-flex;align-items:center;gap:8px;
-}
-.tab.soon:hover{color:var(--faint);border-color:var(--edge)}
 /* THE FILTER IS NOT A SORT, and the row has to say so before it is read. The
    three sorts rearrange the same list; this one changes which list it is. So it
    keeps the panel background the tabs do not have — the same trick the reveal
@@ -858,11 +918,6 @@ tr.hit td:first-child{box-shadow:inset 3px 0 0 var(--kraken)}
    is currently chosen. */
 .tab.filter{background:var(--panel);margin-left:4px}
 .tab.filter.on{color:var(--brass);border-color:var(--brass);background:var(--panel);font-weight:600}
-
-.tab.soon i{
-  font-style:normal;font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
-  color:var(--brass);border:1px solid var(--edge);border-radius:99px;padding:1px 7px;
-}
 
 /* The accent strip, from the old site, on the right and full height.
 
@@ -2817,11 +2872,11 @@ export const NAV = [
   { href: 'https://discord.com/invite/gdSqDYrXaH', label: 'Discord', key: 'discord', out: true },
 ];
 /**
- * The three boards, as one array, for the same reason NAV is one array.
+ * Every board, as one array, for the same reason NAV is one array.
  *
  * NAMED FOR WHAT SEPARATES THEM, not for what they have in common. The obvious
  * label for the first was "Platinum Intel", and it is wrong for the same reason
- * "Kraken" would be: all three boards are Platinum Intel, so it distinguishes
+ * "Kraken" would be: all of the boards are Platinum Intel, so it distinguishes
  * nothing. What differs is the window of time and the set of trophies, so
  * All-time sits against Seasonal the way it should and each label answers "what
  * is on this board" on its own.
@@ -2832,11 +2887,18 @@ export const NAV = [
  * trophy, but only since the season began. Monthly resets and season numbers
  * belong to Seasonal and have no business on Streamers.
  *
+ * PS5, PS4 AND PS3 are different sets of GAMES, scored exactly like All-time.
+ * `console` marks them: it groups them into the deck, and it is what
+ * functions/leaderboard/[console].js will answer for.
+ *
  * This lived in leaderboard.js until the second board existed, at which point a
  * copy would have been the thing that eventually disagreed with the first.
  */
 export const BOARDS = [
   { key: 'all', label: 'All-time', href: '/leaderboard' },
+  { key: 'ps5', label: 'PS5', href: '/leaderboard/ps5', console: true },
+  { key: 'ps4', label: 'PS4', href: '/leaderboard/ps4', console: true },
+  { key: 'ps3', label: 'PS3', href: '/leaderboard/ps3', console: true },
   { key: 'streamer', label: 'Streamers', href: '/leaderboard/streamers' },
   { key: 'season', label: 'Seasonal' },
 ];
@@ -2862,7 +2924,7 @@ export const BOARDS = [
  * Best match wins: exact, then starts-with, then contains, ignoring case, so
  * "leon" finds JFL__Leon and "th3fi" finds th3finalgamer--.
  */
-export const boardFind = () => `
+export const boardFind = () => `<div class="findbox">
 <form class="find boardfind" role="search" action="#">
   <input type="search" id="bfq" list="bfnames" placeholder="Find a hunter" aria-label="Find a hunter on this board"
          autocomplete="off" maxlength="40">
@@ -2870,6 +2932,7 @@ export const boardFind = () => `
   <button type="submit">Find</button>
 </form>
 <p class="bfnote" id="bfnote" hidden></p>
+</div>
 <script>
 (function(){
   var f=document.querySelector('.boardfind'),q=document.getElementById('bfq'),
@@ -2904,12 +2967,41 @@ export const boardFind = () => `
 })();
 </script>`;
 
-export const boardTabs = (here) =>
-  `<div class="tabs centre">${BOARDS.map((b) =>
-    b.href
-      ? `<a class="tab${b.key === here ? ' on' : ''}" href="${esc(b.href)}">${esc(b.label)}</a>`
-      : `<span class="tab soon">${esc(b.label)}<i>soon</i></span>`,
-  ).join('')}</div>`;
+/** The top of every board. `sub` is markup, built by the caller from numbers. */
+export const boardHead = (title, sub, { find = true } = {}) =>
+  `<section class="boardhead">
+    <div class="names"><h1>${esc(title)}</h1><p class="sub">${sub}</p></div>
+    ${find ? boardFind() : ''}
+  </section>`;
+
+/** The words go in a span because the box leans and they must not. */
+const slash = (b, here, extra = '') => {
+  const on = b.key === here;
+  const cls = `slash${extra}${on ? ' on' : ''}`;
+  return b.href
+    ? `<a class="${cls}" href="${esc(b.href)}"${on ? ' aria-current="page"' : ''}><span>${esc(b.label)}</span></a>`
+    : `<span class="${cls} soon"><span>${esc(b.label)} <i>soon</i></span></span>`;
+};
+
+/**
+ * All-time and the consoles on the left, then a gap, then the boards that are
+ * not about a console. The deck is open on a console's own page and tucked
+ * everywhere else. Every tab is a plain link, so it works with no JavaScript.
+ */
+export const boardTabs = (here) => {
+  const [all, ...rest] = BOARDS;
+  const deck = rest.filter((b) => b.console);
+  const others = rest.filter((b) => !b.console);
+  const open = deck.some((b) => b.key === here);
+  return `<nav class="slashes" aria-label="Leaderboards">
+    <div class="grp">${slash(all, here, ' first')}<div class="condeck${open ? ' open' : ''}">${deck
+      .map((b) => slash(b, here))
+      .join('')}</div></div>
+    <div class="grp">${others
+      .map((b, i) => slash(b, here, i === others.length - 1 ? ' last' : ' wide'))
+      .join('')}</div>
+  </nav>`;
+};
 
 const NAV_LEFT = NAV.slice(0, 2);
 const NAV_RIGHT = NAV.slice(2);

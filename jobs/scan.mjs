@@ -37,6 +37,7 @@ import {
   streamWindows, MEMBER_WINDOWS_SQL, SWEEP_WINDOW_MS,
 } from '../shared/on-stream.mjs';
 import { settleLocalRarity } from './lib/settle.mjs';
+import { settleConsoles } from './lib/consoles.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { titleProgress } from './lib/progress.mjs';
 import { searchKey } from '../shared/search.mjs';
@@ -334,6 +335,17 @@ async function main() {
     }
 
     const movements = await recomputeRanks();
+
+    /**
+     * Their PS5, PS4 and PS3 scores, so those move with /update like All-time
+     * does rather than waiting for 3am. This member only, see consoles.mjs.
+     * Best effort: the scan is saved, and these boards decide nobody's rank.
+     */
+    try {
+      await settleConsoles(db, { accountId: member.psn_account_id });
+    } catch (err) {
+      console.error('Could not update the console boards (the scan is saved):', err?.message ?? err);
+    }
 
     // Everything past this point is ANNOUNCING the result, not producing it.
     // The scan is done and the database is written; a Discord problem must not

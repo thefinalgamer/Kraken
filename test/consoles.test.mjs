@@ -210,3 +210,56 @@ test('the rescore runs it after ranking, and survives it failing', async () => {
   assert.match(main.slice(ranks, call), /try \{/);
   assert.match(main.slice(call, call + 600), /catch \(err\)/);
 });
+
+test('/update moves that member at once, and reads nobody else\'s games', needsSqlite, async () => {
+  const db = open();
+  db.member('a'); db.member('b');
+  db.game('G', 'PS5'); db.game('H', 'PS3');
+  db.owns('a', 'G', 500); db.owns('b', 'G', 400); db.owns('b', 'H', 50);
+  await settleConsoles(db);
+
+  // b overtakes on PS5 and empties PS3. a's price moved too, but a did not scan.
+  db.d.exec("UPDATE member_games SET points = 600 WHERE psn_account_id = 'b' AND np_comm_id = 'G'");
+  db.d.exec("UPDATE member_games SET points = 0 WHERE np_comm_id = 'H'");
+  db.d.exec("UPDATE member_games SET points = 499 WHERE psn_account_id = 'a'");
+  const asked = [];
+  const query = db.query;
+  db.query = (sql, params) => { asked.push({ sql, params }); return query(sql, params); };
+  const { removed } = await settleConsoles(db, { accountId: 'b' });
+
+  assert.deepEqual(
+    db.board('PS5').map((r) => [r.psn_account_id, r.rank, r.prev_rank, r.points]),
+    [['b', 1, 2, 600], ['a', 2, 1, 500]],
+    'a keeps the stored score until the rescore',
+  );
+  assert.equal(removed, 1, 'no points on PS3 any more, so no row');
+  const heavy = asked.filter((q) => /JOIN member_games/.test(q.sql));
+  assert.equal(heavy.length, 1);
+  assert.match(heavy[0].sql, /m\.psn_account_id = \?/);
+  assert.deepEqual(heavy[0].params, ['b']);
+});
+
+test('one member at a time ends up exactly where the full pass does', needsSqlite, async () => {
+  const build = () => {
+    const db = open();
+    for (const m of ['a', 'b', 'c']) db.member(m);
+    db.game('G5', 'PS5'); db.game('G4', 'PS4'); db.game('G43', 'PS3,PS4');
+    db.owns('a', 'G5', 500, 7); db.owns('b', 'G5', 450); db.owns('c', 'G4', 90);
+    db.owns('b', 'G43', 90); db.owns('a', 'G43', 10, 1);
+    return db;
+  };
+  const all = build(); const each = build();
+  await settleConsoles(all);
+  for (const m of ['c', 'a', 'b']) await settleConsoles(each, { accountId: m });
+  const strip = (db) => CONSOLES.map((c) => db.board(c).map(({ prev_rank, ...r }) => r));
+  assert.deepEqual(strip(each), strip(all));
+});
+
+test('the scan calls it for the member who scanned, and survives it failing', async () => {
+  const src = await read('../jobs/scan.mjs');
+  const ranks = src.indexOf('const movements = await recomputeRanks()');
+  const call = src.indexOf('await settleConsoles(db, { accountId: member.psn_account_id })');
+  assert.ok(ranks > 0 && call > ranks);
+  assert.match(src.slice(ranks, call), /try \{/);
+  assert.match(src.slice(call, call + 120), /catch \(err\)/);
+});

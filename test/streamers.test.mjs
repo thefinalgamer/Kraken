@@ -382,9 +382,9 @@ test('points is the one column that never stands down on a phone', async () => {
 
 test('it is the Streamers tab that is marked, not All-time', async () => {
   const { out } = await render(hunters);
-  assert.match(out, /<a class="tab on" href="\/leaderboard\/streamers">Streamers<\/a>/);
-  assert.match(out, /<a class="tab" href="\/leaderboard">All-time<\/a>/);
-  assert.match(out, /<span class="tab soon">Seasonal<i>soon<\/i><\/span>/);
+  assert.match(out, /<a class="slash wide on" href="\/leaderboard\/streamers" aria-current="page"><span>Streamers</);
+  assert.match(out, /<a class="slash first" href="\/leaderboard"><span>All-time</);
+  assert.match(out, /<span class="slash last soon"><span>Seasonal <i>soon</);
 });
 
 test('this board has no seasons in it', async () => {

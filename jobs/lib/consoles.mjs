@@ -29,14 +29,14 @@ import { applyCompletion } from '../../shared/scoring.mjs';
 export const CONSOLES = ['PS5', 'PS4', 'PS3'];
 
 /**
- * Every member's totals on every console, in one pass.
+ * Totals per console: everybody in one pass, or one member.
  *
  * THE TWO CONDITIONS IN `earned` AND `defined` ARE completion.mjs's, moved from
  * the WHERE into a CASE because trophies, projects and completed must count
  * every game while completion must not. test/consoles.test.mjs holds the two
  * definitions together.
  */
-export const CONSOLES_SQL = `
+const totalsSql = (where) => `
   SELECT mg.psn_account_id, m.psn_online_id,
          CASE ${CONSOLES.map((c) => `WHEN g.platform LIKE '%${c}%' THEN '${c}'`).join(' ')} END AS console,
          COALESCE(SUM(mg.points), 0) AS raw_points,
@@ -51,14 +51,18 @@ export const CONSOLES_SQL = `
     FROM members m
     JOIN member_games mg ON mg.psn_account_id = m.psn_account_id
     JOIN games g ON g.np_comm_id = mg.np_comm_id
-   WHERE m.last_update_at IS NOT NULL
+   WHERE m.last_update_at IS NOT NULL${where}
    GROUP BY mg.psn_account_id, console
   HAVING console IS NOT NULL`;
 
+export const CONSOLES_SQL = totalsSql('');
+export const MEMBER_CONSOLES_SQL = totalsSql(' AND m.psn_account_id = ?');
+
 const STORED_SQL = `
-  SELECT psn_account_id, console, raw_points, completion, points,
-         trophies, projects, completed, rank, prev_rank
-    FROM member_consoles`;
+  SELECT c.psn_account_id, c.console, c.raw_points, c.completion, c.points,
+         c.trophies, c.projects, c.completed, c.rank, c.prev_rank, m.psn_online_id
+    FROM member_consoles c
+    LEFT JOIN members m ON m.psn_account_id = c.psn_account_id`;
 
 const COLUMNS = [
   'psn_account_id', 'console', 'raw_points', 'completion', 'points',
@@ -67,9 +71,28 @@ const COLUMNS = [
 
 const keyOf = (r) => `${r.psn_account_id}|${r.console}`;
 
+/** One member's totals on one console, scored. */
+function score(r) {
+  const defined = Number(r.defined) || 0;
+  const pct = defined ? ((Number(r.earned) || 0) / defined) * 100 : 0;
+  // Floored to two places, never rounded, as memberCompletion() does.
+  const completion = Math.floor(pct * 100) / 100;
+  const raw = Number(r.raw_points) || 0;
+  return {
+    psn_account_id: r.psn_account_id,
+    psn_online_id: r.psn_online_id,
+    console: r.console,
+    raw_points: raw,
+    completion,
+    points: applyCompletion(raw, completion),
+    trophies: Number(r.trophies) || 0,
+    projects: Number(r.projects) || 0,
+    completed: Number(r.completed) || 0,
+  };
+}
+
 /**
- * Totals in, ranked rows out. Pure, so the ordering can be tested without a
- * database.
+ * Scored rows in, ranked rows out.
  *
  * Ordered by points and then by name, the same as recomputeRanks(). Compared as
  * plain strings because SQLite does, and a tie that settled one way on All-time
@@ -78,37 +101,18 @@ const keyOf = (r) => `${r.psn_account_id}|${r.console}`;
  * A member with no points on a console gets no row, so they are not on the
  * board and have no badge for it.
  */
-export function rankConsoles(totals) {
-  const out = [];
-  for (const name of CONSOLES) {
-    const board = totals
-      .filter((r) => r.console === name)
-      .map((r) => {
-        const defined = Number(r.defined) || 0;
-        const pct = defined ? ((Number(r.earned) || 0) / defined) * 100 : 0;
-        // Floored to two places, never rounded, as memberCompletion() does.
-        const completion = Math.floor(pct * 100) / 100;
-        const raw = Number(r.raw_points) || 0;
-        return {
-          psn_account_id: r.psn_account_id,
-          psn_online_id: r.psn_online_id,
-          console: name,
-          raw_points: raw,
-          completion,
-          points: applyCompletion(raw, completion),
-          trophies: Number(r.trophies) || 0,
-          projects: Number(r.projects) || 0,
-          completed: Number(r.completed) || 0,
-        };
-      })
-      .filter((r) => r.points > 0)
+function rank(scored) {
+  return CONSOLES.flatMap((name) =>
+    scored
+      .filter((r) => r.console === name && r.points > 0)
       .sort((a, b) =>
         b.points - a.points ||
-        (a.psn_online_id < b.psn_online_id ? -1 : a.psn_online_id > b.psn_online_id ? 1 : 0));
-    board.forEach((r, i) => out.push({ ...r, rank: i + 1 }));
-  }
-  return out;
+        (a.psn_online_id < b.psn_online_id ? -1 : a.psn_online_id > b.psn_online_id ? 1 : 0))
+      .map((r, i) => ({ ...r, rank: i + 1 })));
 }
+
+/** Totals in, ranked rows out. Pure, so the ordering is testable on its own. */
+export const rankConsoles = (totals) => rank(totals.map(score));
 
 /**
  * Work out all three boards and store what changed.
@@ -116,13 +120,25 @@ export function rankConsoles(totals) {
  * prev_rank only moves when rank does, exactly as on All-time, so an arrow
  * stays up until the next time that person moves rather than for one night.
  *
+ * WITH AN accountId it reads only that member's games, keeps everybody else's
+ * stored score, and ranks the lot again. That is what /update calls: the full
+ * pass reads 345,000 rows, which is nothing once a night and a real bill several
+ * hundred times a day. Anybody else whose prices the update nudged catches up
+ * here at the next rescore.
+ *
  * @returns {Promise<{rows: Array, written: number, removed: number}>}
  */
-export async function settleConsoles(db) {
+export async function settleConsoles(db, { accountId = null } = {}) {
   // Read first: on a database without migration 046 this throws before the
   // expensive query runs rather than after it.
-  const stored = new Map((await db.query(STORED_SQL)).map((r) => [keyOf(r), r]));
-  const rows = rankConsoles(await db.query(CONSOLES_SQL));
+  const before = await db.query(STORED_SQL);
+  const stored = new Map(before.map((r) => [keyOf(r), r]));
+  const rows = accountId
+    ? rank([
+        ...before.filter((r) => r.psn_account_id !== accountId && r.psn_online_id != null),
+        ...(await db.query(MEMBER_CONSOLES_SQL, [accountId])).map(score),
+      ])
+    : rankConsoles(await db.query(CONSOLES_SQL));
 
   const statements = [];
   let written = 0;

@@ -31,7 +31,7 @@
  */
 
 import {
-  page, html, esc, n, pct, flag, ordinal, supporterStar, secureUrl, boardTabs, boardFind,
+  page, html, esc, n, pct, flag, ordinal, supporterStar, secureUrl, boardTabs, boardHead,
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
 
@@ -237,16 +237,15 @@ export async function onRequestGet({ env }) {
    * footer says how to get on it instead.
    */
   const body = total
-    ? `<section class="hero">
-         <h1>Streamers</h1>
-         <p class="sub"><b>${n(total)}</b> hunter${total === 1 ? '' : 's'} &middot; <b>${n(trophies)}</b> ${
+    ? `<div class="board">
+       ${boardHead(
+         'Streamers',
+         `<b>${n(total)}</b> hunter${total === 1 ? '' : 's'} &middot; <b>${n(trophies)}</b> ${
            trophies === 1 ? 'trophy' : 'trophies'
-         } earned live</p>
-       </section>
+         } earned live`,
+       )}
 
        ${boardTabs('streamer')}
-
-       ${boardFind()}
 
        <div class="tablewrap">
          <table>
@@ -263,6 +262,7 @@ export async function onRequestGet({ env }) {
            </tr></thead>
            <tbody>${rows.map((m, i) => row(m, i + 1)).join('')}</tbody>
          </table>
+       </div>
        </div>
        <footer>
          Only trophies earned while the hunter was live on Twitch count here. The points are
@@ -284,10 +284,8 @@ export async function onRequestGet({ env }) {
          on screen.
        </footer>
        <script>${SORT_JS}</script>`
-    : `<section class="hero">
-         <h1>Streamers</h1>
-         <p class="sub">Nobody on the board yet</p>
-       </section>
+    : `<div class="board">
+       ${boardHead('Streamers', 'Nobody on the board yet', { find: false })}
 
        ${boardTabs('streamer')}
 
@@ -296,6 +294,7 @@ export async function onRequestGet({ env }) {
            No trophies have been earned on stream yet. Run <b>/twitch</b> in the Discord so
            Kraken knows when you are live, then go and stream. A 0 viewer stream counts.
          </p>
+       </div>
        </div>`;
 
   return html(

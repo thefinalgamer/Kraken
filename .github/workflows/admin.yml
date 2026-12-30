@@ -23,8 +23,24 @@ on:
           - migrate
           - rescore
           - backfill-names
-          - backfill-search
           - import-unobtainable
+
+      # Only import-unobtainable reads this. OFF by default on purpose: the
+      # PSNP+ join goes through title and platform, which is fuzzy, and a
+      # wrong warning is worse than no warning because it tells somebody not
+      # to start a game that is perfectly completable.
+      #
+      # It used to be a hardcoded "0" in the step below, which meant applying
+      # the list was edit the file, push, run, edit it back, push again. Four
+      # steps, and the last one easy to forget, which leaves the next person
+      # to run ANY admin task writing a list they never looked at.
+      #
+      # Read the dry run first. Then tick this and run it again.
+      apply_unobtainable:
+        description: 'import-unobtainable only: actually write the flags (leave off for a dry run)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   admin:
@@ -84,32 +100,17 @@ jobs:
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
         run: npm run backfill-names
 
-      # Fills in games.title_search for every game already in the database.
-      # Migration 043 adds the column; only this can fill it, because the key
-      # needs Unicode normalisation and a regex and D1's SQLite has neither.
-      #
-      # No PSN calls, so it needs no rate limit and no free scan lane. It is
-      # idempotent: it writes only the rows whose key is missing or stale, so
-      # running it twice is one read pass and no writes. Run it again after
-      # any change to searchKey() in shared/search.mjs.
-      - name: Backfill game search keys
-        if: inputs.task == 'backfill-search'
-        env:
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: npm run backfill-search
-
       # Imports the PSNP+ community list of games with unobtainable trophies.
       # DRY RUN by default: it prints what it would flag and writes nothing.
       # Their list has no np_comm_id, so the join goes through title and
       # platform, which is fuzzy — read the report before setting WRITE.
       #
-      # To actually apply it, change UNOBTAINABLE_WRITE to "1" below.
+      # To actually apply it, tick "apply_unobtainable" when you run the
+      # workflow. Unticked is a dry run, and unticked is the default.
       - name: Import unobtainable trophy list
         if: inputs.task == 'import-unobtainable'
         env:
-          UNOBTAINABLE_WRITE: "0"
+          UNOBTAINABLE_WRITE: ${{ inputs.apply_unobtainable && '1' || '0' }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}

@@ -26,9 +26,20 @@
  *   - Newer icons on psnobj.prod.dl.playstation.net carry no id in the path.
  *   - A record crossed with a game we do not hold has nothing to compare to.
  *
- * EIGHTEEN OF THE SIXTY-SEVEN ARE INNOCENT and the query separates them:
- * two stacks of the SAME game legitimately share art, so when the icon's owner
- * has the same title, nothing is wrong.
+ * DO NOT FILTER OUT THE SAME-TITLE ROWS. The first version of this query did,
+ * reasoning that two stacks of one game legitimately share art. That was
+ * wrong and it hid the two worst cases on the board.
+ *
+ * When a record is crossed, the WRONG title lands on it as well as the wrong
+ * icon, so a crossed row and the row its icon came from often end up wearing
+ * the SAME wrong name. NPWR13822 and NPWR06221 were both called Grand Theft
+ * Auto V; one really was, the other was Assassin's Creed Odyssey with 34
+ * owners. NPWR24284 and NPWR25328 were both Monopoly Madness; one was
+ * Nickelodeon All-Star Brawl with 17 owners. Both were filtered out as
+ * "innocent" and only turned up when the filter was questioned.
+ *
+ * The same_title column below flags them instead of dropping them. Judge by
+ * the platinum, not by the title.
  *
  * DO NOT AUTOMATE THE REPAIR. The crossings are not clean pairwise swaps.
  * NPWR15160 is titled Assassin's Creed Odyssey, its platinum says "Generation
@@ -75,6 +86,7 @@ SELECT c.np_comm_id,
        c.title_locked         AS already_fixed,
        c.icon_owner_id        AS icon_belongs_to,
        o.title                AS icon_owners_title,
+       CASE WHEN o.title = c.title COLLATE NOCASE THEN 'yes' ELSE '' END AS same_title,
        (SELECT t.name
           FROM trophies t
          WHERE t.np_comm_id = c.np_comm_id
@@ -88,5 +100,4 @@ SELECT c.np_comm_id,
                  LIMIT 3) t2) AS first_three_golds
   FROM crossed c
   JOIN games o ON o.np_comm_id = c.icon_owner_id
- WHERE o.title <> c.title COLLATE NOCASE   /* drop the innocent same-game pairs */
  ORDER BY c.title_locked ASC, c.local_started DESC;

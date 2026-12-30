@@ -13,6 +13,7 @@
     "backfill-search": "node jobs/search-keys.mjs",
     "import-unobtainable": "node jobs/unobtainable.mjs",
     "fallback": "node jobs/fallback.mjs",
+    "rarity-sweep": "node jobs/rarity-sweep.mjs",
     "register-commands": "node jobs/register-commands.mjs",
     "migrate": "node jobs/migrate.mjs",
     "db:init": "wrangler d1 execute platinum-intel --remote --file=schema.sql",

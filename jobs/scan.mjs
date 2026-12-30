@@ -1508,7 +1508,27 @@ async function scanGame(
                                THEN games.title_search
                              ELSE excluded.title_search END,
          platform = excluded.platform,
-         icon_url = excluded.icon_url,
+         /*
+          * THE PICTURE IS PART OF THE NAME, so the lock has to cover both.
+          *
+          * Leon, 30 December, on a row that had just been renamed by hand:
+          * "leons now say dirt but showing wrong photo". The title read DIRT5
+          * and the icon was still ZJ the Ball's.
+          *
+          * Both come down from PSN in the SAME object, so when a record is
+          * mislabelled the icon is mislabelled with it -- see
+          * claude/swapped-game-titles.md. Locking the title and leaving this
+          * line unconditional meant a repaired game kept its correct name and
+          * had the wrong art written back over it on the very next scan.
+          *
+          * One branch, not three. The other two cases in the title CASE are
+          * about a MISSING title, where PSN sent the id instead of a name; an
+          * icon has no equivalent stand-in to defend against. This is why the
+          * drift guard in test/search.test.mjs compares title against
+          * title_search only.
+          */
+         icon_url = CASE WHEN games.title_locked = 1 THEN games.icon_url
+                         ELSE excluded.icon_url END,
          /*
           * trophy_count IS NOT WRITTEN HERE EITHER, for the same reason as
           * max_points directly below it.

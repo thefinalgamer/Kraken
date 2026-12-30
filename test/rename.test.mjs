@@ -225,3 +225,45 @@ test('the option is registered, and the scan reads the lock it sets', () => {
   assert.match(SCAN, /title_psn = CASE WHEN excluded\.title = games\.np_comm_id/,
     'and records PSN\'s name either way, unless PSN had none');
 });
+
+test('the lock covers the picture as well as the name', () => {
+  /**
+   * LEON, 30 DECEMBER, on a row repaired an hour earlier:
+   * *"leons now say dirt but showing wrong photo"*. The title read DIRT5 and
+   * the icon was still ZJ the Ball's.
+   *
+   * Both fields arrive from PSN in the SAME object, so a mislabelled record is
+   * mislabelled in both. Locking `title` while leaving `icon_url` as a plain
+   * `excluded.icon_url` meant a repaired game kept its correct name and had
+   * the wrong art written straight back over it on the next scan -- the exact
+   * failure this file's header describes, one column across.
+   *
+   * Read out of jobs/scan.mjs for the same reason as everything else here: a
+   * test asserting against a retyped copy passes forever while the real
+   * statement drifts.
+   */
+  const scan = readFileSync(
+    fileURLToPath(new URL('../jobs/scan.mjs', import.meta.url)),
+    'utf8',
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+
+  /**
+   * Scoped to the GAMES upsert. The trophies upsert in backfillNames writes
+   * `icon_url = excluded.icon_url` too, and that one is correct: those are
+   * per-trophy icons, they are fetched by np_comm_id, and nothing locks them.
+   */
+  const games = scan.slice(scan.indexOf('INSERT INTO games'));
+  const upsert = games.slice(0, games.indexOf('refreshed_at = excluded.refreshed_at'));
+
+  assert.ok(upsert.length > 0 && upsert.length < games.length, 'found the games upsert');
+  assert.doesNotMatch(
+    upsert,
+    /icon_url = excluded\.icon_url/,
+    'the games upsert never writes an icon unconditionally',
+  );
+  assert.match(
+    upsert,
+    /icon_url = CASE WHEN games\.title_locked = 1 THEN games\.icon_url\s*\n?\s*ELSE excluded\.icon_url END/,
+    'a locked game keeps the icon it was repaired with',
+  );
+});

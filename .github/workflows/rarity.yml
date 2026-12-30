@@ -1,0 +1,71 @@
+# The nightly rarity sweep.
+#
+# Primal and Chez, 7 November: a new game looks over-rewarded for weeks and
+# then its points collapse all at once. MRTheChez lost 4,928 points in a day
+# and asked why. The answer is cadence, not accuracy -- worldwide rarity is
+# only re-read when somebody who owns the game is scanned AND its 30-to-40 day
+# TTL has expired, so a month of drift lands in one lump on whoever runs
+# /update next. The size of the lump is the cycle length.
+#
+# 26,916 owned games against 1,800 calls a night is a 15 day cycle instead of
+# 30 to 40. Same total movement, half-size pieces, twice as often.
+#
+# WHY 00:17. Two fixed points either side. The rescore at 03:00 is what turns
+# rarity into points, so finishing after it would park a night's work for a
+# full day. The weekly fallback at 04:00 Monday owns the last slice of Sony's
+# budget. Midnight to roughly 02:50 clears both.
+#
+# The odd minute is deliberate: GitHub delays scheduled jobs queued on the hour
+# and a lot of the world asks for :00.
+#
+# 02:00-05:00 UTC is measurably dead on this server -- about four updates a day
+# between all four hours over 60 days, against 240 in 12:00-15:00.
+
+name: Nightly rarity sweep
+
+on:
+  schedule:
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+
+concurrency:
+  # SHARES THE FALLBACK'S GROUP ON PURPOSE, and this is the important line in
+  # the file. Sony's budget is carved into 200 fast + 450 first + 150 fallback
+  # = 800 of the roughly 840 the original bot sustained for years. There is no
+  # fourth slice left. This job reuses the fallback's 150, and sharing the
+  # group is what makes "reuses" true rather than hopeful -- on the schedule
+  # above they never meet anyway, but a manual dispatch of both would
+  # otherwise put the board at 950 and over the line.
+  group: fallback
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    # Comfortably more than the job's own 155 minute budget. The job stops
+    # itself; this is only here so a hung PSN call cannot hold the lane.
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --omit=dev
+
+      - name: Refresh worldwide rarity, oldest games first
+        env:
+          # The fallback's share, borrowed. See the concurrency note above.
+          PSN_RATE_LIMIT: 150
+          # 150 per 15 minutes is 1,800 in three hours. Both budgets are
+          # belt and braces: whichever runs out first stops the job, and the
+          # games left over are still the oldest so they go first tomorrow.
+          SWEEP_CALL_BUDGET: 1800
+          SWEEP_BUDGET_MINUTES: 155
+          PSN_NPSSO: ${{ secrets.PSN_NPSSO }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: npm run rarity-sweep

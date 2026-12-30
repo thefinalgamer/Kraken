@@ -1,0 +1,59 @@
+# Run the test suite on every push.
+#
+# WHY THIS DID NOT EXIST, AND WHY IT SHOULD. There were seven workflows here
+# and none of them ran a test. The suite has grown past 950 tests, several of
+# which exist because a specific member reported a specific bug (Pelziowo's
+# Zenless DLC, Leon's Sea of Thieves bronze, Urbi's vote, MRTheChez's Diablo
+# percentages), and nothing checked that they still passed before a change
+# reached the board.
+#
+# The gap showed on 30 December. A day's work touched jobs/, shared/, test/
+# and two workflows, and only the handful of test files whose dependencies
+# happened to be to hand were actually run. The rest were "probably fine".
+# This removes "probably".
+#
+# WHAT IT COSTS. Nothing that matters. No secrets, no PSN calls, no D1 writes.
+# The tests read source files and use in-memory shims, so this job cannot
+# touch the live board even if a test is wrong. It is about ninety seconds.
+#
+# It is deliberately NOT a required check or a branch rule. Martin pushes
+# straight to main from GitHub Desktop and that workflow should not change;
+# this is here to tell him when something broke, not to stand in his way.
+
+name: Tests
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  # Cancelling an in-flight run is safe here, unlike every other workflow in
+  # this repo: this one holds no PSN budget and writes nothing. If two pushes
+  # land close together, only the newer code is worth testing.
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # A FULL install, not --omit=dev like the jobs that talk to PSN. Those
+      # only need psn-api at runtime; a test run should have everything the
+      # repo declares, so a test that reaches for a dev dependency fails
+      # honestly rather than with a confusing missing-module error.
+      - run: npm ci
+
+      # package.json's "test" is: node --test test/*.test.mjs
+      #
+      # The glob matters. "node --test test/" silently runs one file and
+      # reports a pass, which is how a green run can mean nothing at all.
+      - name: Run the suite
+        run: npm test

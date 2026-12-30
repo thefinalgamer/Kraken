@@ -127,9 +127,9 @@ test('nothing that leans has an outline, because a slanted hairline goes jagged'
   const { out } = await render('ps5');
   const css = out.slice(out.indexOf('<style>'), out.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
   const leaning = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, sel]) => /\.(slash|tierb)\b/.test(sel));
+    .filter(([, sel]) => /\.(slash|tierb|cut)\b/.test(sel));
   assert.ok(leaning.length > 5);
   for (const [, sel, body] of leaning) {
-    assert.ok(!/(^|;)\s*border(-\w+)?:/.test(body), `${sel.trim()} draws a border`);
+    assert.ok(!/(^|;)\s*border(-\w+)?:(?!0;)/.test(body), `${sel.trim()} draws a border`);
   }
 });

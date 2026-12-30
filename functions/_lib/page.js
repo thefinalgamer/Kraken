@@ -2005,260 +2005,118 @@ p.warn.dead.whole b{color:#ff8e86}
   .credit .legal,.credit .end{text-align:center}
 }
 
-/* ---- front page ---- */
-/* The front page has NO top bar. It carries the same four links as buttons in
-   the middle instead, so the navigation is not drawn twice on one screen. It is
-   the only page on the site shaped this way, which is deliberate rather than an
-   oversight: a door and a room do not need the same furniture. */
-.wrap.bare{padding-top:7vh}
-.doormark{width:157px;height:132px;display:block;margin:0 auto}
-.doornav{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:8px 0 0}
-.doornav a,.doornav span{
-  padding:11px 22px;border-radius:10px;border:1px solid var(--edge);text-decoration:none;
-  font-size:15px;font-weight:600;color:var(--ink);background:var(--panel);
-}
-.doornav a:hover{border-color:var(--kraken);color:var(--kraken)}
-.doornav .primary{background:var(--kraken);border-color:var(--kraken);color:var(--deep)}
-.doornav .primary:hover{filter:brightness(1.08);color:var(--deep);border-color:var(--kraken)}
-.doornav .soon{color:var(--faint);opacity:.55;background:transparent;cursor:default}
-
-.hero.home{text-align:center;gap:14px;margin:10px 0 26px}
-.hero.home h1{font-size:clamp(28px,4.8vw,44px);line-height:1.14;margin:0;max-width:18ch}
-.hero.home h1 span{color:var(--kraken)}
+/* ---- front page ----
+   Rebuilt 30 December to match the leaderboards: the same header, square
+   corners, chunky headings, slashed buttons. Martin on the layout: "i love how
+   big and chunky it is". */
 .lede{margin:0;max-width:62ch;color:var(--soft);font-size:15.5px;line-height:1.6}
+.home{display:flex;flex-direction:column;gap:44px}
+.home h2,.door h1,.cut,.totals dd,.lv .pos b{
+  font-family:"Saira Semi Condensed",Inter,system-ui,sans-serif;text-transform:uppercase}
+.home h2{margin:0;font-size:27px;line-height:1.1;font-weight:800;letter-spacing:.01em}
+.hd{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 14px}
+.hd h2 small{font:600 15px/1 Inter,system-ui,sans-serif;text-transform:none;letter-spacing:0;
+  color:var(--down);margin-left:10px}
+.hd a{font-size:14px;font-weight:600;color:var(--kraken);text-decoration:none;white-space:nowrap}
+.hd a:hover{text-decoration:underline}
 
-/* LIVE NOW.
-   Cards, not a list. It was a list first and it read as an afterthought next to
-   the trophy cards and the deck: a name and a dot is a fact about a person,
-   while a still of what is on their screen with the viewer count on it is the
-   thing itself. Only drawn when somebody actually is live, so it never sits
-   empty at the top of the page. */
-.live{width:100%;margin:4px 0 8px}
-.live h2{
-  display:flex;align-items:center;gap:8px;margin:0 0 10px;
-  font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);font-weight:700;
+/* Slashed like the board tabs, and like them never outlined: a hairline on a
+   slant steps visibly on an ordinary monitor. */
+.cut{
+  display:inline-flex;align-items:center;justify-content:center;height:58px;padding:0 34px;
+  border:0;background:#1b3136;color:var(--ink);cursor:pointer;text-decoration:none;
+  font-size:21px;font-weight:700;letter-spacing:.04em;transform:skewX(-14deg);
 }
-.live .dot{
-  width:8px;height:8px;border-radius:50%;background:var(--down);flex:none;
-  box-shadow:0 0 0 0 rgba(224,100,95,.55);animation:pulse 2.4s ease-out infinite;
-}
-@keyframes pulse{
-  0%{box-shadow:0 0 0 0 rgba(224,100,95,.5)}
-  70%{box-shadow:0 0 0 7px rgba(224,100,95,0)}
-  100%{box-shadow:0 0 0 0 rgba(224,100,95,0)}
-}
-/* THE SHELF.
-   Three across, the next one peeking past the right edge so it is obvious there
-   is more, and it drags. Snapping is what makes a sideways scroller feel like a
-   shelf rather than a runaway div.
+.cut>span{transform:skewX(14deg);white-space:nowrap}
+.cut:hover{background:#264349}
+.cut.join{background:#2f5159}
+.cut.join:hover{background:#3b636c}
+.cut.go{background:var(--kraken);color:var(--deep)}
+.cut.go:hover{background:#3bd0b2}
+.cut.gold{background:#f0b93a;color:#1c1504}
+.cut:focus-visible{outline:3px solid #fff;outline-offset:-5px}
 
-   overflow-x:auto PROMOTES THE OTHER AXIS to auto as well, which is exactly the
-   bug that turned the games table into a scroll box when a popup opened inside
-   it. Nothing here is taller than the row and the lift on hover is paid for
-   with padding, so there is never anything to scroll vertically. */
-.lvwrap{position:relative;margin:0 -2px}
-.lvs{
-  display:grid;grid-auto-flow:column;
-  /* Three across MINUS a sliver, so the fourth card is visibly waiting at the
-     edge. Exactly three would fill the width and the shelf would look like it
-     ends there, which is the whole thing this is meant to avoid. */
-  grid-auto-columns:calc((100% - 2 * 12px - 52px) / 3);
-  gap:12px;padding:4px 2px 6px;
-  overflow-x:auto;overscroll-behavior-x:contain;
-  scroll-snap-type:x mandatory;scroll-padding-left:2px;
-  scrollbar-width:none;
+/* FIND YOURSELF. The page used to open by explaining the scoring. Martin: people
+   are told that in Discord, so it opens with the thing they came to look up. */
+.door{text-align:center;padding:50px 0 12px}
+.door h1{text-wrap:balance;margin:0 0 30px;font-size:68px;line-height:1;font-weight:800;letter-spacing:.005em}
+.door h1 em{font-style:normal;color:var(--kraken)}
+.who-am-i{display:flex;max-width:660px;margin:0 auto}
+.who-am-i input{
+  flex:1;min-width:0;height:66px;box-sizing:border-box;padding:0 40px 0 20px;
+  border:0;border-radius:0;-webkit-appearance:none;appearance:none;
+  background:var(--ink);color:var(--ground);font:600 19px/1 Inter,system-ui,sans-serif;
 }
-.lvs::-webkit-scrollbar{display:none}
-/* scroll-margin-block, because an anchor scrolls EVERY scrollable ancestor to
-   bring its target into view, the document included. Without it, clicking an
-   arrow on a shelf that sits near the top of the page can jog the whole page up
-   to pin the card to the viewport edge. The margin gives the browser room to
-   decide the card is already visible and move only the shelf. */
-.lv{scroll-snap-align:start;scroll-margin-block:140px}
-/* The edge fade, which is the whole "there is more behind this" signal. It sits
-   over the shelf and must never eat a click meant for the card under it. */
-.lvwrap::after{
-  content:"";position:absolute;top:0;right:-2px;bottom:6px;width:56px;
-  pointer-events:none;
-  background:linear-gradient(90deg,rgba(12,22,24,0),var(--ground));
-}
-@media (max-width:760px){
-  .lvs{grid-auto-columns:86%}
-}
-/* THE ARROWS.
-   The dots were 22 by 4 pixels of --rule under a row of 16:9 stills and the
-   server could not see them: "the tiny buttons on the bottom people can not see
-   them". These sit ON the shelf, at the edges, where every video wall anybody
-   has ever used puts them.
+.who-am-i input::placeholder{color:#51666b;opacity:1}
+.who-am-i input:focus-visible{outline:3px solid var(--kraken);outline-offset:0}
+.who-am-i .cut{height:66px;margin:0 8px 0 -16px;box-shadow:-4px 0 0 var(--ground)}
+.found{margin:18px 0 0;font-size:16px;color:var(--soft)}
+.found a{color:var(--kraken);font-weight:600}
+.cuts{display:flex;justify-content:center;gap:3px;margin:20px 0 0}
 
-   ONE COLOUR, and it is the site's teal rather than the teal-to-brass pair off
-   the VS mark. That pair means something specific - you on one side, them on
-   the other, split down the middle - and left and right on a shelf are not two
-   opposing parties, they are the same list twice. Spending the VS colours here
-   would be spending the one place they mean something.
-
-   CENTRED ON THE CARD, not on the picture. Half a card lower would need a magic
-   number for the height of the name row underneath, and that number would be
-   wrong the first time the row changed. */
-/* ONE PAIR OF ARROWS PER GROUP, and only the current group's pair is drawn.
-   The arrows used to be two fixed anchors -- first card, last group -- so on a
-   shelf with three groups you could go right exactly once. Now :target says
-   which group was jumped to and :has lets the wrapper read it, so each pair
-   points at the groups either side of it and forward keeps working.
-   display:contents, so the wrapper adds no box of its own and the anchors go on
-   positioning against .lvwrap exactly as they did.
-   The first pair is the default: a browser without :has() gets the old
-   behaviour rather than a shelf with no arrows at all. */
-.lvnav{display:none}
-.lvnav.n0{display:contents}
-/* Which pair is current, keyed on the card that was jumped to. Card ids run
-   lv0..lv11 -- the live query stops at twelve -- and three to a group, so the
-   group is the id divided by three. Every id is listed rather than generated
-   per page, so this stays in the one stylesheet the site ships and no page has
-   to carry a <style> block of its own. If LIVE_PER_VIEW or that LIMIT ever
-   change, these change with them; a test in home.test.mjs fails the build if
-   they drift apart. */
-.lvwrap:has(#lv3:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv3:target) .lvnav.n1{display:contents}
-.lvwrap:has(#lv4:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv4:target) .lvnav.n1{display:contents}
-.lvwrap:has(#lv5:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv5:target) .lvnav.n1{display:contents}
-.lvwrap:has(#lv6:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv6:target) .lvnav.n2{display:contents}
-.lvwrap:has(#lv7:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv7:target) .lvnav.n2{display:contents}
-.lvwrap:has(#lv8:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv8:target) .lvnav.n2{display:contents}
-.lvwrap:has(#lv9:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv9:target) .lvnav.n3{display:contents}
-.lvwrap:has(#lv10:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv10:target) .lvnav.n3{display:contents}
-.lvwrap:has(#lv11:target) .lvnav.n0{display:none}
-.lvwrap:has(#lv11:target) .lvnav.n3{display:contents}
-
-.lvgo{
-  position:absolute;z-index:3;top:50%;transform:translateY(-50%);
-  width:42px;height:42px;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;
-  background:rgba(8,16,15,.78);border:1px solid var(--edge);
-  color:var(--kraken);text-decoration:none;
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
-  transition:background .16s ease,border-color .16s ease,transform .16s ease;
-}
-.lvgo svg{width:20px;height:20px;display:block}
-.lvgo.back{left:8px}
-.lvgo.fwd{right:8px}
-.lvgo:hover,.lvgo:focus-visible{
-  background:var(--panel);border-color:var(--kraken);
-  transform:translateY(-50%) scale(1.07);
-}
-/* The right-hand fade is the "there is more" signal and the forward arrow now
-   sits inside it. Widened so the arrow has ground under it rather than floating
-   on the edge of a thumbnail. */
-.lvwrap:has(.lvgo)::after{width:78px}
-@media (max-width:760px){
-  /* Smaller and tucked tighter. A phone swipes, so these are a hint that the
-     shelf moves rather than the main way of moving it. */
-  .lvgo{width:34px;height:34px}
-  .lvgo svg{width:17px;height:17px}
-  .lvgo.back{left:5px}
-  .lvgo.fwd{right:5px}
-}
-
-/* The dots, now only when there are three or more groups - see liveStrip().
-   Bigger than they were, because the reason they were missed was partly that
-   they were four pixels tall. */
-.lvdots{display:flex;gap:7px;justify-content:center;margin:9px 0 0}
-.lvdots a{
-  width:26px;height:6px;border-radius:99px;background:var(--edge);
-  transition:background .16s ease;
-}
-.lvdots a:hover,.lvdots a:focus-visible{background:var(--kraken)}
-
-/* THE QUIET STATE.
-   The dot stops pulsing and goes grey, because a red live light over "nobody is
-   streaming" is the kind of small lie that makes people stop trusting the rest
-   of the page. Naming the regulars turns an empty box into an answer to "come
-   back when". */
-.live.off .dot{background:var(--rule);animation:none}
-.lvempty{
-  border:1px solid var(--edge);border-radius:12px;background:var(--panel);
-  padding:14px 16px;
-}
-.lvnone{margin:0;color:var(--soft);font-size:14px}
-.lvwho{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 0}
-.lvwho a{
-  display:inline-flex;align-items:center;gap:7px;
-  padding:5px 11px 5px 5px;border-radius:99px;
-  border:1px solid var(--rule);background:var(--ground);
-  text-decoration:none;font-size:13px;font-weight:600;
-}
-.lvwho a:hover{border-color:var(--faint)}
-.lvwho img{border-radius:50%;flex:none}
-.lvrest{
-  display:inline-flex;align-items:center;padding:5px 11px;border-radius:99px;
-  color:var(--faint);font-size:12.5px;border:1px dashed var(--rule);
-}
-.lvhint{margin:10px 0 0;color:var(--faint);font-size:12.5px}
-.live h2 .count{
-  margin-left:2px;padding:1px 7px;border-radius:99px;
-  background:rgba(224,100,95,.16);border:1px solid rgba(224,100,95,.4);
-  color:var(--down);font-size:10.5px;letter-spacing:.04em;
-}
+/* LIVE NOW, TUCKED LIKE THE CONSOLE TABS.
+   One stream in front, the rest behind it on both sides, each a size down and
+   dimmer. The page places them with a class per position (p0 in front, l1 and r1
+   behind it, l2 and r2 behind those, off for the rest), so the first view needs
+   no script and the arrows only have to swap classes. */
+.lvstage{position:relative;height:391px;overflow:hidden}
 .lv{
-  display:block;text-decoration:none;border-radius:12px;overflow:hidden;
-  border:1px solid var(--edge);background:var(--panel);
-  transition:border-color .16s ease, transform .16s ease;
+  position:absolute;left:50%;top:0;width:560px;margin-left:-280px;display:block;
+  background:var(--panel);text-decoration:none;box-shadow:0 0 28px rgba(0,0,0,.65);
+  transition:transform .28s ease;
 }
-.lv:hover{border-color:var(--faint);transform:translateY(-2px)}
-.lv .shot{
-  position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:var(--deep);
+.lv::after{content:"";position:absolute;inset:0;z-index:3;background:rgba(8,16,18,.5)}
+.lv.p0::after{display:none}
+.lv.l2::after,.lv.r2::after{background:rgba(8,16,18,.7)}
+.lv:hover::after{background:rgba(8,16,18,.25)}
+.lv.p0{z-index:5}
+.lv.l1,.lv.r1{z-index:4}
+.lv.l2,.lv.r2{z-index:3}
+.lv.l1{transform:translateX(-229px) scale(.84)}
+.lv.r1{transform:translateX(229px) scale(.84)}
+.lv.l2{transform:translateX(-406px) scale(.68)}
+.lv.r2{transform:translateX(406px) scale(.68)}
+.lv.off{transform:scale(.6);visibility:hidden}
+.lv:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.lv .shot{position:relative;display:block;height:315px;overflow:hidden;background:var(--deep)}
+.lv .shot img{width:100%;height:100%;object-fit:cover;display:block}
+.lv .noshot{position:absolute;inset:0;background:#14262a}
+.lv .tag,.lv .watching,.lv .up{
+  position:absolute;z-index:2;padding:4px 9px;background:rgba(6,14,16,.82);color:var(--ink);
+  font-size:13px;font-weight:700;line-height:1.4;font-variant-numeric:tabular-nums;
 }
-/* The still, and the slow drift across it.
-   A frozen frame looks like a broken video; two per cent of movement over
-   twenty seconds reads as alive without ever pulling focus from the page. */
-.lv .shot img{
-  width:100%;height:100%;object-fit:cover;display:block;
-  animation:driftshot 24s ease-in-out infinite alternate;
-}
-@keyframes driftshot{ from{transform:scale(1.02) translate3d(0,0,0)} to{transform:scale(1.08) translate3d(-1.5%,-1%,0)} }
-.lv .noshot{
-  position:absolute;inset:0;
-  background:
-    radial-gradient(120% 120% at 20% 15%, rgba(32,184,153,.18), transparent 60%),
-    linear-gradient(160deg,#14262a,#0a1416);
-}
-.lv .shot::after{
-  content:"";position:absolute;inset:auto 0 0 0;height:62%;
-  background:linear-gradient(180deg,rgba(8,16,15,0),rgba(8,16,15,.86));
-}
-.lv .tag{
-  position:absolute;top:9px;left:9px;z-index:2;
-  display:inline-flex;align-items:center;gap:6px;
-  padding:3px 8px;border-radius:5px;background:var(--down);
-  color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.1em;
-}
-.lv .tag .dot{width:5px;height:5px;background:#fff;animation:none;box-shadow:none}
-.lv .watching{
-  position:absolute;top:9px;right:9px;z-index:2;
-  padding:3px 8px;border-radius:5px;background:rgba(8,16,15,.72);
-  color:var(--ink);font-size:11px;font-variant-numeric:tabular-nums;
-}
-.lv .up{
-  position:absolute;bottom:8px;right:10px;z-index:2;
-  color:var(--ink);font-size:11.5px;font-variant-numeric:tabular-nums;opacity:.85;
-}
-.lv .meta{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:0}
-.lv .meta img{border-radius:50%;flex:none}
+.lv .tag{left:12px;top:12px;background:#d9423b;color:#fff}
+.lv .watching{right:12px;top:12px}
+.lv .up{right:12px;bottom:12px}
+.lv .meta{display:flex;align-items:center;gap:12px;height:76px;padding:0 18px}
+.lv .av{width:40px;height:40px;flex:0 0 40px}
 .lv .txt{min-width:0;display:flex;flex-direction:column;flex:1}
-.lv .nm{font-weight:700;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lv .gm{color:var(--faint);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lv .pos{
-  flex:none;text-align:right;color:var(--brass);font-weight:800;font-size:14px;
-  font-variant-numeric:tabular-nums;line-height:1.15;
+.lv .nm{font-weight:600;font-size:18px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv .gm{color:var(--soft);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv .pos{flex:none;text-align:right;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums}
+.lv .pos b{display:block;text-transform:none;font-size:22px;line-height:1.1;font-weight:700;color:var(--brass)}
+/* At the far edges, so they never sit on the stream in front. Teal, not the
+   teal-to-brass pair: that means you against them, and left and right on this
+   are the same list twice. */
+.lvgo{
+  position:absolute;top:50%;z-index:6;width:56px;height:56px;margin-top:-28px;padding:0;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  border:2px solid var(--kraken);border-radius:50%;background:var(--ground);color:var(--kraken);
 }
-.lv .pos .pts{display:block;color:var(--faint);font-weight:400;font-size:11px}
+.lvgo svg{width:28px;height:28px;display:block}
+.lvgo.back{left:0}
+.lvgo.fwd{right:0}
+.lvgo:hover{background:var(--kraken);color:var(--deep)}
+.lvgo:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+/* Nobody on. Naming the regulars turns an empty box into an answer to "come back
+   when". */
+.lvempty{background:var(--panel);padding:20px 24px}
+.lvnone{margin:0;color:var(--soft);font-size:15px}
+.lvwho{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 0}
+.lvwho a{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:14px;font-weight:600}
+.lvwho a:hover{color:var(--kraken)}
+.lvrest{display:inline-flex;align-items:center;color:var(--faint);font-size:13px}
+.lvhint{margin:14px 0 0;color:var(--faint);font-size:13px}
 
 .cta{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:6px 0 0}
 .btn{
@@ -2269,15 +2127,14 @@ p.warn.dead.whole b{color:#ff8e86}
 .btn.primary{background:var(--kraken);border-color:var(--kraken);color:var(--deep)}
 .btn.primary:hover{filter:brightness(1.08)}
 
-.totals{
-  display:flex;flex-wrap:wrap;gap:10px;margin:30px 0 22px;padding:0;list-style:none;
-}
-.totals div{
-  flex:1 1 150px;border:1px solid var(--edge);border-radius:10px;background:var(--panel);
-  padding:12px 14px;text-align:center;
-}
-.totals dt{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-.totals dd{margin:3px 0 0;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums}
+.totals{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:0}
+.totals div{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:4px;
+  background:var(--panel);padding:18px 20px}
+.totals dt{font-size:13px;color:var(--faint)}
+.totals dd{margin:0;font-size:34px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+/* Each strip is as wide as its widest digit, and this font's 1 is a narrow one, so
+   it needs its own width or 15,567,200 reads as 1 5,567,200. */
+.totals .od:has([style^="--d:1;"]){width:.4em}
 
 /* THE ODOMETER. See odometer() in this file for why it is built this way.
 
@@ -2312,20 +2169,108 @@ p.warn.dead.whole b{color:#ff8e86}
   .ost{animation:none}
 }
 
-/* Two columns, so four panels land as a tidy 2x2 rather than three across with
-   one stranded underneath. auto-fit did that: it fitted three at 1100px and
-   left the fourth alone in a half-empty row.
+/* Two boxes side by side, and THE PAIR IS LEVEL. Martin on an earlier version:
+   "these boxes not being level correctly is sending my OCD mad". The rows on the
+   right share out the height of the ten on the left. */
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:44px 32px}
+.cols>section{min-width:0;display:flex;flex-direction:column}
+.cols .box{flex:1;display:flex;flex-direction:column}
+@media (max-width:960px){ .cols{grid-template-columns:1fr} }
+.box{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--edge)}
+.box li{flex:1 0 auto;display:flex;align-items:center;gap:12px;min-height:46px;padding:0 16px;
+  border-bottom:1px solid var(--rule)}
+.box li:last-child{border-bottom:0}
+.box .pos{flex:0 0 34px;font-size:13px;color:var(--faint)}
+.box .av{width:28px;height:28px;flex:0 0 28px}
+.box .who,.tiles .t{font-size:15px;font-weight:600;text-decoration:none;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.box .who{flex:1;min-width:0}
+.box .who:hover,.tiles .t:hover{color:var(--kraken)}
+.box .val{min-width:68px;text-align:right;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.box.cvs li{gap:14px;padding:12px 16px 12px 12px}
+.box .cv{flex:0 0 92px;width:92px;height:52px;object-fit:cover;background:var(--deep)}
+.box .gt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sub{font-size:13px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub a{color:inherit;text-decoration:none}
+.sub a:hover{color:var(--kraken)}
+/* Which list it is. LEGO 2K Drive has one on PS4 and one on PS5, and without
+   this the same name twice reads as a mistake. */
+.con{margin-right:8px;padding:1px 6px;background:#264349;color:#dbe7e8;font-size:11px;font-weight:700}
+.box .closes{flex:none;max-width:150px;margin:0;font-size:13px;text-align:right}
 
-   THE PAIRS ARE LEVEL, which they were not: align-items:start let every panel
-   size to its own content, so a note paragraph on one side left the two bottom
-   edges eight or seventeen pixels out. Small enough to look accidental rather
-   than designed, which is the worst amount to be wrong by. Martin: "these boxes
-   not being level correctly is sending my OCD mad".
+/* What people just finished and just picked up, as covers. */
+.tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.tiles li{min-width:0;display:flex;flex-direction:column;gap:2px}
+.tiles .cv{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;background:var(--panel);margin-bottom:7px}
+.home .empty{padding:14px 16px;text-align:left}
 
-   Stretch is the grid default, so this is a deletion rather than an override:
-   both cells of a row take the height of the taller one. */
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media (max-width:860px){ .cols{grid-template-columns:1fr} }
+/* THE ASK, AT THE VERY BOTTOM. A big gold one in the middle of the page was mocked
+   up and Martin hated it. The whole box is one link to Ko-fi, with the studio's
+   own link sitting above that. The stars are the real ones that go by a name. */
+.alive{position:relative;display:flex;align-items:center;gap:20px 40px;background:var(--panel);padding:22px 30px 22px 24px}
+.alive:hover{background:#172a2f}
+.alive .all{position:absolute;inset:0}
+.alive .all:focus-visible{outline:3px solid #f0b93a}
+.alive .say{flex:1;min-width:0}
+.alive h2{color:#f5c451;font-size:24px}
+.alive p{margin:5px 0 0;font-size:15px;line-height:1.5;color:var(--soft)}
+.alive p a{position:relative;z-index:1;color:var(--ink);font-weight:600;text-underline-offset:3px}
+.alive p a:hover{color:var(--kraken)}
+.alive ul{list-style:none;margin:0;padding:0;display:flex;gap:22px}
+.alive li{display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:1.4;color:var(--faint);white-space:nowrap}
+.alive li b{font-size:13px;color:var(--ink)}
+.alive .star{margin:0 0 5px}
+.alive .star svg{width:32px;height:32px}
+.alive .cut{flex:none;height:50px;padding:0 24px;font-size:18px;pointer-events:none}
+.alive:hover .cut.gold{background:#ffd069}
+
+@media (prefers-reduced-motion:reduce){ .lv{transition:none} }
+@media (max-width:960px){
+  .door h1{font-size:46px}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  .alive{flex-direction:column;align-items:stretch}
+}
+@media (max-width:640px){
+  .door{padding:10px 0 0}
+  .door h1{font-size:42px;margin-bottom:22px}
+  .home h2{font-size:24px}
+  .who-am-i input{height:58px;font-size:17px;padding:0 26px 0 14px}
+  .who-am-i .cut{height:58px;padding:0 18px;margin-left:-12px}
+  .cut{height:54px;font-size:18px}
+  .cuts{padding:0 7px}
+  .cuts .cut{flex:1;padding:0 8px}
+  .lvstage{height:238px;margin:0 -12px}
+  .lv{width:300px;margin-left:-150px}
+  .lv .shot{height:169px}
+  .lv .meta{height:69px;padding:0 12px}
+  .lv .nm{font-size:16px}
+  .lv.l1{transform:translateX(-62px) scale(.84)}
+  .lv.r1{transform:translateX(62px) scale(.84)}
+  .lv.l2{transform:translateX(-88px) scale(.68)}
+  .lv.r2{transform:translateX(88px) scale(.68)}
+  .lvgo{width:48px;height:48px;margin-top:-52px}
+  .lvgo.back{left:6px}
+  .lvgo.fwd{right:6px}
+  .totals{grid-template-columns:repeat(6,1fr)}
+  .totals div{grid-column:span 2;padding:14px 12px}
+  .totals div:nth-child(-n+2){grid-column:span 3}
+  .totals dt{font-size:12px}
+  .totals dd{font-size:26px}
+  /* The picture goes before the name does. A cut-off name is the one thing in
+     the row nobody can guess. */
+  .box li{padding:0 12px;gap:8px}
+  .box:not(.cvs) .av{display:none}
+  .box .pos{flex-basis:30px}
+  .box .val{min-width:58px;font-size:14px}
+  .box.cvs li{padding:10px 12px 10px 10px;gap:12px}
+  .box .cv{flex-basis:72px;width:72px;height:41px}
+  .box .closes{max-width:82px;font-size:12px;line-height:1.35}
+  .tiles{display:flex;overflow-x:auto;margin:0 -12px;padding:0 12px}
+  .tiles li{flex:0 0 164px}
+  .alive{padding:22px 20px}
+  .alive ul{justify-content:space-between;gap:8px}
+  .alive .cut{margin:0 7px}
+}
 /* A column, so the note underneath can be pushed to the floor of the stretched
    panel rather than leaving a gap below itself. */
 .panel{
@@ -2350,30 +2295,11 @@ p.warn.dead.whole b{color:#ff8e86}
   color:var(--faint);font-size:12px;line-height:1.55;
 }
 
-ol.top{list-style:none;margin:0;padding:0}
-ol.top li{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--rule)}
-ol.top li:last-child{border-bottom:none}
-ol.top .pos{color:var(--faint);font-size:12.5px;width:2.4em;flex:0 0 auto}
-/* min-width:0 is what actually lets this ellipsis. Without it the flex item
-   refuses to shrink below its content and the NAME is what gets cut, which is
-   the one thing in the row nobody can guess from context. */
-ol.top .who{font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;
-  white-space:nowrap;min-width:0;flex:1 1 auto}
-ol.top .who:hover{color:var(--kraken)}
-ol.top .val{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
-
-ul.feed{list-style:none;margin:0;padding:0}
-ul.feed li{padding:7px 0;border-bottom:1px solid var(--rule)}
-ul.feed li:last-child{border-bottom:none}
-ul.feed .t{display:block;font-weight:600;font-size:14.5px}
-ul.feed .t a{text-decoration:none}
-ul.feed .t a:hover{color:var(--kraken)}
-ul.feed .s{display:block;color:var(--faint);font-size:12.5px;margin-top:1px}
-ul.feed .s a{color:var(--soft);text-decoration:none}
-ul.feed .s a:hover{color:var(--kraken)}
-ul.feed.people li{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;
-  column-gap:10px;align-items:center}
-ul.feed.people .av{grid-row:1 / span 2;width:30px;height:30px;flex:0 0 30px}
+@media (max-width:360px){
+  .cut{font-size:16px}
+  .who-am-i input{font-size:15px;padding-left:10px}
+  .who-am-i .cut{padding:0 12px}
+}
 
 /* ---- the FAQ ----
    Folders again, and for the same reason the trophy packs are: six sections of
@@ -2838,8 +2764,6 @@ tr.st-dead{background-image:linear-gradient(90deg,rgba(229,52,44,.22),rgba(229,5
 .games a.who{color:inherit;text-decoration:none;font-weight:600;font-size:15px}
 .games a.who:hover{color:var(--kraken);text-decoration:underline}
 .games .av{width:34px;height:34px;flex:0 0 34px}
-ul.feed a.t{color:inherit;text-decoration:none}
-ul.feed a.t:hover{color:var(--kraken)}
 
 /* The supporter star. Sized to sit on a name without shouting over it — it is
    a thank-you, not a rank, and the row already has a rank on it. */
@@ -2872,15 +2796,13 @@ footer b{color:var(--soft);font-weight:500}
 /**
  * ONE list of what this site has, rendered two ways.
  *
- * The header lists it beside the logo; the front page draws the same ones as
- * buttons. Keeping it as a single array means a page can never
+ * The header lists it beside the logo. Keeping it as a single array means a page can never
  * exist in one navigation and not the other, which is exactly the bug that
  * turns up six months later when somebody adds a route in a hurry.
  */
 export const NAV = [
   // Plural, because the page behind it is now three boards and not one — and
-  // the header and the front page read from this same array, so they cannot
-  // disagree with each other or with the <h1> on the page itself.
+  // the header reads from this array.
   { href: '/leaderboard', label: 'Leaderboards', key: 'board' },
   { href: '/games', label: 'Games', key: 'games' },
   { href: '/contested', label: 'Contested', key: 'contested' },
@@ -3036,23 +2958,8 @@ const navLinks = (items, here) =>
     .join('');
 
 /**
- * The same four, as buttons, for the front page.
- *
- * Unbuilt pages stay spans here too. A door with a dead handle on it is worse
- * than a door with three handles and a label saying the fourth is coming.
- */
-export const navButtons = () =>
-  NAV.map((i) => {
-    if (!i.href) return `<span class="soon">${esc(i.label)}</span>`;
-    const attrs = i.out ? ' target="_blank" rel="noopener noreferrer"' : '';
-    const cls = i.key === 'board' ? ' class="primary"' : '';
-    return `<a href="${esc(i.href)}"${cls}${attrs}>${esc(i.label)}</a>`;
-  }).join('');
-
-/**
- * @param bare  suppress the top bar. The front page carries its own navigation
- *   as buttons in the middle of the page, and drawing the header as well would
- *   be the same four links twice on one screen.
+ * @param credit  false leaves the studio line and the coffee button out of the
+ *   footer. The front page says both, bigger, in the box right above it.
  */
 /**
  * THE UNFURL IS THE PITCH.
@@ -3083,7 +2990,7 @@ export const navButtons = () =>
 export const SITE = 'https://platinumintel.co.uk';
 
 export function page({
-  title, body, description = '', here = '', bare = false, card = '/og.png?v=2',
+  title, body, description = '', here = '', credit = true, card = '/og.png?v=2',
 }) {
   return `<!doctype html>
 <html lang="en">
@@ -3111,22 +3018,18 @@ ${description ? `<meta name="twitter:description" content="${esc(description)}">
 </head>
 <body>
 ${motes()}
-${
-  bare
-    ? ''
-    : `<header class="top">
+<header class="top">
   <div class="topin">
     <a class="mark" href="/" aria-label="Platinum Intel home"><img src="/logo-mark.png" alt="" width="69" height="58"><img class="word" src="/logo-word.png" alt="" width="118" height="38"></a>
     <nav>${navLinks(NAV, here)}</nav>
   </div>
-</header>`
-}
-<div class="wrap${bare ? ' bare' : ''}">
+</header>
+<div class="wrap">
   ${body}
   <div class="credit">
     <span class="legal">Platinum Intel is a fan project and is not affiliated with,<br>
       endorsed by or connected to Sony or PlayStation.</span>
-    <span class="by">Brought to you by <a href="https://happysquidstudios.com"
+${credit ? `    <span class="by">Brought to you by <a href="https://happysquidstudios.com"
       target="_blank" rel="noopener noreferrer">Happy Squid Studios</a>
       <a class="kofi" href="https://ko-fi.com/happysquidstudios"
         target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"
@@ -3135,7 +3038,7 @@ ${
           stroke-width="1.7"/><path d="M6.6 6.2V4.3M10 6.2V3.2M13.4 6.2V4.3" fill="none"
           stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path
           d="M2.6 21.2h14.8" fill="none" stroke="currentColor" stroke-width="1.7"
-          stroke-linecap="round"/></svg>Buy us a coffee</a></span>
+          stroke-linecap="round"/></svg>Buy us a coffee</a></span>` : '<span></span>'}
     <span class="end">Joining happens in Discord.</span>
   </div>
 </div>

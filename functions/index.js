@@ -20,10 +20,11 @@
  */
 
 import {
-  page, html, esc, n, flag, ordinal, navButtons,
+  page, html, esc, n, flag, ordinal, NAV, tierFor, supporterStar,
   closingState, closingLabel, isUrgent,
   gameHref, chevron, odometer, secureUrl,
 } from './_lib/page.js';
+import { tierBadge } from './_lib/board.js';
 
 const TOTALS = `
   SELECT COUNT(*)        AS hunters,
@@ -34,12 +35,19 @@ const TOTALS = `
     FROM members
    WHERE rank IS NOT NULL AND last_update_at IS NOT NULL`;
 
+/**
+ * EVERYBODY, not just the ten on show, because the search box at the top has to
+ * know every name. It is one row per hunter behind a five minute cache, and the
+ * ten are simply the first ten of it.
+ */
 const TOP = `
   SELECT rank, prev_rank, psn_online_id, country, avatar_url, points, completion
     FROM members
    WHERE rank IS NOT NULL AND last_update_at IS NOT NULL
    ORDER BY rank ASC
-   LIMIT 10`;
+   LIMIT 2000`;
+
+const TOP_SHOWN = 10;
 
 /**
  * Most contested — MIRRORED from shared/contested.mjs, not reinvented.
@@ -55,7 +63,7 @@ const TOP = `
  * numbers and cannot drift.
  */
 const CONTESTED = `
-  SELECT g.np_comm_id, g.title, g.platform, g.local_started, g.unobtainable,
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.local_started, g.unobtainable,
          g.closes_at, t.local_earned AS platted_here
     FROM games g
     JOIN trophies t
@@ -90,7 +98,7 @@ const CONTESTED = `
  * column. Testing `progress_to = 100` instead would have quietly included a
  * game that was already finished before we ever saw it.
  *
- * SIXTY ROWS FETCHED TO SHOW SIX, and that is not waste, it is the fix for a
+ * SIXTY ROWS FETCHED TO SHOW FIVE, and that is not waste, it is the fix for a
  * real problem. A member's FIRST scan writes a 'new' row for every game they
  * own — fifteen hundred of them for MRTheChez — so a naive "six newest" would
  * be one person's library six times over on the day they joined, and again for
@@ -101,10 +109,11 @@ const CONTESTED = `
  */
 const feedSql = (kind) => `
   SELECT c.title, c.np_comm_id, c.points_gained, c.update_id,
-         m.psn_online_id, u.finished_at
+         m.psn_online_id, u.finished_at, g.icon_url
     FROM update_changelog c
     JOIN updates u ON u.id = c.update_id
     JOIN members m ON m.psn_account_id = u.psn_account_id
+    LEFT JOIN games g ON g.np_comm_id = c.np_comm_id
    WHERE c.kind = ?
    ORDER BY c.update_id DESC
    LIMIT 60`;
@@ -117,7 +126,7 @@ const feedSql = (kind) => `
  * "started Elden Ring" says more than "started a shovelware quiz game they also
  * happened to install".
  */
-function perUpdate(rows, limit = 6) {
+function perUpdate(rows, limit = 5) {
   const best = new Map();
   for (const r of rows ?? []) {
     const seen = best.get(r.update_id);
@@ -146,24 +155,133 @@ const avatar = (url, size = 26) =>
     ? `<img class="av" src="${esc(secureUrl(url))}" alt="" loading="lazy" width="${size}" height="${size}">`
     : '<span class="av"></span>';
 
+const cover = (url) =>
+  url
+    ? `<img class="cv" src="${esc(secureUrl(url))}" alt="" loading="lazy" width="320" height="180">`
+    : '<span class="cv"></span>';
+
+/** "PS3,PSVITA,PS4" is one shared list on three consoles. Say all of them. */
+const consoleTag = (platform) => {
+  const on = String(platform || '')
+    .split(',')
+    .map((x) => x.trim().replace('PSVITA', 'Vita'))
+    .filter(Boolean);
+  return on.length ? `<span class="con">${esc(on.join(' / '))}</span>` : '';
+};
+
 /**
- * NO TIER CHIP HERE, on purpose. It was squeezing PSN names into "RobTha..."
- * and "Bruc...", and a truncated name is the one thing in the row nobody can
- * infer from context — you can guess a rank from position and a tier from the
- * rank, but not a name from four letters. The tier is on the board itself,
- * one click away, where there is room for it.
+ * The tier badge is back. It was cut once for squeezing names into "RobTha...",
+ * and the row has the width for both now. On a phone the avatar goes instead.
  */
-function topRow(m) {
+function topRow(m, total) {
   const country = flag(m.country);
   return `<li>
     <span class="pos">${ordinal(m.rank)}</span>
-    ${avatar(m.avatar_url)}
+    ${avatar(m.avatar_url, 28)}
     <a class="who" href="${esc(hunterLink(m.psn_online_id))}">${
       country ? `${country} ` : ''
     }${esc(m.psn_online_id)}</a>
+    ${tierBadge(tierFor(m.rank, total))}
     <span class="val">${n(m.points)}</span>
   </li>`;
 }
+
+const DISCORD = NAV.find((i) => i.key === 'discord').href;
+
+/**
+ * WHERE DO YOU RANK. The first thing on the page is the thing people came for.
+ *
+ * It finds hunters ON THIS BOARD and nobody else. PSNProfiles can look up all of
+ * PSN because it scans all of PSN; here a name we do not know is somebody who
+ * has not joined, so the answer is the door rather than an error.
+ *
+ * The names ride along in the datalist with their position and points on them,
+ * so the answer is instant and costs no request. Same matching as the box on the
+ * leaderboards: exact, then starts with, then contains. With no script the form
+ * simply lands on the leaderboard.
+ */
+const whoAmI = (all) => `<section class="door">
+      <h1>Where do <em>you</em> rank?</h1>
+      <form class="who-am-i" role="search" action="/leaderboard">
+        <input type="search" id="who" list="hunters" placeholder="Type your PSN name"
+          aria-label="Your PSN name" autocomplete="off" maxlength="40">
+        <datalist id="hunters">${all
+          .map(
+            (m) =>
+              `<option value="${esc(m.psn_online_id)}" data-r="${ordinal(m.rank)}" data-p="${n(m.points)}">`,
+          )
+          .join('')}</datalist>
+        <button type="submit" class="cut go"><span>Find me</span></button>
+      </form>
+      <p class="found" id="found" role="status" hidden></p>
+      <div class="cuts">
+        <a class="cut join" href="${esc(DISCORD)}" target="_blank" rel="noopener noreferrer"><span>Join on Discord</span></a>
+        <a class="cut" href="/leaderboard"><span>Leaderboards</span></a>
+      </div>
+    </section>`;
+
+/**
+ * THE ONLY SCRIPT ON THE PAGE: the search answer and the stream arrows. Without
+ * it both still show something true, the arrows just have nothing to do and stay
+ * hidden. Written with textContent throughout, so a name is only ever text.
+ */
+const HOME_JS = `(function(){
+  var f=document.querySelector('.who-am-i'),q=document.getElementById('who'),out=document.getElementById('found');
+  function link(href,text){var a=document.createElement('a');a.href=href;a.textContent=text;return a;}
+  if(f)f.addEventListener('submit',function(e){
+    e.preventDefault();
+    var v=q.value.trim().toLowerCase();
+    if(!v){out.hidden=true;return;}
+    var all=[].slice.call(document.querySelectorAll('#hunters option')),hit=null,tests=[
+      function(x){return x===v;},
+      function(x){return x.indexOf(v)===0;},
+      function(x){return x.indexOf(v)>-1;}];
+    for(var i=0;i<3&&!hit;i++)for(var j=0;j<all.length&&!hit;j++)
+      if(tests[i](all[j].value.toLowerCase()))hit=all[j];
+    out.hidden=false;
+    if(hit){
+      out.textContent=hit.value+' is '+hit.getAttribute('data-r')+' with '+hit.getAttribute('data-p')+' points. ';
+      out.appendChild(link('/hunter/'+encodeURIComponent(hit.value),'Open the full page'));
+    }else{
+      out.textContent='Nobody here by that name yet. ';
+      var a=link(document.querySelector('.cut.join').href,'Join on Discord and get scored');
+      a.target='_blank';a.rel='noopener noreferrer';
+      out.appendChild(a);
+    }
+  });
+  var stage=document.querySelector('.lvstage');
+  if(!stage)return;
+  var cards=[].slice.call(stage.querySelectorAll('.lv')),len=cards.length,cur=0,x0=null,swiped=false;
+  var spots={'-2':'l2','-1':'l1','0':'p0','1':'r1','2':'r2'};
+  function go(to){
+    cur=(to+len)%len;
+    cards.forEach(function(c,i){
+      var d=(i-cur+len)%len;if(d>Math.floor(len/2))d-=len;
+      c.className='lv '+(spots[d]||'off');
+      if(d){c.tabIndex=-1;c.setAttribute('aria-hidden','true');}
+      else{c.removeAttribute('tabindex');c.removeAttribute('aria-hidden');}
+    });
+  }
+  cards.forEach(function(c,i){c.addEventListener('click',function(e){
+    if(swiped||i!==cur){e.preventDefault();if(!swiped)go(i);}
+    swiped=false;
+  });});
+  [].slice.call(stage.querySelectorAll('.lvgo')).forEach(function(b){
+    b.hidden=false;
+    b.addEventListener('click',function(){go(cur+Number(b.getAttribute('data-by')));});
+  });
+  if(len<2)return;
+  stage.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;swiped=false;},{passive:true});
+  stage.addEventListener('touchend',function(e){
+    if(x0===null)return;
+    var by=e.changedTouches[0].clientX-x0;x0=null;
+    if(Math.abs(by)>40){swiped=true;go(cur+(by<0?1:-1));setTimeout(function(){swiped=false;},400);}
+  },{passive:true});
+})();`;
+
+/** Where card i sits when card 0 is in front. The script does the same sum. */
+const SPOTS = { '-2': 'l2', '-1': 'l1', 0: 'p0', 1: 'r1', 2: 'r2' };
+const spot = (i, len) => SPOTS[i > Math.floor(len / 2) ? i - len : i] ?? 'off';
 
 /**
  * Who is on air, from the last Twitch check.
@@ -174,8 +292,9 @@ function topRow(m) {
  * has confirmed for fifteen minutes is treated as no answer, which is the same
  * rule the overlay uses.
  *
- * Ordered by who went on most recently, never by points. This strip is not a
- * second leaderboard.
+ * NEWEST FIRST, NOT BIGGEST. Sorting by audience or by points would pin the same
+ * person to the front forever and make this a second leaderboard. A stream that
+ * just started is the news.
  */
 const LIVE_STALE_MS = 15 * 60 * 1000;
 
@@ -188,28 +307,6 @@ const LIVE = `
      AND live_checked_at > ?
    ORDER BY live_since DESC
    LIMIT 12`;
-
-/**
- * Three across, the rest of them waiting behind it.
- *
- * Twenty people live at once is the best night this server will ever have, and
- * showing three with the rest silently dropped is a bug that only appears on
- * exactly that night. Stacking ten cards down the page is the other failure:
- * they are 16:9 stills, so the leaderboard would end up below the fold.
- *
- * So it is the shelf everybody already knows how to use. Three visible, the
- * next one peeking past the edge so it is obvious there is more, and it drags.
- *
- * ZERO JAVASCRIPT, like every other page here. Scroll snapping handles the
- * dragging and the wheel, and the dots underneath are ordinary anchors: a link
- * to an element inside a scrolling box scrolls that box, which is browser
- * behaviour older than most of the libraries that reimplement it.
- *
- * NEWEST FIRST, NOT BIGGEST. Sorting by audience would pin the same person to
- * the front forever and make this a second leaderboard, which is the one thing
- * it must not be. A stream that just started is the news.
- */
-const LIVE_PER_VIEW = 3;
 
 /**
  * Who has a channel but is not on right now.
@@ -274,7 +371,7 @@ function liveStrip(rows, channels = []) {
   if (!rows.length) {
     if (!channels.length) return '';
     return `<section class="live off">
-      <h2><span class="dot" aria-hidden="true"></span>Live now</h2>
+      <div class="hd"><h2>Live now</h2></div>
       <div class="lvempty">
         <p class="lvnone">Nobody is streaming at the moment.</p>
         <div class="lvwho">${channels
@@ -310,14 +407,16 @@ function liveStrip(rows, channels = []) {
      */
     const showThumb = m.live_thumb && Number(m.live_mature) !== 1;
 
-    return `<a class="lv" id="lv${i}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
+    return `<a class="lv ${spot(i, rows.length)}"${
+      i ? ' tabindex="-1" aria-hidden="true"' : ''
+    } href="${esc(url)}" target="_blank" rel="noopener noreferrer">
       <span class="shot">
         ${
           showThumb
             ? `<img src="${esc(secureUrl(m.live_thumb))}" alt="" loading="lazy" width="640" height="360">`
             : '<span class="noshot"></span>'
         }
-        <span class="tag"><span class="dot" aria-hidden="true"></span>LIVE</span>
+        <span class="tag">Live</span>
         ${
           m.live_viewers != null
             ? `<span class="watching">${n(m.live_viewers)} watching</span>`
@@ -326,7 +425,7 @@ function liveStrip(rows, channels = []) {
         <span class="up">${esc(uptime)}</span>
       </span>
       <span class="meta">
-        ${avatar(m.avatar_url, 34)}
+        ${avatar(m.avatar_url, 40)}
         <span class="txt">
           <span class="nm">${esc(m.psn_online_id)}</span>
           <span class="gm">${m.live_game ? esc(m.live_game) : 'Streaming now'}</span>
@@ -337,100 +436,66 @@ function liveStrip(rows, channels = []) {
            * stream; a member sees the person sitting second on the board.
            */
           m.rank != null
-            ? `<span class="pos">${ordinal(m.rank)}<span class="pts">${n(m.points)}</span></span>`
+            ? `<span class="pos"><b>${ordinal(m.rank)}</b>${n(m.points)}</span>`
             : ''
         }
       </span>
     </a>`;
   };
 
-  const pages = Math.ceil(rows.length / LIVE_PER_VIEW);
-
   /**
-   * THE ARROWS, and they now STEP.
-   *
-   * Martin, 14 September, with five people live: *"i can go right once but then
-   * cant go right again to see pelzio"*. He was right, and the note that used
-   * to be here explained why without noticing it was describing a bug: the
-   * arrows were two fixed anchors, first card and first card of the last group,
-   * on the argument that an anchor cannot know where the shelf currently sits.
-   * At two groups that is back and forward. At three it is a shelf with a
-   * middle you can only reach through dots four pixels tall.
-   *
-   * IT CAN KNOW. `:target` is the page saying which card was last jumped to,
-   * and `:has()` lets the wrapper read it. So there is one pair of arrows per
-   * group, only the pair belonging to the current group is displayed, and each
-   * pair points at the groups either side of it. Click forward three times and
-   * you move forward three groups, with no JavaScript anywhere.
-   *
-   * The first pair is the default, so a browser without `:has()` gets exactly
-   * what this did before rather than nothing.
-   *
-   * DRAGGING STILL WINS, and it stays the primary way this is used: the shelf
-   * is still a scroll container with snap points. The one seam is that dragging
-   * does not move `:target`, so after a long drag the next arrow click jumps
-   * back to where the arrows think you are. That is a jump to a real place on a
-   * shelf of at most four groups, and it resyncs on that click.
-   *
-   * A shelf that fits on screen gets no arrows. There is nowhere to go.
+   * TUCKED BEHIND EACH OTHER, like PS5, PS4 and PS3 on the leaderboards, which is
+   * where Martin asked for it from. One in front, two peeking out either side,
+   * anybody past that waiting their turn. The arrows go round in a loop, so there
+   * is no end to get stuck at, and they are hidden until the script that works
+   * them is running.
    */
-  /**
-   * FORWARD AIMS AT THE LAST CARD OF THE NEXT GROUP, NOT THE FIRST.
-   *
-   * An anchor does not scroll a box to put the target at the edge; it scrolls
-   * the LEAST it can to bring the target into view. Aiming at the first card of
-   * the next group therefore moved the shelf by one card and left the last
-   * person still cut off at the edge -- which is exactly what Martin saw with
-   * five live: forward once, and Pelziowo was still off the end. Aiming at the
-   * last card of that group scrolls far enough to show the whole group, and on
-   * the final group it lands flush against the end.
-   *
-   * Back aims at the FIRST card of the previous group, for the mirror reason.
-   */
-  const start = (p) => p * LIVE_PER_VIEW;
-  const end = (p) => Math.min(rows.length - 1, p * LIVE_PER_VIEW + LIVE_PER_VIEW - 1);
-  const arrows = pages > 1
-    ? Array.from({ length: pages }, (_, p) =>
-        `<span class="lvnav n${p}">${
-          p > 0
-            ? `<a class="lvgo back" href="#lv${start(p - 1)}" aria-label="Previous live streams">${chevron('back')}</a>`
-            : ''
-        }${
-          p < pages - 1
-            ? `<a class="lvgo fwd" href="#lv${end(p + 1)}" aria-label="More live streams">${chevron('fwd')}</a>`
-            : ''
-        }</span>`).join('')
-    : '';
-
-  /**
-   * The dots survive, at three groups and up, and only there.
-   *
-   * With two groups the arrows already reach everything and a row of two dots
-   * underneath them is furniture repeating what the arrows just said. With
-   * three or more they are the one control that is right whatever the shelf has
-   * been dragged to, because every dot is an absolute destination.
-   */
-  const dots = pages > 2
-    ? `<nav class="lvdots" aria-label="More live streams">${Array.from(
-        { length: pages },
-        (_, p) => `<a href="#lv${start(p)}" aria-label="Streams from ${
-          p * LIVE_PER_VIEW + 1
-        }"></a>`,
-      ).join('')}</nav>`
-    : '';
+  const arrow = (dir, by, label) =>
+    `<button type="button" class="lvgo ${dir}" data-by="${by}" aria-label="${label}" hidden>${chevron(dir)}</button>`;
 
   return `<section class="live">
-    <h2>
-      <span class="dot" aria-hidden="true"></span>Live now
-      ${rows.length > LIVE_PER_VIEW ? `<span class="count">${n(rows.length)}</span>` : ''}
-    </h2>
-    <div class="lvwrap">
-      <div class="lvs">${rows.map(card).join('')}</div>
-      ${arrows}
-    </div>
-    ${dots}
-  </section>`;
+      <div class="hd"><h2>Live now <small>${n(rows.length)} streaming</small></h2></div>
+      <div class="lvstage">${rows.map(card).join('')}${
+        rows.length > 1 ? arrow('back', -1, 'Previous stream') + arrow('fwd', 1, 'Next stream') : ''
+      }</div>
+    </section>`;
 }
+
+const tiles = (rows) =>
+  `<ul class="tiles">${rows
+    .map(
+      (f) => `<li>
+          ${cover(f.icon_url)}
+          <a class="t" href="${esc(gameHref(f.np_comm_id))}">${esc(f.title)}</a>
+          <span class="sub"><a href="${esc(hunterLink(f.psn_online_id))}">${esc(
+            f.psn_online_id,
+          )}</a> &middot; ${esc(when(f.finished_at))}</span>
+        </li>`,
+    )
+    .join('')}</ul>`;
+
+/** The four stars, with what earns each. The thresholds live in page.js. */
+const STARS = [
+  [1, 'Bronze', '1st month'],
+  [3, 'Silver', '3 months'],
+  [6, 'Gold', '6 months'],
+  [12, 'Platinum', '1 year'],
+];
+
+const keepItAlive = () => `<section class="alive">
+      <a class="all" href="https://ko-fi.com/happysquidstudios" target="_blank"
+        rel="noopener noreferrer" aria-label="Buy us a coffee on Ko-fi"></a>
+      <div class="say">
+        <h2>Keep it alive!</h2>
+        <p>Platinum Intel is free, and brought to you by <a href="https://happysquidstudios.com"
+          target="_blank" rel="noopener noreferrer">Happy Squid Studios</a>. Chip in and you get a
+          star next to your name.</p>
+      </div>
+      <ul>${STARS.map(
+        ([months, name, when_]) => `<li>${supporterStar(months)}<b>${name}</b>${when_}</li>`,
+      ).join('')}</ul>
+      <span class="cut gold"><span>Buy us a coffee</span></span>
+    </section>`;
 
 export async function onRequestGet({ env }) {
   const [totals, top, contested, finishedRows, startedRows, liveRows, channelRows] = await Promise.all([
@@ -452,7 +517,8 @@ export async function onRequestGet({ env }) {
   const started = perUpdate(startedRows?.results);
 
   const hunters = Number(totals?.hunters) || 0;
-  const rows = top?.results ?? [];
+  const all = top?.results ?? [];
+  const rows = all.slice(0, TOP_SHOWN);
 
   /**
    * The five headline figures, and the only numbers on the site that roll.
@@ -469,17 +535,8 @@ export async function onRequestGet({ env }) {
   const stat = (label, value) =>
     `<div><dt>${esc(label)}</dt><dd>${odometer(value)}</dd></div>`;
 
-  const body = `
-    <section class="hero home">
-      <img class="doormark" src="/logo-mark.png" alt="" width="157" height="132">
-      <h1>The trophy board for <span>Platinum Intel</span></h1>
-      <p class="lede">
-        Your PlayStation trophies are scored on how <b>hard</b> they are, not how many
-        you have. Easy trophies pay nothing, rare ones pay properly, and a game is worth
-        more while people here are still stuck on it.
-      </p>
-      <nav class="doornav">${navButtons()}</nav>
-    </section>
+  const body = `<div class="home">
+    ${whoAmI(all)}
 
     ${liveStrip(liveRows?.results ?? [], channelRows?.results ?? [])}
 
@@ -505,90 +562,63 @@ export async function onRequestGet({ env }) {
     </dl>
 
     <div class="cols">
-      <section class="panel">
-        <h2>Leading the board <a href="/leaderboard">All ${n(hunters)} &rsaquo;</a></h2>
+      <section>
+        <div class="hd"><h2>Leading the board</h2><a href="/leaderboard">All ${n(hunters)} hunters</a></div>
         ${
           rows.length
-            ? `<ol class="top">${rows.map(topRow).join('')}</ol>`
+            ? `<ol class="box top">${rows.map((m) => topRow(m, hunters)).join('')}</ol>`
             : '<p class="empty">Nobody has finished a scan yet.</p>'
         }
       </section>
 
-      <section class="panel">
-        <h2>Most contested</h2>
+      <section>
+        <div class="hd"><h2>Most contested</h2><a href="/contested">See them all</a></div>
         ${
           contested?.results?.length
-            ? `<ul class="feed">${contested.results
+            ? `<ul class="box cvs">${contested.results
                 .map(
                   (g) => `<li>
-                    <a class="t" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
-                    <span class="s">${n(
-                      (Number(g.local_started) || 0) - (Number(g.platted_here) || 0),
-                    )} of ${n(g.local_started)} still in it${
-                      // A deadline outranks the contest, so it is said out loud
-                      // rather than left as an icon.
+                    ${cover(g.icon_url)}
+                    <span class="gt">
+                      <a class="who" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
+                      <span class="sub">${consoleTag(g.platform)}${n(
+                        (Number(g.local_started) || 0) - (Number(g.platted_here) || 0),
+                      )} of ${n(g.local_started)} still in it</span>
+                    </span>${
                       closingState(g) === 'closing'
-                        ? ` &middot; <b class="closes${
-                            isUrgent(g.closes_at) ? '' : ' later'
-                          }" style="display:inline">${esc(closingLabel(g.closes_at))}</b>`
+                        ? `<b class="closes${isUrgent(g.closes_at) ? '' : ' later'}">${esc(
+                            closingLabel(g.closes_at),
+                          )}</b>`
                         : ''
-                    }</span>
-                  </li>`,
-                )
-                .join('')}</ul>
-               <p class="note">Games several of us own and nobody here has finished.
-                 Every trophy in them is worth more until somebody does.
-                 <a href="/contested">The whole board &rsaquo;</a></p>`
-            : '<p class="empty">Nothing contested right now.</p>'
-        }
-      </section>
-
-      <section class="panel">
-        <h2>Completed</h2>
-        ${
-          finished.length
-            ? `<ul class="feed">${finished
-                .map(
-                  (f) => `<li>
-                    <a class="t" href="${esc(gameHref(f.np_comm_id))}">${esc(f.title)}</a>
-                    <span class="s"><a href="${esc(
-                      hunterLink(f.psn_online_id),
-                    )}">${esc(f.psn_online_id)}</a> &middot; ${esc(when(f.finished_at))}</span>
+                    }
                   </li>`,
                 )
                 .join('')}</ul>`
-            : '<p class="empty">Nothing completed yet.</p>'
+            : '<p class="empty">Nothing contested right now.</p>'
         }
       </section>
+    </div>
 
-      <section class="panel">
-        <h2>New projects</h2>
-        ${
-          /*
-           * WHAT PEOPLE HAVE JUST PICKED UP, which "Newest hunters" was not.
-           * That panel answered a question nobody on a 70-member server asks
-           * twice — you meet new members in Discord, not on a web page — and it
-           * went stale the moment registrations slowed. What somebody started
-           * this week changes every day and is the thing that makes another
-           * member think "oh, I have that one too".
-           */
-          started.length
-            ? `<ul class="feed">${started
-                .map(
-                  (g) => `<li>
-                    <a class="t" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
-                    <span class="s"><a href="${esc(
-                      hunterLink(g.psn_online_id),
-                    )}">${esc(g.psn_online_id)}</a> &middot; ${esc(when(g.finished_at))}</span>
-                  </li>`,
-                )
-                .join('')}</ul>
-               <p class="note">Games somebody here has just started. One per update, so a
-                 first scan does not fill the panel with one library.</p>`
-            : '<p class="empty">Nobody has started anything new yet.</p>'
-        }
-      </section>
-    </div>`;
+    <section>
+      <div class="hd"><h2>Just completed</h2></div>
+      ${finished.length ? tiles(finished) : '<p class="empty">Nothing completed yet.</p>'}
+    </section>
+
+    ${
+      /*
+       * WHAT PEOPLE HAVE JUST PICKED UP, which "Newest hunters" was not. What
+       * somebody started this week changes every day and is the thing that makes
+       * another member think "oh, I have that one too".
+       */ ''
+    }
+    <section>
+      <div class="hd"><h2>Just started</h2></div>
+      ${started.length ? tiles(started) : '<p class="empty">Nobody has started anything new yet.</p>'}
+    </section>
+
+    ${keepItAlive()}
+    </div>
+    <script>${HOME_JS}</script>`;
 
   return html(
     page({
@@ -607,7 +637,7 @@ export async function onRequestGet({ env }) {
         `${hunters} hunters, one Discord, and every trophy scored on how hard it was ` +
         'rather than how many you have.',
       here: 'home',
-      bare: true,
+      credit: false,
       body,
     }),
   );

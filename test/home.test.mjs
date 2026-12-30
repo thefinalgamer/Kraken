@@ -92,51 +92,89 @@ const render = async (o) => {
   return { res, out: await res.text() };
 };
 
-test('the front page leads with what this is and where to go', async () => {
+test('the front page opens with finding yourself, under the same header as everywhere', async () => {
   const { res, out } = await render();
   assert.equal(res.status, 200);
+  const body = bodyOf(out);
 
-  assert.ok(out.includes('Platinum Intel'), 'names the server');
-  assert.ok(out.includes('href="/leaderboard"'), 'sends you to the board');
-  assert.ok(out.includes('discord.com/invite/gdSqDYrXaH'), 'and to Discord');
-
-  // No top bar here. The front page carries the same four links as buttons in
-  // the middle, and drawing the header too would be the navigation twice on one
-  // screen.
-  assert.ok(!out.includes('<header class="top">'), 'no header on the door');
-  assert.ok(out.includes('class="doornav"'), 'buttons instead');
-  assert.ok(out.includes('class="doormark"'), 'and the mark, big');
-
-  // All four routes appear, built or not, so a page can never exist in one
-  // navigation and be missing from the other.
-  for (const label of ['Leaderboards', 'Games', 'Contested', 'Discord']) {
-    assert.ok(out.includes(`>${label}<`), `${label} missing from the door`);
+  assert.ok(out.includes('<header class="top">'), 'the same header as every other page');
+  for (const label of ['Leaderboards', 'Games', 'Contested', 'FAQ', 'Discord']) {
+    assert.ok(out.includes(`>${label}<`), `${label} missing from the header`);
   }
-  // Every route in NAV is a door now — Contested was the last label and it
-  // shipped. Nothing in the navigation is allowed to be decoration: a link that
-  // does nothing teaches people not to click the header.
-  assert.ok(out.includes('href="/games"'), 'the index is reachable from the door');
-  assert.ok(out.includes('href="/contested"'), 'and so is the contested board');
-  assert.ok(!out.includes('class="soon"'), 'no coming-soon labels left in the navigation');
+  assert.match(body, /<h1>Where do <em>you<\/em> rank\?<\/h1>/);
+  assert.match(body, /placeholder="Type your PSN name"/);
+  assert.match(body, /class="cut join" href="https:\/\/discord\.com\/invite\/gdSqDYrXaH"/);
+  assert.match(body, /class="cut" href="\/leaderboard"/);
+
+  // Martin took these out: people are told how scoring works in Discord.
+  assert.ok(!body.includes('class="lede"'), 'no explanation under the headline');
+  assert.ok(!body.includes('doormark'), 'and no big logo');
 });
 
-test('the panels are still under the door', async () => {
-  // The door is judged on the first visit; the panels are why anybody comes
-  // back to the front page rather than straight past it.
+test('the search knows every hunter, while the board still shows ten', async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({
+    ...TOP[0], rank: i + 1, psn_online_id: i === 28 ? '"><b>x' : `hunter${i + 1}`, points: 9000 - i,
+  }));
+  const body = bodyOf((await render({ top: many })).out);
+  assert.equal([...body.matchAll(/<option /g)].length, 30, 'all thirty can find themselves');
+  assert.match(body, /<option value="hunter21" data-r="21st" data-p="8,980">/, 'with the answer on it');
+  const board = body.slice(body.indexOf('class="box top"'), body.indexOf('Most contested'));
+  assert.equal([...board.matchAll(/<li>/g)].length, 10);
+  assert.ok(!body.includes('"><b>x'), 'and a hostile name stays a name');
+
+  // Nobody outside the board can be looked up, so a miss is an invitation.
+  assert.match(body, /Nobody here by that name yet/);
+  assert.match(body, /Join on Discord and get scored/);
+});
+
+test('the panels are still there, and level with the board they sit under', async () => {
   const { out } = await render();
-  assert.ok(out.includes('Most contested'));
-  assert.ok(out.includes('Completed'), 'named as Discord names it, not "Just finished"');
-  assert.ok(out.includes('New projects'));
-  assert.ok(out.includes('Leading the board'));
+  for (const h of ['Leading the board', 'Most contested', 'Just completed', 'Just started']) {
+    assert.ok(out.includes(`<h2>${h}</h2>`), h);
+  }
   assert.ok(!bodyOf(out).includes('Newest hunters'), 'that panel is gone');
 });
 
-test('a first scan cannot fill the New projects panel', async () => {
+test('games come with their cover, and contested ones with their console', async () => {
+  const icon = 'https://x.test/lego.png';
+  const { out } = await render({
+    contested: [
+      { ...CONTESTED[0], title: 'LEGO 2K Drive', platform: 'PS4', icon_url: icon },
+      { ...CONTESTED[0], title: 'LEGO 2K Drive', platform: 'PS5', icon_url: icon },
+      { ...CONTESTED[0], title: 'Shared', platform: 'PS3,PSVITA,PS4', icon_url: null },
+    ],
+  });
+  // Same game, two lists. Without the tag it reads as a mistake.
+  assert.match(out, /class="con">PS4<\/span>/);
+  assert.match(out, /class="con">PS5<\/span>/);
+  assert.match(out, /class="con">PS3 \/ Vita \/ PS4<\/span>/);
+  assert.equal([...out.matchAll(/class="cv" src="https:\/\/x\.test\/lego\.png"/g)].length, 2);
+  assert.match(out, /<span class="cv"><\/span>/, 'no cover leaves a plain tile');
+});
+
+test('asking for money is one box, at the very bottom, naming no supporters', async () => {
+  /**
+   * Martin on a big gold band in the middle of the page: "HATE HHATE HATE". It
+   * stays small, last, and shows the stars rather than who holds them.
+   */
+  const body = bodyOf((await render()).out);
+  const at = body.indexOf('class="alive"');
+  assert.ok(at > body.indexOf('Just started'), 'after everything else');
+  const box = body.slice(at, body.indexOf('</section>', at));
+  assert.match(box, /Keep it alive!/);
+  assert.match(box, /class="all" href="https:\/\/ko-fi\.com\/happysquidstudios"/, 'the whole box is the link');
+  assert.match(box, /href="https:\/\/happysquidstudios\.com"/);
+  for (const k of ['b', 's', 'g', 'p']) assert.ok(box.includes(`class="star ${k}"`), `the ${k} star`);
+  assert.ok(!box.includes('/hunter/'), 'nobody is named');
+  assert.equal([...body.matchAll(/Buy us a coffee<\//g)].length, 1, 'and it is not asked twice');
+});
+
+test('a first scan cannot fill the Just started row', async () => {
   // A member joining writes a "new" row for every game they own — fifteen
   // hundred for the biggest library here. One row per UPDATE means that scan
   // contributes one line, exactly as it does in Discord.
   const { out } = await render();
-  const panel = out.slice(out.indexOf('New projects'));
+  const panel = out.slice(out.indexOf('Just started'));
   assert.equal(
     (panel.match(/MRTheChez/g) || []).length,
     2,
@@ -151,7 +189,7 @@ test('the two feeds ask for different kinds of event', async () => {
   // Both panels share one SQL string and differ only by the bound value. If the
   // binding is ever dropped they silently become the same list.
   const { out } = await render();
-  const done = out.slice(out.indexOf('Completed'), out.indexOf('New projects'));
+  const done = out.slice(out.indexOf('Just completed'), out.indexOf('Just started'));
   assert.ok(done.includes('Bloodborne'), 'completions in the completed panel');
   assert.ok(!done.includes('Elden Ring'), 'and nothing that was merely started');
 });
@@ -185,9 +223,10 @@ test('the top five link through to their pages, with tiers', async () => {
   assert.ok(out.includes('1st') && out.includes('3rd'), 'ordinals');
   assert.ok(out.includes('847,332'), 'points');
 
-  // The tier chip was cut: it squeezed names into "RobTha..." and a truncated
-  // name is the one thing in the row you cannot infer from context.
-  assert.ok(!out.includes('mini-tier'), 'no tier chip crowding the name');
+  // The tier badge was cut once for squeezing names. The row has room for both
+  // now, and on a phone it is the avatar that goes, never the name.
+  assert.match(bodyOf(out), /class="tierb"/);
+  assert.match(out, /\.box:not\(\.cvs\) \.av\{display:none\}/);
   assert.ok(out.includes('RobThanatos'), 'names print in full');
 });
 
@@ -290,7 +329,7 @@ test('with nobody live, the section names who to expect instead of vanishing', a
   assert.match(body, /class="live off"/, 'the section stays');
   assert.match(body, /Nobody is streaming/);
   assert.match(body, /twitch\.tv\/pelzio/, 'with a way to find them');
-  assert.ok(!body.includes('class="lv"'), 'but no cards for streams that are not happening');
+  assert.ok(!body.includes('class="lv '), 'but no cards for streams that are not happening');
 });
 
 test('seventy channels do not become seventy pins', async () => {
@@ -335,7 +374,7 @@ test('a live stream is a card, not a line', async () => {
   assert.match(body, /rel="noopener noreferrer"/, 'no window.opener handle back to us');
 
   // The one thing Twitch could never put on this card.
-  assert.match(body, /class="pos">2nd/, 'where they sit on the board');
+  assert.match(body, /class="pos"><b>2nd/, 'where they sit on the board');
   assert.match(body, /748,220/);
 
   // A stream with no game set still renders rather than showing an empty line.
@@ -410,80 +449,44 @@ const manyLive = (count) =>
     live_mature: 0,
   }));
 
-test('a shelf that fits on screen carries no controls at all', async () => {
-  // Three across is the whole shelf. There is nowhere to go, so neither the
-  // arrows nor the dots are furniture worth drawing.
-  const body = bodyOf((await render({ live: manyLive(3) })).out);
-  assert.ok(!body.includes('class="lvgo'), 'no arrows');
-  assert.ok(!body.includes('class="lvdots"'), 'no dots');
-});
+const places = (body) => [...body.matchAll(/class="lv (\w+)"/g)].map((m) => m[1]);
 
-test('two groups gets arrows and NOT dots', async () => {
+test('one stream in front, the rest tucked behind it on both sides', async () => {
   /**
-   * The server could not find the dots: "the tiny buttons on the bottom people
-   * can not see them". At two pages the arrows reach everything, so a row of
-   * two dots underneath is furniture repeating what the arrows just said.
+   * Martin asked for these to tuck like the PS5, PS4 and PS3 tabs. The page
+   * places them itself, so the first view is right before any script runs.
    */
-  const body = bodyOf((await render({ live: manyLive(5) })).out);
-  assert.match(body, /class="lvgo back" href="#lv0"/, 'back to the first card');
-  assert.match(body, /class="lvgo fwd" href="#lv4"/, 'forward to the END of the second group');
-  assert.ok(!body.includes('class="lvdots"'), 'and no dots to duplicate them');
+  const at = async (count) => places(bodyOf((await render({ live: manyLive(count) })).out));
+  assert.deepEqual(await at(1), ['p0']);
+  assert.deepEqual(await at(2), ['p0', 'r1']);
+  assert.deepEqual(await at(3), ['p0', 'r1', 'l1']);
+  assert.deepEqual(await at(5), ['p0', 'r1', 'r2', 'l2', 'l1']);
+  const twelve = await at(12);
+  assert.equal(twelve.filter((x) => x === 'off').length, 7, 'the rest wait out of sight');
+  assert.equal(new Set(twelve.filter((x) => x !== 'off')).size, 5, 'and no two share a place');
 });
 
-test('forward reaches the last person, not just the next card', async () => {
+test('the arrows go both ways, and one stream gets none', async () => {
+  const five = bodyOf((await render({ live: manyLive(5) })).out);
+  assert.match(five, /class="lvgo back" data-by="-1" aria-label="Previous stream" hidden/);
+  assert.match(five, /class="lvgo fwd" data-by="1" aria-label="Next stream" hidden/);
+  assert.match(five, /5 streaming/);
+  const one = bodyOf((await render({ live: manyLive(1) })).out);
+  assert.ok(!one.includes('class="lvgo'), 'nowhere to go');
+});
+
+test('the page carries one script, and it never writes a name as markup', async () => {
   /**
-   * MARTIN, 14 SEPTEMBER, five people live: *"i can go right once but then cant
-   * go right again to see pelzio"*.
-   *
-   * An anchor does not pull its target to the edge of a scrolling box, it
-   * scrolls the least it can to bring the target into view. Aiming forward at
-   * the FIRST card of the next group therefore moved the shelf by one card and
-   * left the fifth streamer still cut off. Aiming at the last card of that
-   * group scrolls far enough to show the whole of it.
+   * This page had none until the search and the tucked streams, both of which
+   * Martin asked for and neither of which works without one. It is the same
+   * trade the leaderboard search already made.
    */
-  const body = bodyOf((await render({ live: manyLive(5) })).out);
-  assert.match(body, /class="lvgo fwd" href="#lv4"/, 'the fifth card, which is the last one');
-
-  // And the last group's pair offers no forward at all — there is nowhere left.
-  const last = body.slice(body.indexOf('class="lvnav n1"'));
-  assert.ok(!last.includes('lvgo fwd'), 'nothing past the end');
-});
-
-test('each group has its own pair of arrows, and only one pair is drawn', async () => {
-  /**
-   * This is what makes forward keep working. :target says which card was last
-   * jumped to and :has lets the wrapper read it, so clicking forward three
-   * times moves forward three groups without a byte of JavaScript.
-   */
-  const { out } = await render({ live: manyLive(9) });
-  const body = bodyOf(out);
-  for (const p of [0, 1, 2]) assert.ok(body.includes(`class="lvnav n${p}"`), `pair ${p}`);
-
-  // The pair for the group you are in, keyed on either end of that group,
-  // because forward lands on the last card and back and the dots on the first.
-  assert.match(out, /\.lvwrap:has\(#lv3:target\) \.lvnav\.n1\{display:contents\}/);
-  assert.match(out, /\.lvwrap:has\(#lv5:target\) \.lvnav\.n1\{display:contents\}/);
-  assert.match(out, /\.lvwrap:has\(#lv6:target\) \.lvnav\.n0\{display:none\}/);
-});
-
-test('three groups keeps the dots, because the arrows cannot reach the middle', async () => {
-  /**
-   * The arrows step group by group now, but the dots stay past two groups:
-   * they are absolute destinations, so they are right whatever the shelf has
-   * been dragged to, which the arrows cannot promise after a long drag.
-   */
-  const body = bodyOf((await render({ live: manyLive(9) })).out);
-  assert.match(body, /class="lvgo fwd" href="#lv5"/, 'the first pair steps to the middle group');
-  assert.match(body, /class="lvdots"/, 'and every group is still one click away');
-  assert.match(body, /href="#lv3"/, 'by its own dot');
-});
-
-test('the arrows are anchors into the shelf, never a script', async () => {
-  // The whole site has never shipped a byte of JavaScript and this control did
-  // not earn the first one.
   const { out } = await render({ live: manyLive(6) });
-  assert.ok(!/<script/i.test(out), 'no script tag anywhere on the page');
-  assert.ok(!/onclick=/i.test(out), 'and nothing inline either');
+  const scripts = [...out.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 1);
+  assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(scripts[0]));
+  new Function(scripts[0]); // parses
+  assert.ok(!/onclick=/i.test(out), 'and nothing inline');
 });
 
 test('the arrows do not spend the VS colours', async () => {
@@ -537,7 +540,7 @@ test('only the five headline figures roll', async () => {
   const body = bodyOf((await render()).out);
   assert.equal([...body.matchAll(/class="odo"/g)].length, 5);
 
-  const board = body.slice(body.indexOf('class="top"'));
+  const board = body.slice(body.indexOf('class="box top"'));
   assert.ok(!board.includes('class="odo"'), 'nothing in the leaderboard rolls');
 });
 
@@ -546,30 +549,4 @@ test('the odometer is one label to a screen reader, not ten digits ten times', a
   const one = body.slice(body.indexOf('<span class="odo"'));
   assert.match(one.slice(0, 200), /role="img" aria-label="/, 'labelled as one thing');
   assert.match(one.slice(0, 400), /class="od" aria-hidden="true"/, 'and the strips are hidden');
-});
-
-test('the pair rules cover every card the live query can return', async () => {
-  /**
-   * The rules live in the one stylesheet the site ships rather than in a
-   * <style> block on the page, which means they are written out by hand for
-   * card ids lv0..lv11. Three numbers have to agree for that to be true: how
-   * many cards fit a group, how many the query returns, and how far the rules
-   * go. This fails the build if any of them moves without the others.
-   */
-  const { readFile } = await import('node:fs/promises');
-  const index = await readFile(new URL('../functions/index.js', import.meta.url), 'utf8');
-  const css = await readFile(new URL('../functions/_lib/page.js', import.meta.url), 'utf8');
-
-  const perView = Number(index.match(/const LIVE_PER_VIEW = (\d+)/)[1]);
-  const limit = Number(index.match(/live_since IS NOT NULL[\s\S]*?LIMIT (\d+)/)[1]);
-  assert.equal(perView, 3);
-  assert.equal(limit, 12);
-
-  for (let id = perView; id < limit; id += 1) {
-    const group = Math.floor(id / perView);
-    assert.ok(
-      css.includes(`.lvwrap:has(#lv${id}:target) .lvnav.n${group}{display:contents}`),
-      `no rule for card ${id}, which belongs to group ${group}`,
-    );
-  }
 });

@@ -65,6 +65,7 @@ const fakeEnv = (o = {}) => ({
   DB: {
     prepare(sql) {
       const rows = (kind) => {
+        if (sql.includes('member_consoles')) return o.consoles ?? [];
         if (sql.includes('COUNT(*)')) return null;
         if (sql.includes('FROM update_changelog')) {
           return kind === 'new' ? (o.started ?? STARTED) : (o.finished ?? FINISHED);
@@ -117,14 +118,42 @@ test('the search knows every hunter, while the board still shows ten', async () 
   }));
   const body = bodyOf((await render({ top: many })).out);
   assert.equal([...body.matchAll(/<option /g)].length, 30, 'all thirty can find themselves');
-  assert.match(body, /<option value="hunter21" data-r="21st" data-p="8,980">/, 'with the answer on it');
+  assert.match(body, /<option value="hunter21" data-r="21st" data-t="silver"/, 'with the answer on it');
   const board = body.slice(body.indexOf('class="box top"'), body.indexOf('Most contested'));
   assert.equal([...board.matchAll(/<li>/g)].length, 10);
   assert.ok(!body.includes('"><b>x'), 'and a hostile name stays a name');
 
   // Nobody outside the board can be looked up, so a miss is an invitation.
-  assert.match(body, /Nobody here by that name yet/);
-  assert.match(body, /Join on Discord and get scored/);
+  assert.match(body, /is not on the board yet/);
+  assert.match(body, /Join on Discord and find out where you land/);
+});
+
+test('the answer carries their place on each console, newest first', async () => {
+  // Martin: the big All-time number stays, and "put the other ranks there
+  // ps5/ps4/ps3" instead of the tier and the points.
+  const name = TOP[0].psn_online_id;
+  const { out } = await render({
+    consoles: [
+      { psn_online_id: name, console: 'PS3', rank: 1, total: 70 },
+      { psn_online_id: name, console: 'PS5', rank: 60, total: 85 },
+      { psn_online_id: name, console: 'PS4', rank: 12, total: 85 },
+    ],
+  });
+  assert.ok(out.includes('data-c="PS5|60th|bronze,PS4|12th|silver,PS3|1st|platinum"'));
+  assert.ok(out.includes('data-c=""'), 'and nobody without a console list breaks');
+});
+
+test('the search box never opens the browser list, which eats the Enter key', async () => {
+  /**
+   * Martin: "if you hit enter it should search but you HAVE to click the find me
+   * button", and "would it not be better to auto fill in names when people are
+   * typing rather showing a big fucking box?" One cause: a list attribute.
+   */
+  const { out } = await render();
+  const box = out.match(/<input[^>]*id="who"[^>]*>/)[0];
+  assert.ok(!/\blist=/.test(box), 'no list attribute');
+  assert.match(box, /type="text"/, 'and no invisible white cross from type=search');
+  assert.match(out, /function fillIn\(/);
 });
 
 test('the panels are still there, and level with the board they sit under', async () => {

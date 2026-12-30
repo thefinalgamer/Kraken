@@ -814,6 +814,12 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .find button{background:var(--panel);color:var(--soft);border:1px solid var(--edge);
   border-radius:8px;padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer}
 .find button:hover{color:var(--ink);border-color:var(--faint)}
+/* The rest of a name, in grey, as you type it. See FILL_IN_JS. */
+.fillin{position:relative;flex:1 1 auto;min-width:0;display:flex}
+.fillin .rest{position:absolute;inset:0;display:flex;align-items:center;box-sizing:border-box;
+  overflow:hidden;white-space:pre;pointer-events:none;border:solid transparent;
+  color:color-mix(in srgb,var(--faint) 85%,transparent)}
+.fillin .rest b{font-weight:inherit;visibility:hidden}
 
 /* ---- the leaderboards ---- */
 /* SLASHES, NOT PILLS. Martin, 30 December: "instead of the typical ai button
@@ -2048,10 +2054,32 @@ p.warn.dead.whole b{color:#ff8e86}
   background:var(--ink);color:var(--ground);font:600 19px/1 Inter,system-ui,sans-serif;
 }
 .who-am-i input::placeholder{color:#51666b;opacity:1}
-.who-am-i input:focus-visible{outline:3px solid var(--kraken);outline-offset:0}
+.who-am-i input:focus-visible{outline:3px solid var(--kraken);outline-offset:-3px}
+.who-am-i .rest{color:#73868a}
 .who-am-i .cut{height:66px;margin:0 8px 0 -16px;box-shadow:-4px 0 0 var(--ground)}
-.found{margin:18px 0 0;font-size:16px;color:var(--soft)}
-.found a{color:var(--kraken);font-weight:600}
+/* THE ANSWER, big enough to be one. It was a line of small print with a link in
+   it. Martin: "doesnt really sell it to me if im honest". The whole card opens
+   their page, and the number wears the metal of the tier they are in. */
+.found{box-sizing:border-box;max-width:660px;margin:16px auto 0;padding:0 8px 0 0;text-align:left}
+.found a{display:flex;align-items:center;gap:18px;padding:16px 22px;background:var(--panel);
+  color:var(--ink);text-decoration:none;animation:answer .22s ease-out}
+.found a:hover{background:#172a2f}
+.found a:focus-visible{outline:3px solid var(--kraken)}
+@keyframes answer{from{transform:translateY(-8px);opacity:0}}
+.found img,.found .noav{flex:0 0 64px;width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--edge)}
+.found .whom{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.found .whom>b{max-width:100%;font-size:21px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.found .whom>span:last-child{font-size:15px;color:var(--soft)}
+/* Their place on each console, in that board's metal. All-time is the big number. */
+.found .line{display:flex;flex-wrap:wrap;gap:3px;margin-left:4px}
+.found .at{background:var(--c);color:var(--deep);transform:skewX(-14deg);padding:3px 11px;
+  font-size:14px;line-height:1.4;font-weight:600;white-space:nowrap}
+.found .at>span{display:inline-block;transform:skewX(14deg)}
+.found .at b{font-weight:800}
+.found .place{text-align:right;color:var(--c);
+  font:800 62px/.9 "Saira Semi Condensed",Inter,system-ui,sans-serif}
+.found svg{flex:none;width:26px;height:26px;color:var(--kraken)}
+.found .miss .whom>b{white-space:normal;overflow-wrap:anywhere}
 .cuts{display:flex;justify-content:center;gap:3px;margin:20px 0 0}
 
 /* LIVE NOW, TUCKED LIKE THE CONSOLE TABS.
@@ -2224,7 +2252,7 @@ p.warn.dead.whole b{color:#ff8e86}
 .alive .cut{flex:none;height:50px;padding:0 24px;font-size:18px;pointer-events:none}
 .alive:hover .cut.gold{background:#ffd069}
 
-@media (prefers-reduced-motion:reduce){ .lv{transition:none} }
+@media (prefers-reduced-motion:reduce){ .lv{transition:none} .found a{animation:none} }
 @media (max-width:960px){
   .door h1{font-size:46px}
   .tiles{grid-template-columns:repeat(3,1fr)}
@@ -2238,6 +2266,14 @@ p.warn.dead.whole b{color:#ff8e86}
   .who-am-i .cut{height:58px;padding:0 18px;margin-left:-12px}
   .cut{height:54px;font-size:18px}
   .cuts{padding:0 7px}
+  .found{padding:0}
+  .found a{gap:12px;padding:14px}
+  /* Four positions and a face do not fit a phone. The positions are the answer. */
+  .found img,.found .noav{display:none}
+  .found .whom>b{font-size:17px}
+  .found .place{font-size:44px}
+  .found .at{padding:2px 7px;font-size:12px}
+  .found svg{display:none}
   .cuts .cut{flex:1;padding:0 8px}
   .lvstage{height:238px;margin:0 -12px}
   .lv{width:300px;margin-left:-150px}
@@ -2848,6 +2884,50 @@ export const BOARDS = [
  * coming. They are there to be seen, not clicked.
  */
 /**
+ * Fills the rest of a name in, in grey, as you type it.
+ *
+ * REPLACES THE BROWSER'S OWN SUGGESTION LIST, which did two things wrong. Chrome
+ * drew it as a black column down the whole height of the window, and while it was
+ * open it took the Enter key for itself, so you had to click the button.
+ *
+ * Enter just searches, because the search already matches on the start of a name.
+ * Tab or the right arrow takes the suggestion without searching. Names arrive in
+ * board order, so the higher ranked of two that both fit is the one offered.
+ *
+ * The list is asked for on focus rather than up front, because on the boards this
+ * script sits above the table its names come from.
+ *
+ * textContent throughout: a name is only ever text.
+ */
+export const FILL_IN_JS = `function fillIn(q,list){
+    var names=[];
+    var box=document.createElement('span'),ghost=document.createElement('span'),
+        typed=document.createElement('b'),rest=document.createElement('span'),full='';
+    box.className='fillin';ghost.className='rest';ghost.setAttribute('aria-hidden','true');
+    ghost.appendChild(typed);ghost.appendChild(rest);
+    q.parentNode.insertBefore(box,q);box.appendChild(q);box.appendChild(ghost);
+    function show(){
+      if(!names.length)names=list();
+      var v=q.value,low=v.toLowerCase(),cs=getComputedStyle(q);full='';
+      if(v)for(var i=0;i<names.length&&!full;i++)
+        if(names[i].length>v.length&&names[i].toLowerCase().indexOf(low)===0)full=names[i];
+      ['fontFamily','fontSize','fontWeight','letterSpacing','lineHeight','paddingLeft','paddingRight',
+       'borderLeftWidth','borderRightWidth'].forEach(function(k){ghost.style[k]=cs[k];});
+      typed.textContent=full?v:'';rest.textContent=full?full.slice(v.length):'';
+    }
+    q.addEventListener('input',show);
+    q.addEventListener('blur',function(){typed.textContent=rest.textContent='';});
+    q.addEventListener('focus',function(){names=list();show();});
+    q.addEventListener('keydown',function(e){
+      if(!full||rest.textContent===''||e.shiftKey)return;
+      if(e.key==='Tab'||(e.key==='ArrowRight'&&q.selectionStart===q.value.length)){
+        e.preventDefault();q.value=full;show();
+      }
+    });
+    q.form.addEventListener('submit',function(){setTimeout(show,0);});
+  }`;
+
+/**
  * Find a hunter on a board: type a name, the page scrolls to their row and
  * lights it up, with a link to their profile.
  *
@@ -2865,21 +2945,21 @@ export const BOARDS = [
  */
 export const boardFind = () => `<div class="findbox">
 <form class="find boardfind" role="search" action="#">
-  <input type="search" id="bfq" list="bfnames" placeholder="Find a hunter" aria-label="Find a hunter on this board"
-         autocomplete="off" maxlength="40">
-  <datalist id="bfnames"></datalist>
+  <input type="text" id="bfq" placeholder="Find a hunter" aria-label="Find a hunter on this board"
+         enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
   <button type="submit">Find</button>
 </form>
 <p class="bfnote" id="bfnote" hidden></p>
 </div>
 <script>
 (function(){
+  ${FILL_IN_JS}
   var f=document.querySelector('.boardfind'),q=document.getElementById('bfq'),
-      note=document.getElementById('bfnote'),dl=document.getElementById('bfnames');
+      note=document.getElementById('bfnote');
   if(!f)return;
   function rows(){return Array.prototype.slice.call(document.querySelectorAll('table tbody tr'));}
   function nameOf(tr){var a=tr.querySelector('.name a');return a?a.textContent.trim():'';}
-  rows().forEach(function(tr){var o=document.createElement('option');o.value=nameOf(tr);dl.appendChild(o);});
+  fillIn(q,function(){return rows().map(nameOf);});
   function find(){
     var v=q.value.trim().toLowerCase();
     rows().forEach(function(tr){tr.classList.remove('hit');});
@@ -2894,6 +2974,7 @@ export const boardFind = () => `<div class="findbox">
     note.hidden=false;
     note.textContent='';
     if(!hit){note.textContent='Nobody on this board matches “'+q.value.trim()+'”.';return;}
+    q.value=nameOf(hit);
     hit.classList.add('hit');
     hit.scrollIntoView({block:'center',behavior:'smooth'});
     var a=hit.querySelector('.name a'),rk=hit.querySelector('.rank');
@@ -2902,7 +2983,6 @@ export const boardFind = () => `<div class="findbox">
     note.appendChild(go);
   }
   f.addEventListener('submit',function(e){e.preventDefault();find();});
-  q.addEventListener('change',find);
 })();
 </script>`;
 

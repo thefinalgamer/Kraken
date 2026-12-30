@@ -22,7 +22,7 @@
 import {
   page, html, esc, n, flag, ordinal, NAV, tierFor, supporterStar,
   closingState, closingLabel, isUrgent,
-  gameHref, chevron, odometer, secureUrl,
+  gameHref, chevron, odometer, secureUrl, TIER, FILL_IN_JS,
 } from './_lib/page.js';
 import { tierBadge } from './_lib/board.js';
 
@@ -48,6 +48,31 @@ const TOP = `
    LIMIT 2000`;
 
 const TOP_SHOWN = 10;
+
+/**
+ * Where everybody sits on PS5, PS4 and PS3, for the card the search opens. Stored
+ * positions, like everything here; the total is only how many people share a
+ * board, which is what turns a position into a tier.
+ */
+const CONSOLES = `
+  SELECT m.psn_online_id, c.console, c.rank,
+         COUNT(*) OVER (PARTITION BY c.console) AS total
+    FROM member_consoles c
+    JOIN members m ON m.psn_account_id = c.psn_account_id
+   WHERE c.rank IS NOT NULL AND m.rank IS NOT NULL`;
+
+/** name -> "PS5|14th|silver,PS4|9th|gold", newest console first. */
+function consolePlaces(rows) {
+  const by = new Map();
+  for (const label of ['PS5', 'PS4', 'PS3']) {
+    for (const r of rows) {
+      if (r.console !== label) continue;
+      const place = [label, ordinal(r.rank), tierFor(r.rank, r.total)].join('|');
+      by.set(r.psn_online_id, [...(by.get(r.psn_online_id) ?? []), place]);
+    }
+  }
+  return by;
+}
 
 /**
  * Most contested — MIRRORED from shared/contested.mjs, not reinvented.
@@ -195,25 +220,30 @@ const DISCORD = NAV.find((i) => i.key === 'discord').href;
  * PSN because it scans all of PSN; here a name we do not know is somebody who
  * has not joined, so the answer is the door rather than an error.
  *
- * The names ride along in the datalist with their position and points on them,
- * so the answer is instant and costs no request. Same matching as the box on the
- * leaderboards: exact, then starts with, then contains. With no script the form
- * simply lands on the leaderboard.
+ * The names ride along in a datalist with everything the answer shows, so it is
+ * instant and costs no request. NOTHING POINTS AT THAT LIST ON PURPOSE: with a
+ * list attribute on the box, Chrome opens all of it down the side of the window
+ * and swallows Enter. Same matching as the box on the leaderboards: exact, then
+ * starts with, then contains. With no script the form lands on the leaderboard.
  */
-const whoAmI = (all) => `<section class="door">
+const whoAmI = (all, total, places) => `<section class="door">
       <h1>Where do <em>you</em> rank?</h1>
       <form class="who-am-i" role="search" action="/leaderboard">
-        <input type="search" id="who" list="hunters" placeholder="Type your PSN name"
-          aria-label="Your PSN name" autocomplete="off" maxlength="40">
+        <input type="text" id="who" placeholder="Type your PSN name" aria-label="Your PSN name"
+          enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
         <datalist id="hunters">${all
           .map(
             (m) =>
-              `<option value="${esc(m.psn_online_id)}" data-r="${ordinal(m.rank)}" data-p="${n(m.points)}">`,
+              `<option value="${esc(m.psn_online_id)}" data-r="${ordinal(m.rank)}"` +
+              ` data-t="${tierFor(m.rank, total)}" data-c="${esc((places.get(m.psn_online_id) ?? []).join(','))}"${
+                m.avatar_url ? ` data-a="${esc(secureUrl(m.avatar_url))}"` : ''
+              }>`,
           )
           .join('')}</datalist>
         <button type="submit" class="cut go"><span>Find me</span></button>
       </form>
-      <p class="found" id="found" role="status" hidden></p>
+      <div class="found" id="found" role="status" hidden></div>
+      <template id="goarrow">${chevron('fwd')}</template>
       <div class="cuts">
         <a class="cut join" href="${esc(DISCORD)}" target="_blank" rel="noopener noreferrer"><span>Join on Discord</span></a>
         <a class="cut" href="/leaderboard"><span>Leaderboards</span></a>
@@ -226,8 +256,29 @@ const whoAmI = (all) => `<section class="door">
  * hidden. Written with textContent throughout, so a name is only ever text.
  */
 const HOME_JS = `(function(){
-  var f=document.querySelector('.who-am-i'),q=document.getElementById('who'),out=document.getElementById('found');
-  function link(href,text){var a=document.createElement('a');a.href=href;a.textContent=text;return a;}
+  var f=document.querySelector('.who-am-i'),q=document.getElementById('who'),out=document.getElementById('found'),shown=null;
+  ${FILL_IN_JS}
+  var TIERS=${JSON.stringify(TIER)};
+  function el(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text)x.textContent=text;return x;}
+  function add(to){for(var i=1;i<arguments.length;i++)to.appendChild(arguments[i]);return to;}
+  function arrow(){return document.importNode(document.getElementById('goarrow').content,true);}
+  function answer(o){
+    var d=function(k){return o.getAttribute('data-'+k);},t=TIERS[d('t')],a=el('a'),pic;
+    a.href='/hunter/'+encodeURIComponent(o.value);a.style.setProperty('--c',t.color);
+    if(d('a')){pic=el('img');pic.alt='';pic.src=d('a');}else pic=el('span','noav');
+    var line=el('span','line');
+    d('c').split(',').filter(Boolean).forEach(function(x){
+      var p=x.split('|'),chip=el('span','at');chip.style.setProperty('--c',TIERS[p[2]].color);
+      add(line,add(chip,add(el('span'),el('b','',p[0]),document.createTextNode(' '+p[1]))));
+    });
+    return add(a,pic,add(el('span','whom'),el('b','',o.value),line),el('span','place',d('r')),arrow());
+  }
+  function miss(name){
+    var a=el('a','miss');a.href=document.querySelector('.cut.join').href;a.target='_blank';a.rel='noopener noreferrer';
+    return add(a,add(el('span','whom'),el('b','',name+' is not on the board yet'),
+      el('span','','Join on Discord and find out where you land')),arrow());
+  }
+  if(q)fillIn(q,function(){return [].map.call(document.querySelectorAll('#hunters option'),function(o){return o.value;});});
   if(f)f.addEventListener('submit',function(e){
     e.preventDefault();
     var v=q.value.trim().toLowerCase();
@@ -238,16 +289,11 @@ const HOME_JS = `(function(){
       function(x){return x.indexOf(v)>-1;}];
     for(var i=0;i<3&&!hit;i++)for(var j=0;j<all.length&&!hit;j++)
       if(tests[i](all[j].value.toLowerCase()))hit=all[j];
-    out.hidden=false;
-    if(hit){
-      out.textContent=hit.value+' is '+hit.getAttribute('data-r')+' with '+hit.getAttribute('data-p')+' points. ';
-      out.appendChild(link('/hunter/'+encodeURIComponent(hit.value),'Open the full page'));
-    }else{
-      out.textContent='Nobody here by that name yet. ';
-      var a=link(document.querySelector('.cut.join').href,'Join on Discord and get scored');
-      a.target='_blank';a.rel='noopener noreferrer';
-      out.appendChild(a);
-    }
+    /* Enter once to see it, Enter again to go there. */
+    if(hit&&!out.hidden&&shown===hit){location.href=out.firstChild.href;return;}
+    shown=hit;out.hidden=false;out.textContent='';
+    if(hit)q.value=hit.value;
+    out.appendChild(hit?answer(hit):miss(q.value.trim()));
   });
   var stage=document.querySelector('.lvstage');
   if(!stage)return;
@@ -498,7 +544,7 @@ const keepItAlive = () => `<section class="alive">
     </section>`;
 
 export async function onRequestGet({ env }) {
-  const [totals, top, contested, finishedRows, startedRows, liveRows, channelRows] = await Promise.all([
+  const [totals, top, contested, finishedRows, startedRows, liveRows, channelRows, consoleRows] = await Promise.all([
     env.DB.prepare(TOTALS).first(),
     env.DB.prepare(TOP).all(),
     env.DB.prepare(CONTESTED).all(),
@@ -511,6 +557,7 @@ export async function onRequestGet({ env }) {
      */
     env.DB.prepare(LIVE).bind(Date.now() - LIVE_STALE_MS).all().catch(() => ({ results: [] })),
     env.DB.prepare(CHANNELS).all().catch(() => ({ results: [] })),
+    env.DB.prepare(CONSOLES).all().catch(() => ({ results: [] })),
   ]);
 
   const finished = perUpdate(finishedRows?.results);
@@ -536,7 +583,7 @@ export async function onRequestGet({ env }) {
     `<div><dt>${esc(label)}</dt><dd>${odometer(value)}</dd></div>`;
 
   const body = `<div class="home">
-    ${whoAmI(all)}
+    ${whoAmI(all, hunters, consolePlaces(consoleRows?.results ?? []))}
 
     ${liveStrip(liveRows?.results ?? [], channelRows?.results ?? [])}
 

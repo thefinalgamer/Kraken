@@ -39,6 +39,9 @@ for (const [label, path, url] of [
     const out = await res.text();
     assert.match(out, /<form class="find boardfind" role="search"/);
     assert.match(out, /id="bfq"/);
+    assert.ok(!/<datalist/.test(out), 'no browser list, which swallows Enter');
+    // Asked for on focus: this script sits above the table it reads names from.
+    assert.match(out, /fillIn\(q,function\(\)\{return rows\(\)\.map\(nameOf\);\}\)/);
     assert.match(out, /Open their profile/, 'and it offers the way through to them');
     assert.ok(!/onsubmit=|onclick=/.test(out), 'no inline handlers');
   });

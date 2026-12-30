@@ -866,14 +866,15 @@ a.slash:hover{background:#24424a;color:#fff}
 .slash.soon i{font-style:normal;font-size:13px;letter-spacing:.06em;color:var(--brass)}
 
 /* THE CONSOLE DECK. Named condeck because plain deck is the dice's. PS5 is a
-   little smaller than All-time, with PS4 and PS3 tucked behind it, smaller and darker, until one of the three is the board you are on. Built to
-   take an Xbox deck beside it one day. */
+   little smaller than All-time, with PS4 and PS3 tucked behind it, smaller and darker. Only the one you are on comes out to full size, and the
+   other two stay where they were. Martin: "i dont like they all go large when you
+   click one of them". Built to take an Xbox deck beside it one day. */
 .condeck .slash{width:100px;height:56px}
-.condeck:not(.open) .slash:nth-child(n+2){width:56px;
+.condeck .slash:nth-child(n+2):not(.on){width:56px;
   font-size:15px;letter-spacing:0;color:#9db1b5}
-.condeck:not(.open) .slash:nth-child(2){height:47px;background:#16282c}
-.condeck:not(.open) .slash:nth-child(3){height:38px;background:#132326}
-.condeck:not(.open) a.slash:hover{color:#fff;background:#24424a}
+.condeck .slash:nth-child(2):not(.on){height:47px;background:#16282c}
+.condeck .slash:nth-child(3):not(.on){height:38px;background:#132326}
+.condeck a.slash:nth-child(n):not(.on):hover{color:#fff;background:#24424a}
 .slashes .slash.on,.slashes a.slash.on:hover{background:var(--kraken);color:var(--deep)}
 
 .tierb{display:inline-flex;transform:skewX(-14deg);
@@ -910,8 +911,8 @@ a.slash:hover{background:#24424a;color:#fff}
   .slash,.condeck .slash{font-size:18px}
   .slash.first{flex:1 1 auto;width:150px}
   .condeck .slash{width:74px}
-  .condeck:not(.open) .slash:nth-child(n+2){width:50px;font-size:14px}
-  .condeck:not(.open) .slash:last-child{margin-right:12px}
+  .condeck .slash:nth-child(n+2):not(.on){width:50px;font-size:14px}
+  .condeck .slash:last-child{margin-right:12px}
   .slash.wide,.slash.last{flex:1 1 auto;width:auto;height:52px}
   .slash.wide{margin-left:-20px;padding-left:20px}
 }
@@ -3061,16 +3062,15 @@ const slash = (b, here, extra = '') => {
 
 /**
  * All-time and the consoles on the left, then a gap, then the boards that are
- * not about a console. The deck is open on a console's own page and tucked
- * everywhere else. Every tab is a plain link, so it works with no JavaScript.
+ * not about a console. Only the console you are on comes out to full size. Every
+ * tab is a plain link, so it works with no JavaScript.
  */
 export const boardTabs = (here) => {
   const [all, ...rest] = BOARDS;
   const deck = rest.filter((b) => b.console);
   const others = rest.filter((b) => !b.console);
-  const open = deck.some((b) => b.key === here);
   return `<nav class="slashes" aria-label="Leaderboards">
-    <div class="grp">${slash(all, here, ' first')}<div class="condeck${open ? ' open' : ''}">${deck
+    <div class="grp">${slash(all, here, ' first')}<div class="condeck">${deck
       .map((b) => slash(b, here))
       .join('')}</div></div>
     <div class="grp">${others

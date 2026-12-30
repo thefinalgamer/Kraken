@@ -90,11 +90,11 @@ test('the slanted rows are still a table, and still sort by position', async () 
   assert.match(out, /class="rank" data-v="10">10th</);
 });
 
-test('the deck is tucked until you are on one of its boards', () => {
+test('only the console you are on comes out of the deck', () => {
   for (const here of ['all', 'streamer']) assert.match(boardTabs(here), /class="condeck"/);
   for (const here of ['ps5', 'ps4', 'ps3']) {
     const out = boardTabs(here);
-    assert.match(out, /class="condeck open"/);
+    assert.match(out, /class="condeck"/, 'nothing opens the whole group');
     assert.equal((out.match(/aria-current="page"/g) ?? []).length, 1);
   }
 });

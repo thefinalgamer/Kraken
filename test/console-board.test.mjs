@@ -59,25 +59,35 @@ test('streamers keeps a file of its own, so the console route never sees it', as
   assert.ok(await stat(new URL('../functions/leaderboard/streamers.js', import.meta.url)));
 });
 
-test('tiers come from this board, and the badge names the console', async () => {
+test('tiers come from this board, on the cap and in words', async () => {
   const { out } = await render('ps5');
+  assert.match(out, />PS5 tier<\/th>/, 'the heading says whose tier');
+  const colours = { '#5fc0f0': 'Platinum', '#f0c419': 'Gold', '#b9bbbe': 'Silver', '#e07b39': 'Bronze' };
   const badge = (name) => {
-    const row = out.slice(out.indexOf(`>${name}<`));
-    return row.slice(0, row.indexOf('</tr>')).match(/tierb.*?<b><span>(.*?)<\/span><\/b><i><span>(.*?)<\/span>/).slice(1);
+    const row = out.split('<tr ').find((x) => x.includes(`>${name}<`));
+    const word = row.match(/class="tw hide-s">(\w+)</)[1];
+    assert.equal(colours[row.match(/--c:(#\w+)/)[1]], word, 'the cap and the word agree');
+    return word;
   };
-  assert.deepEqual(badge('hunter1'), ['PS5', 'Platinum']);
-  assert.deepEqual(badge('hunter4'), ['PS5', 'Gold'], 'top ten percent of forty');
-  assert.deepEqual(badge('hunter5'), ['PS5', 'Silver']);
-  assert.deepEqual(badge('hunter14'), ['PS5', 'Silver'], 'top third');
-  assert.deepEqual(badge('hunter15'), ['PS5', 'Bronze']);
+  assert.deepEqual(badge('hunter1'), 'Platinum');
+  assert.deepEqual(badge('hunter4'), 'Gold', 'top ten percent of forty');
+  assert.deepEqual(badge('hunter5'), 'Silver');
+  assert.deepEqual(badge('hunter14'), 'Silver', 'top third');
+  assert.deepEqual(badge('hunter15'), 'Bronze');
 });
 
-test('the All-time badge carries no console', async () => {
+test('the slanted rows are still a table, and still sort by position', async () => {
   const env = { DB: { prepare: () => ({ all: async () => ({ results: rows }) }) } };
   const out = await (await allTime.onRequestGet({ env })).text();
-  const table = out.slice(out.indexOf('<tbody>'), out.indexOf('</tbody>'));
-  assert.ok(table.includes('class="tierb"'));
-  assert.ok(!table.includes('<b><span>PS'), 'only on their own boards');
+  assert.match(out, /class="tablewrap slants"/);
+  assert.match(out, />Tier<\/th>/, 'no console named on All-time');
+  // Laid out with grid, which stops a browser announcing it as a table, so the
+  // roles say so out loud.
+  const heads = [...out.matchAll(/<th role="columnheader"/g)].length;
+  const first = out.slice(out.indexOf('<tbody'), out.indexOf('</tr>', out.indexOf('<tbody')));
+  assert.equal([...first.matchAll(/<td role="cell"/g)].length, heads, 'a cell under every heading');
+  // Without the number, "10th" sorts before "2nd".
+  assert.match(out, /class="rank" data-v="10">10th</);
 });
 
 test('the deck is tucked until you are on one of its boards', () => {

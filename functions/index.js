@@ -20,7 +20,7 @@
  */
 
 import {
-  page, html, esc, n, flag, ordinal, NAV, tierFor, supporterStar,
+  page, html, esc, n, flag, ordinal, NAV, tierFor,
   closingState, closingLabel, isUrgent,
   gameHref, chevron, odometer, secureUrl, TIER, FILL_IN_JS,
 } from './_lib/page.js';
@@ -520,29 +520,6 @@ const tiles = (rows) =>
     )
     .join('')}</ul>`;
 
-/** The four stars, with what earns each. The thresholds live in page.js. */
-const STARS = [
-  [1, 'Bronze', '1st month'],
-  [3, 'Silver', '3 months'],
-  [6, 'Gold', '6 months'],
-  [12, 'Platinum', '1 year'],
-];
-
-const keepItAlive = () => `<section class="alive">
-      <a class="all" href="https://ko-fi.com/happysquidstudios" target="_blank"
-        rel="noopener noreferrer" aria-label="Buy us a coffee on Ko-fi"></a>
-      <div class="say">
-        <h2>Keep it alive!</h2>
-        <p>Platinum Intel is free, and brought to you by <a href="https://happysquidstudios.com"
-          target="_blank" rel="noopener noreferrer">Happy Squid Studios</a>. Chip in and you get a
-          star next to your name.</p>
-      </div>
-      <ul>${STARS.map(
-        ([months, name, when_]) => `<li>${supporterStar(months)}<b>${name}</b>${when_}</li>`,
-      ).join('')}</ul>
-      <span class="cut gold"><span>Buy us a coffee</span></span>
-    </section>`;
-
 export async function onRequestGet({ env }) {
   const [totals, top, contested, finishedRows, startedRows, liveRows, channelRows, consoleRows] = await Promise.all([
     env.DB.prepare(TOTALS).first(),
@@ -663,7 +640,6 @@ export async function onRequestGet({ env }) {
       ${started.length ? tiles(started) : '<p class="empty">Nobody has started anything new yet.</p>'}
     </section>
 
-    ${keepItAlive()}
     </div>
     <script>${HOME_JS}</script>`;
 
@@ -684,7 +660,7 @@ export async function onRequestGet({ env }) {
         `${hunters} hunters, one Discord, and every trophy scored on how hard it was ` +
         'rather than how many you have.',
       here: 'home',
-      credit: false,
+      alive: true,
       body,
     }),
   );

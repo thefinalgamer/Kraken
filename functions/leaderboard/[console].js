@@ -53,6 +53,7 @@ export async function onRequestGet({ env, params }) {
       title: `${board.label} leaderboard \u00b7 Platinum Intel`,
       description: `The Platinum Intel ${board.label} leaderboard. ${total} hunters ranked on their ${board.label} games alone.`,
       here: 'board',
+      alive: true,
       body: `<div class="board">
         ${boardHead('Leaderboards', `<b>${n(total)}</b> hunter${total === 1 ? '' : 's'}`, { find: total > 0 })}
         ${boardTabs(board.key)}

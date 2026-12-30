@@ -44,7 +44,8 @@ test('the board renders every hunter, cached and escaped', async () => {
   assert.ok(out.includes('▼1'), 'Maxxi fell 1');
   assert.ok(out.includes('1,204,551'), 'points are grouped');
   assert.ok(out.includes('data-v="1204551"'), 'numeric sort key present');
-  assert.equal((out.match(/>Platinum</g) || []).length, 1, 'exactly one Platinum');
+  const table = out.slice(out.indexOf('<table'), out.indexOf('</table>'));
+  assert.equal((table.match(/>Platinum</g) || []).length, 1, 'exactly one Platinum');
 });
 
 test('percentages are floored, never rounded up', async () => {
@@ -183,8 +184,14 @@ test('only the hunter count survives from the old stats line', async () => {
   assert.ok(!out.includes('points ·'), 'including the points sum');
 });
 
+/** A page with the ordinary footer. The boards and the front page have the box. */
+const faqPage = async () => {
+  const { onRequestGet } = await import('../functions/faq.js');
+  return (await onRequestGet({ env: {}, request: new Request('https://x.test/faq') })).text();
+};
+
 test('the footer carries the studio and the coffee link, safely', async () => {
-  const { out } = await render(members);
+  const out = await faqPage();
 
   assert.ok(out.includes('href="https://happysquidstudios.com"'), 'the studio');
   assert.ok(out.includes('href="https://ko-fi.com/happysquidstudios"'), 'the coffee');
@@ -200,13 +207,33 @@ test('the footer carries the studio and the coffee link, safely', async () => {
   assert.equal((by.match(/target="_blank"/g) || []).length, 2);
 });
 
-test('the ask never mentions what supporting gets you', async () => {
+test('the small footer button never says what supporting gets you', async () => {
   // The star is a thank-you sent afterwards, not a product on sale. A footer
   // advertising it would turn the board into a shop, which is the one thing it
-  // cannot survive being.
-  const { out } = await render(members);
+  // cannot survive being. Martin chose to show the stars in the Keep it alive
+  // box, so this holds the ordinary footer to it and not the box.
+  const out = await faqPage();
   const by = out.slice(out.indexOf('class="by"'), out.indexOf('class="end"'));
   for (const word of ['star', 'badge', 'supporter', 'perk', 'reward']) {
     assert.ok(!by.toLowerCase().includes(word), `the credit line mentions "${word}"`);
   }
+});
+
+test('every board ends with the Keep it alive box, once', async () => {
+  // Martin: "it needs to follow the same keept it alive banner at the bottom".
+  const db = { all: async () => ({ results: [] }), first: async () => null };
+  const env = { DB: { prepare: () => ({ ...db, bind: () => db }) } };
+  for (const [file, params] of [
+    ['../functions/leaderboard.js', {}],
+    ['../functions/leaderboard/[console].js', { console: 'ps4' }],
+    ['../functions/leaderboard/streamers.js', {}],
+  ]) {
+    const { onRequestGet } = await import(file);
+    const page = await (await onRequestGet({ env, params, request: new Request('https://x.test/') })).text();
+    assert.equal([...page.matchAll(/<section class="alive">/g)].length, 1, file);
+    assert.ok(!page.includes('<a class="kofi"'), `${file} does not ask twice`);
+  }
+  const other = await faqPage();
+  assert.ok(other.includes('<a class="kofi"'), 'other pages keep the small button');
+  assert.ok(!other.includes('<section class="alive">'));
 });

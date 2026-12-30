@@ -15,16 +15,17 @@ import {
 
 /** ▲ 3 / ▼ 2 / a dot, since the last time ranks were recomputed. */
 function movement(rank, prev) {
-  if (!prev || !rank || prev === rank) return '<td class="move s">·</td>';
+  if (!prev || !rank || prev === rank) return '<td role="cell" class="move s">·</td>';
   const by = prev - rank;
   return by > 0
-    ? `<td class="move u" title="up ${by}">▲${by}</td>`
-    : `<td class="move d" title="down ${-by}">▼${-by}</td>`;
+    ? `<td role="cell" class="move u" title="up ${by}">▲${by}</td>`
+    : `<td role="cell" class="move d" title="down ${-by}">▼${-by}</td>`;
 }
 
 /**
- * The tier, in its metal. A tint on All-time; on a console board the console's
- * name is joined to the front, solid in the same metal.
+ * The tier, in its metal, as a slashed badge. For the front page and a hunter's
+ * own page: on the boards the cap at the front of the row carries the colour and
+ * the tier is a plain word.
  *
  * The word is always there as well as the colour, because silver and platinum
  * are close at this size and some people cannot tell gold from bronze at all.
@@ -66,15 +67,16 @@ export const consoleChips = (rows) => {
   return chips && `<span class="cchips">${chips}</span>`;
 };
 
-function row(m, total, label) {
+function row(m, total) {
+  const { name: tier, color } = TIER[tierFor(m.rank, total)];
   const country = flag(m.country);
   const trophies =
     m.trophies ?? (m.platinum ?? 0) + (m.gold ?? 0) + (m.silver ?? 0) + (m.bronze ?? 0);
 
-  return `<tr>
-    <td class="rank">${ordinal(m.rank)}</td>
+  return `<tr role="row" style="--c:${color}">
+    <td role="cell" class="rank" data-v="${Number(m.rank) || 0}">${ordinal(m.rank)}</td>
     ${movement(m.rank, m.prev_rank)}
-    <td>
+    <td role="cell">
       <span class="hunter">
         ${m.avatar_url ? `<img class="av" src="${esc(secureUrl(m.avatar_url))}" alt="" loading="lazy" width="26" height="26">` : '<span class="av"></span>'}
         <span class="name">${country ? `${country} ` : ''}<a href="/hunter/${encodeURIComponent(
@@ -82,11 +84,11 @@ function row(m, total, label) {
         )}">${esc(m.psn_online_id)}</a>${supporterStar(m.supporter_months)}</span>
       </span>
     </td>
-    <td class="hide-s">${tierBadge(tierFor(m.rank, total), label)}</td>
-    <td class="num pts" data-v="${Number(m.points) || 0}">${n(m.points)}</td>
-    <td class="num" data-v="${Number(m.completion) || 0}">${pct(m.completion)}</td>
-    <td class="num tro hide-s" data-v="${trophies}">${n(trophies)}</td>
-    <td class="num tro hide-s" data-v="${Number(m.completed) || 0}">${n(m.completed)} / ${n(m.projects)}</td>
+    <td role="cell" class="tw hide-s">${tier}</td>
+    <td role="cell" class="num pts" data-v="${Number(m.points) || 0}">${n(m.points)}</td>
+    <td role="cell" class="num hide-s" data-v="${Number(m.completion) || 0}">${pct(m.completion)}</td>
+    <td role="cell" class="num tro hide-m" data-v="${trophies}">${n(trophies)}</td>
+    <td role="cell" class="num tro hide-m" data-v="${Number(m.completed) || 0}">${n(m.completed)} / ${n(m.projects)}</td>
   </tr>`;
 }
 
@@ -113,18 +115,29 @@ if(table){
   });
 }`;
 
-/** @param {string} label  the console's name, or nothing on All-time */
-export const boardTable = (rows, label = '') => `<div class="tablewrap">
-  <table>
-    <thead><tr>
-      <th>#</th><th><span class="hide-s">Move</span></th><th>Hunter</th>
-      <th class="hide-s">${label ? `${esc(label)} tier` : 'Tier'}</th>
-      <th class="num" aria-sort="descending">Points</th>
-      <th class="num">Completion</th>
-      <th class="num hide-s">Trophies</th>
-      <th class="num hide-s">Finished</th>
+/**
+ * SLANTED ROWS. Martin asked for them with "the end caps being their rank", chose
+ * the one with a cap at the front only, and called it sick. Each row is a leaning
+ * bar behind upright cells, with the position in a cap in the metal of its tier.
+ *
+ * STILL A TABLE, for the sort, the search and anybody using a screen reader. The
+ * rows are laid out with grid, and a table told to stop displaying as one stops
+ * being announced as one, which is what all the role attributes are putting back.
+ *
+ * @param {string} label  the console's name, or nothing on All-time
+ */
+export const boardTable = (rows, label = '') => `<div class="tablewrap slants">
+  <table role="table">
+    <thead role="rowgroup"><tr role="row">
+      <th role="columnheader" class="rank">Rank</th><th role="columnheader" class="move">Move</th>
+      <th role="columnheader">Hunter</th>
+      <th role="columnheader" class="hide-s">${label ? `${esc(label)} tier` : 'Tier'}</th>
+      <th role="columnheader" class="num" aria-sort="descending">Points</th>
+      <th role="columnheader" class="num hide-s">Completion</th>
+      <th role="columnheader" class="num hide-m">Trophies</th>
+      <th role="columnheader" class="num hide-m">Finished</th>
     </tr></thead>
-    <tbody>${rows.map((m) => row(m, rows.length, label)).join('')}</tbody>
+    <tbody role="rowgroup">${rows.map((m) => row(m, rows.length)).join('')}</tbody>
   </table>
 </div>
 <script>${SORT_JS}</script>`;

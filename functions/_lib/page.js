@@ -923,6 +923,63 @@ a.slash:hover{background:#24424a;color:#fff}
 .bfnote a:hover{text-decoration:underline}
 tr.hit td{background:rgba(32,184,153,.14)}
 tr.hit td:first-child{box-shadow:inset 3px 0 0 var(--kraken)}
+
+/* THE SLANTED ROWS. See boardTable(). The lean is drawn by two boxes behind the
+   cells, so nothing in the row is skewed and the words stay sharp. No outlines,
+   the same as everything else here that leans. */
+.board .slants{border:0;background:none;overflow:visible}
+.slants{--cols:105px 44px minmax(0,1fr) 92px 110px 120px 110px 150px}
+.slants.onair{--c:var(--live);--cols:105px minmax(0,1fr) 120px 130px 120px 150px}
+.slants table,.slants thead,.slants tbody{display:block}
+.slants tr{display:grid;grid-template-columns:var(--cols);align-items:center;column-gap:14px;
+  position:relative;margin:0 6px;padding-right:26px}
+.slants th,.slants td{border:0;padding:0;min-width:0;width:auto;background:none;position:relative}
+/* The headings follow you down, because eighty-nine rows is a long way from them. */
+.slants thead{position:sticky;top:0;z-index:4;background:var(--ground);padding:9px 0}
+.slants th{position:static;font-size:12px;letter-spacing:0;text-transform:none}
+.slants th.rank{width:94px;text-align:center}
+.slants tbody tr{height:48px;margin-bottom:4px}
+.slants tbody tr:hover{background:none}
+.slants tbody tr::before{content:"";position:absolute;inset:0 0 0 97px;background:#14252a;transform:skewX(-14deg)}
+.slants tbody tr:hover::before{background:#1b3136}
+.slants td.rank{align-self:stretch;width:94px;display:flex;align-items:center;justify-content:center;
+  isolation:isolate;color:#0a1214;font:800 24px/1 "Saira Semi Condensed",Inter,system-ui,sans-serif}
+.slants td.rank::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--c);transform:skewX(-14deg)}
+.slants .hunter{gap:11px}
+.slants .av{width:32px;height:32px;flex-basis:32px;background:#2a464b}
+.slants .move{font-weight:600}
+.slants .name{min-width:0;font-size:16px}
+.slants .name a{text-decoration:none}
+.slants .name a:hover{color:var(--kraken)}
+.slants .tw{font-size:14px;font-weight:600;color:color-mix(in srgb,var(--c) 84%,#fff)}
+.slants .pts{font-size:17px}
+.slants td.num{font-size:15px}
+.slants td.pts{font-size:17px}
+.slants td.tro{font-size:14px;color:#a9bcc0}
+/* Found by the search box: the bar lights up, the cap keeps its metal. */
+.slants tr.hit td,.slants tr.hit td:first-child{background:none;box-shadow:none}
+.slants tbody tr.hit::before,.slants tbody tr.hit:hover::before{background:#1d5a50}
+@media (max-width:960px){
+  .slants .hide-m{display:none}
+  .slants{--cols:105px 40px minmax(0,1fr) 80px 96px 96px}
+  .slants.onair{--cols:105px minmax(0,1fr) 100px 100px 90px 110px}
+}
+@media (max-width:640px){
+  .slants,.slants.onair{--cols:70px minmax(0,1fr) auto}
+  .slants .move{display:none}
+  .slants tr{column-gap:7px;margin:0 5px;padding-right:15px}
+  .slants tbody tr{height:46px}
+  .slants tbody tr::before{left:65px}
+  .slants td.rank,.slants th.rank{width:62px}
+  .slants td.rank{font-size:19px}
+  .slants .hunter{gap:7px}
+  .slants .av{width:26px;height:26px;flex-basis:26px}
+  .slants .name{font-size:14px;line-height:1.25}
+  .slants .star{margin-left:4px}
+  .slants td.pts{font-size:14px}
+}
+/* The picture goes before the name does. */
+@media (max-width:360px){ .slants .av{display:none} }
 .found{color:var(--faint);font-size:13px;margin:0 0 12px}
 .found a{color:var(--kraken)}
 
@@ -2017,7 +2074,7 @@ p.warn.dead.whole b{color:#ff8e86}
    big and chunky it is". */
 .lede{margin:0;max-width:62ch;color:var(--soft);font-size:15.5px;line-height:1.6}
 .home{display:flex;flex-direction:column;gap:44px}
-.home h2,.door h1,.cut,.totals dd,.lv .pos b{
+.home h2,.alive h2,.door h1,.cut,.totals dd,.lv .pos b{
   font-family:"Saira Semi Condensed",Inter,system-ui,sans-serif;text-transform:uppercase}
 .home h2{margin:0;font-size:27px;line-height:1.1;font-weight:800;letter-spacing:.01em}
 .hd{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:0 0 14px}
@@ -2235,12 +2292,12 @@ p.warn.dead.whole b{color:#ff8e86}
 /* THE ASK, AT THE VERY BOTTOM. A big gold one in the middle of the page was mocked
    up and Martin hated it. The whole box is one link to Ko-fi, with the studio's
    own link sitting above that. The stars are the real ones that go by a name. */
-.alive{position:relative;display:flex;align-items:center;gap:20px 40px;background:var(--panel);padding:22px 30px 22px 24px}
+.alive{margin:44px 0 0;position:relative;display:flex;align-items:center;gap:20px 40px;background:var(--panel);padding:22px 30px 22px 24px}
 .alive:hover{background:#172a2f}
 .alive .all{position:absolute;inset:0}
 .alive .all:focus-visible{outline:3px solid #f0b93a}
 .alive .say{flex:1;min-width:0}
-.alive h2{color:#f5c451;font-size:24px}
+.alive h2{margin:0;line-height:1.1;font-weight:800;color:#f5c451;font-size:24px}
 .alive p{margin:5px 0 0;font-size:15px;line-height:1.5;color:var(--soft)}
 .alive p a{position:relative;z-index:1;color:var(--ink);font-weight:600;text-underline-offset:3px}
 .alive p a:hover{color:var(--kraken)}
@@ -3037,9 +3094,33 @@ const navLinks = (items, here) =>
     })
     .join('');
 
+/** The four stars, with what earns each. The thresholds live in page.js. */
+const STARS = [
+  [1, 'Bronze', '1st month'],
+  [3, 'Silver', '3 months'],
+  [6, 'Gold', '6 months'],
+  [12, 'Platinum', '1 year'],
+];
+
+const keepItAlive = () => `<section class="alive">
+      <a class="all" href="https://ko-fi.com/happysquidstudios" target="_blank"
+        rel="noopener noreferrer" aria-label="Buy us a coffee on Ko-fi"></a>
+      <div class="say">
+        <h2>Keep it alive!</h2>
+        <p>Platinum Intel is free, and brought to you by <a href="https://happysquidstudios.com"
+          target="_blank" rel="noopener noreferrer">Happy Squid Studios</a>. Chip in and you get a
+          star next to your name.</p>
+      </div>
+      <ul>${STARS.map(
+        ([months, name, when_]) => `<li>${supporterStar(months)}<b>${name}</b>${when_}</li>`,
+      ).join('')}</ul>
+      <span class="cut gold"><span>Buy us a coffee</span></span>
+    </section>`;
+
 /**
- * @param credit  false leaves the studio line and the coffee button out of the
- *   footer. The front page says both, bigger, in the box right above it.
+ * @param alive  the "Keep it alive!" box above the footer, on the front page and
+ *   the leaderboards. The footer then drops its own studio line and coffee
+ *   button, because the box has just said both.
  */
 /**
  * THE UNFURL IS THE PITCH.
@@ -3070,7 +3151,7 @@ const navLinks = (items, here) =>
 export const SITE = 'https://platinumintel.co.uk';
 
 export function page({
-  title, body, description = '', here = '', credit = true, card = '/og.png?v=2',
+  title, body, description = '', here = '', alive = false, card = '/og.png?v=2',
 }) {
   return `<!doctype html>
 <html lang="en">
@@ -3106,10 +3187,11 @@ ${motes()}
 </header>
 <div class="wrap">
   ${body}
+  ${alive ? keepItAlive() : ''}
   <div class="credit">
     <span class="legal">Platinum Intel is a fan project and is not affiliated with,<br>
       endorsed by or connected to Sony or PlayStation.</span>
-${credit ? `    <span class="by">Brought to you by <a href="https://happysquidstudios.com"
+${alive ? '<span></span>' : `    <span class="by">Brought to you by <a href="https://happysquidstudios.com"
       target="_blank" rel="noopener noreferrer">Happy Squid Studios</a>
       <a class="kofi" href="https://ko-fi.com/happysquidstudios"
         target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"
@@ -3118,7 +3200,7 @@ ${credit ? `    <span class="by">Brought to you by <a href="https://happysquidst
           stroke-width="1.7"/><path d="M6.6 6.2V4.3M10 6.2V3.2M13.4 6.2V4.3" fill="none"
           stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path
           d="M2.6 21.2h14.8" fill="none" stroke="currentColor" stroke-width="1.7"
-          stroke-linecap="round"/></svg>Buy us a coffee</a></span>` : '<span></span>'}
+          stroke-linecap="round"/></svg>Buy us a coffee</a></span>`}
     <span class="end">Joining happens in Discord.</span>
   </div>
 </div>

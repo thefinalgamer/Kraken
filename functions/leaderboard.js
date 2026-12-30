@@ -54,6 +54,7 @@ export async function onRequestGet({ env }) {
       title: 'Leaderboards \u00b7 Platinum Intel',
       description: `The Platinum Intel trophy leaderboard. ${total} hunters ranked by how hard their trophies were.`,
       here: 'board',
+      alive: true,
       body,
     }),
   );

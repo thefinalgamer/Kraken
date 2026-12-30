@@ -170,9 +170,9 @@ function row(m, rank) {
   const country = flag(m.country);
   const live = liveNow(m);
 
-  return `<tr>
-    <td class="rank">${ordinal(rank)}</td>
-    <td>
+  return `<tr role="row">
+    <td role="cell" class="rank" data-v="${rank}">${ordinal(rank)}</td>
+    <td role="cell">
       <span class="hunter">
         ${m.avatar_url ? `<img class="av" src="${esc(secureUrl(m.avatar_url))}" alt="" loading="lazy" width="26" height="26">` : '<span class="av"></span>'}
         <span class="name">${country ? `${country} ` : ''}<a href="/hunter/${encodeURIComponent(
@@ -182,10 +182,10 @@ function row(m, rank) {
         }</span>
       </span>
     </td>
-    <td class="num pts" data-v="${m.points}">${points(m)}</td>
-    <td class="num tro hide-s" data-v="${Number(m.live_trophies) || 0}">${n(m.live_trophies)}</td>
-    <td class="num hide-s" data-v="${Number(m.completion) || 0}">${pct(m.completion)}</td>
-    <td class="num hide-s" data-v="${Number(m.last_live_at) || 0}">${esc(when(m.last_live_at))}</td>
+    <td role="cell" class="num pts" data-v="${m.points}">${points(m)}</td>
+    <td role="cell" class="num tro hide-s" data-v="${Number(m.live_trophies) || 0}">${n(m.live_trophies)}</td>
+    <td role="cell" class="num hide-s" data-v="${Number(m.completion) || 0}">${pct(m.completion)}</td>
+    <td role="cell" class="num tro hide-s" data-v="${Number(m.last_live_at) || 0}">${esc(when(m.last_live_at))}</td>
   </tr>`;
 }
 
@@ -247,20 +247,21 @@ export async function onRequestGet({ env }) {
 
        ${boardTabs('streamer')}
 
-       <div class="tablewrap">
-         <table>
-           <thead><tr>
+       <!-- No tiers on this board, so the caps are purple: earned live. -->
+       <div class="tablewrap slants onair">
+         <table role="table">
+           <thead role="rowgroup"><tr role="row">
              <!-- Points is the ranking, so it is the one column that never
                   stands down. Everything else here has a hide-s: four columns
                   plus a LIVE pill pushed it off the right of a phone, and a
                   board whose score needs a sideways scroll is not a board. -->
-             <th>#</th><th>Hunter</th>
-             <th class="num" aria-sort="descending">Points</th>
-             <th class="num hide-s">Live trophies</th>
-             <th class="num hide-s">Completion</th>
-             <th class="num hide-s">Last on stream</th>
+             <th role="columnheader" class="rank">Rank</th><th role="columnheader">Hunter</th>
+             <th role="columnheader" class="num" aria-sort="descending">Points</th>
+             <th role="columnheader" class="num hide-s">Live trophies</th>
+             <th role="columnheader" class="num hide-s">Completion</th>
+             <th role="columnheader" class="num hide-s">Last on stream</th>
            </tr></thead>
-           <tbody>${rows.map((m, i) => row(m, i + 1)).join('')}</tbody>
+           <tbody role="rowgroup">${rows.map((m, i) => row(m, i + 1)).join('')}</tbody>
          </table>
        </div>
        </div>
@@ -303,6 +304,7 @@ export async function onRequestGet({ env }) {
       description:
         'The Platinum Intel streamers board. Only trophies earned live on Twitch count, priced the same way as the all-time board.',
       here: 'board',
+      alive: true,
       body,
     }),
   );

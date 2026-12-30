@@ -113,7 +113,7 @@ test('the order is by banked points, not by the raw total', async () => {
     out.indexOf('SmallRawHighPct') < out.indexOf('BigRawLowPct'),
     '360 banked beats 200 banked, whatever the raw totals say',
   );
-  assert.match(out, /<td class="rank">1st<\/td>[\s\S]{0,500}SmallRawHighPct/);
+  assert.match(out, /class="rank" data-v="1">1st<\/td>[\s\S]{0,500}SmallRawHighPct/);
 });
 
 test('a hunter with no completion yet shows their raw total, not zero', async () => {
@@ -245,7 +245,7 @@ test('"<1" and "not priced yet" are different states and stay different', async 
     { ...hunters[1], psn_online_id: 'Unpriced', live_trophies: 7, live_raw: 0, unpriced: 7 },
   ]);
 
-  const rowIn = (name) => out.split('<tr>').find((tr) => tr.includes(`>${name}<`)) ?? '';
+  const rowIn = (name) => out.split('<tr ').find((tr) => tr.includes(`>${name}<`)) ?? '';
   assert.match(rowIn('Priced'), /&lt;1/, 'valued, and worth under a point');
   assert.ok(!/not priced yet/.test(rowIn('Priced')));
   assert.match(rowIn('Unpriced'), /not priced yet/, 'never valued');
@@ -321,7 +321,7 @@ test('the live pin is only for somebody actually on air', async () => {
    * false pass a test about who is live must not give.
    */
   const rowIn = (html, name) =>
-    html.split('<tr>').find((tr) => tr.includes(`>${name}<`)) ?? '';
+    html.split('<tr ').find((tr) => tr.includes(`>${name}<`)) ?? '';
 
   assert.match(rowIn(out, 'DebbyWebbyUwU'), /livedot/, 'live now, checked a minute ago');
   assert.doesNotMatch(rowIn(out, 'JFL__Leon'), /livedot/, 'not live, no pin');
@@ -369,12 +369,12 @@ test('points is the one column that never stands down on a phone', async () => {
    * never does.
    */
   const { out } = await render(hunters);
-  const head = out.slice(out.indexOf('<thead>'), out.indexOf('</thead>'));
+  const head = out.slice(out.indexOf('<thead'), out.indexOf('</thead>'));
 
-  assert.match(head, /<th class="num" aria-sort="descending">Points<\/th>/, 'no hide-s on points');
+  assert.match(head, /<th role="columnheader" class="num" aria-sort="descending">Points<\/th>/, 'no hide-s on points');
   for (const col of ['Live trophies', 'Completion', 'Last on stream']) {
     assert.ok(
-      new RegExp(`<th class="num hide-s">${col}<\\/th>`).test(head),
+      new RegExp(`<th role="columnheader" class="num hide-s">${col}<\\/th>`).test(head),
       `${col} stands down on a phone`,
     );
   }

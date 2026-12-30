@@ -9,7 +9,9 @@
  * stored, from `members` or from `member_consoles`.
  */
 
-import { esc, n, pct, flag, tierFor, TIER, ordinal, supporterStar, secureUrl } from './page.js';
+import {
+  esc, n, pct, flag, tierFor, TIER, ordinal, supporterStar, secureUrl, BOARDS,
+} from './page.js';
 
 /** ▲ 3 / ▼ 2 / a dot, since the last time ranks were recomputed. */
 function movement(rank, prev) {
@@ -27,13 +29,41 @@ function movement(rank, prev) {
  * The word is always there as well as the colour, because silver and platinum
  * are close at this size and some people cannot tell gold from bronze at all.
  */
-export const tierBadge = (tier, label = '') => {
+export const tierBadge = (tier, label = '', { big = false } = {}) => {
   const { name, color } = TIER[tier];
   return (
-    `<span class="tierb" style="--c:${color}">` +
+    `<span class="tierb${big ? ' big' : ''}" style="--c:${color}">` +
     (label ? `<b><span>${esc(label)}</span></b>` : '') +
     `<i><span>${name}</span></i></span>`
   );
+};
+
+/**
+ * PS5, PS4 and PS3 beside a hunter's name, each filled in the metal they hold
+ * there.
+ *
+ * Martin picked colour alone over four equal badges, because the filled console
+ * badges drowned out All-time, the one that counts. Colour alone cannot be the
+ * whole answer though: silver could be a plain grey label, and not everybody
+ * can tell the metals apart. So the words are one hover or one tap away, and a
+ * screen reader always gets them.
+ *
+ * Buttons rather than links because a tap has to show the words, not leave.
+ */
+export const consoleChips = (rows) => {
+  const chips = BOARDS.filter((b) => b.console)
+    .map((b) => {
+      const r = rows.find((x) => x.console === b.label);
+      if (!r?.rank) return '';
+      const { name, color } = TIER[tierFor(r.rank, r.total)];
+      const words = `${b.label} ${name}, ${ordinal(r.rank)} of ${n(r.total)}`;
+      return (
+        `<span class="cchip" style="--c:${color}"><button type="button" aria-label="${esc(words)}">` +
+        `<span>${esc(b.label)}</span></button><span class="ctip" aria-hidden="true">${esc(words)}</span></span>`
+      );
+    })
+    .join('');
+  return chips && `<span class="cchips">${chips}</span>`;
 };
 
 function row(m, total, label) {

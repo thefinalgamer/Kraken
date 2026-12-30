@@ -20,10 +20,11 @@
  */
 
 import {
-  page, html, esc, n, pct, flag, ordinal, cup, miniCups, TIER, tierFor,
+  page, html, esc, n, pct, flag, ordinal, cup, miniCups, tierFor,
   closingState, closingLabel, isUrgent, gameHref, crumb, supporterStar, deadTitle,
   barShade, secureUrl, numberedPager, paysPill, PLATFORM_SQL, platformPills,
 } from '../_lib/page.js';
+import { tierBadge, consoleChips } from '../_lib/board.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
@@ -95,6 +96,18 @@ const MEMBER = `
    WHERE psn_online_id = ? COLLATE NOCASE
      AND rank IS NOT NULL
    LIMIT 1`;
+
+/**
+ * Where they stand on the PS5, PS4 and PS3 boards, for the chips by their name.
+ *
+ * `total` is counted per console because that is what a tier there is a share
+ * of. No row means no points on that console, and so no chip.
+ */
+const CONSOLE_RANKS = `
+  SELECT c.console, c.rank,
+         (SELECT COUNT(*) FROM member_consoles x WHERE x.console = c.console) AS total
+    FROM member_consoles c
+   WHERE c.psn_account_id = ?`;
 
 const TOTAL = `SELECT COUNT(*) AS c FROM members WHERE rank IS NOT NULL AND last_update_at IS NOT NULL`;
 
@@ -1232,7 +1245,12 @@ export async function onRequestGet({ params, env, request }) {
   const { results: allNames = [] } = await env.DB.prepare(NAMES)
     .all()
     .catch(() => ({ results: [] }));
-  const { name: tierName, color } = TIER[tierFor(m.rank, total)];
+
+  // Wrapped for the same reason: chips are decoration, the page is not.
+  const { results: consoleRanks = [] } = await env.DB.prepare(CONSOLE_RANKS)
+    .bind(m.psn_account_id)
+    .all()
+    .catch(() => ({ results: [] }));
 
   const projects = Number(m.projects) || 0;
   // Page count is known when browsing (members.projects is stored) and unknown
@@ -1737,9 +1755,10 @@ export async function onRequestGet({ params, env, request }) {
       <h1>${country ? `${country} ` : ''}${esc(m.psn_online_id)}${supporterStar(
         m.supporter_months,
       )}</h1>
-      <p class="sub">
+      <p class="sub ranks">
         <b>${ordinal(m.rank)}</b>
-        <span class="tier" style="color:${color}">${tierName}</span>
+        ${tierBadge(tierFor(m.rank, total), '', { big: true })}
+        ${consoleChips(consoleRanks)}
       </p>
     </section>
 

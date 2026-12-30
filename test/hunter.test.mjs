@@ -102,7 +102,7 @@ let vsQueries = 0;
 
 const fakeEnv = ({
   onStream = [], member = MEMBER, games = GAMES, updates = UPDATES, rivals = [],
-  wishes = [], missing = [], goals = [],
+  wishes = [], missing = [], goals = [], consoles = [],
   vsMember = null, vsAhead = [], vsTheirs = [],
   names = [{ psn_online_id: 'JFL__Leon' }, { psn_online_id: 'MRTheChez' },
     { psn_online_id: 'th3finalgamer--' }] } = {}) => ({
@@ -133,6 +133,14 @@ const fakeEnv = ({
         vsQueries += 1;
       }
       const answer = (args) => {
+        if (sql.includes('FROM member_consoles')) {
+          return {
+            all: async () => {
+              if (consoles instanceof Error) throw consoles;
+              return { results: consoles };
+            },
+          };
+        }
         if (sql.includes('psn_account_id IN (')) {
           lastRivalBind = args;
           return { all: async () => ({ results: rivals }) };
@@ -1407,4 +1415,43 @@ test('the dice keep their own platform tabs', async () => {
    */
   await render('Pelzio', '?plat=ps3');
   assert.ok(!lastGamesSql.includes('g.platform LIKE'), 'the dice do not filter the table');
+});
+
+// ------------------------------------------------------- the console chips ---
+
+const CHIPS = [
+  { console: 'PS3', rank: 4, total: 70 },
+  { console: 'PS5', rank: 60, total: 85 },
+  { console: 'PS4', rank: 20, total: 85 },
+];
+
+test('All-time leads, and each console is a chip in its own metal', async () => {
+  const out = await (await mod.onRequestGet({
+    env: fakeEnv({ consoles: CHIPS }), params: { name: 'JFL__Leon' },
+    request: new Request('https://x.test/hunter/JFL__Leon'),
+  })).text();
+  const hero = out.slice(out.indexOf('<section class="hero">'), out.indexOf('<div class="cups">'));
+
+  assert.match(hero, /<b>27th<\/b>\s*<span class="tierb big"/);
+  assert.deepEqual(
+    [...hero.matchAll(/aria-label="([^"]+)"><span>(PS\d)</g)].map((m) => m[1]),
+    ['PS5 Bronze, 60th of 85', 'PS4 Silver, 20th of 85', 'PS3 Gold, 4th of 70'],
+    'newest first however the rows arrive, and the words are there for anybody who cannot see the colour',
+  );
+  assert.ok(hero.indexOf('tierb big') < hero.indexOf('cchips'));
+});
+
+test('no games on a console means no chip, and no consoles means no empty box', async () => {
+  const get = async (consoles) => {
+    const out = await (await mod.onRequestGet({
+      env: fakeEnv({ consoles }), params: { name: 'JFL__Leon' },
+      request: new Request('https://x.test/hunter/JFL__Leon'),
+    })).text();
+    return out.slice(out.indexOf('<section class="hero">'), out.indexOf('<div class="cups">'));
+  };
+  assert.equal(((await get(CHIPS.slice(1))).match(/class="cchip"/g) ?? []).length, 2);
+  assert.ok(!(await get([])).includes('cchip'));
+  // A missing table costs the chips, never the page.
+  const broken = await get(new Error('no such table: member_consoles'));
+  assert.ok(broken.includes('tierb big') && !broken.includes('cchip'));
 });

@@ -780,10 +780,6 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .hunter{display:flex;align-items:center;gap:9px;min-width:0}
 .av{width:26px;height:26px;border-radius:50%;flex:0 0 26px;background:var(--edge);object-fit:cover}
 .name{font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.tier{
-  font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;
-  padding:2px 7px;border-radius:99px;border:1px solid currentColor;
-}
 .pts{font-weight:700}
 .move{font-size:12px;width:1%}
 .move.u{color:var(--up)} .move.d{color:var(--down)} .move.s{color:var(--faint)}
@@ -887,6 +883,26 @@ a.slash:hover{background:#24424a;color:#fff}
 .tierb b{background:var(--c);color:var(--deep);padding:3px 9px}
 .tierb i{color:color-mix(in srgb,var(--c) 88%,#fff)}
 .tierb span{display:inline-block;transform:skewX(14deg)}
+
+/* On a hunter's own page. All-time big, the consoles small beside it, so the
+   one that counts is the one you see first. Solid as well as big: tinted, it
+   was quieter than the chips. */
+.tierb.big{font-size:18px;background:var(--c)}
+.tierb.big i{padding:4px 17px;color:var(--deep)}
+.hero .sub.ranks{flex-wrap:wrap;justify-content:center;gap:10px 14px;font-size:16px}
+/* The words hang off the group rather than the chip, so the last one cannot run
+   off the side of a phone. */
+.cchips{position:relative;display:inline-flex;gap:4px}
+.cchip{display:inline-flex}
+.cchip button{appearance:none;border:0;margin:0;cursor:pointer;transform:skewX(-14deg);
+  background:var(--c);color:var(--deep);padding:5px 12px;
+  font:700 13px/1.4 "Inter",system-ui,sans-serif;letter-spacing:.05em}
+.cchip button>span{display:inline-block;transform:skewX(14deg)}
+.cchip button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ctip{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:5;
+  background:#24424a;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;
+  padding:5px 10px;opacity:0;visibility:hidden;pointer-events:none}
+.cchip:hover .ctip,.cchip button:focus+.ctip{opacity:1;visibility:visible}
 
 @media (max-width:760px){
   .boardhead .findbox{flex:1 1 100%}

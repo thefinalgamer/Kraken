@@ -90,6 +90,9 @@ CREATE TABLE IF NOT EXISTS games (
   points_locked     INTEGER NOT NULL DEFAULT 0,
   points_locked_by  TEXT,                 -- discord id of whoever said so
   points_locked_at  INTEGER,
+  -- consecutive scans where PSN's trophy count disagreed with ours.
+  -- Three or more means a mismatched record, not a DLC drop. Migration 045.
+  size_disagreements INTEGER NOT NULL DEFAULT 0,
   refreshed_at      INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_games_title     ON games(title);

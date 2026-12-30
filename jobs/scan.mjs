@@ -145,6 +145,19 @@ const ESTIMATE_TTL_MS = Number(process.env.ESTIMATE_TTL_DAYS || 3) * 24 * 60 * 6
 const NAME_BACKFILL_PER_SCAN = Number(process.env.NAME_BACKFILL_PER_SCAN || 60);
 
 /**
+ * How many consecutive disagreements before a game stops jumping the queue.
+ *
+ * Three, not one, because the first disagreement IS how a real DLC drop looks
+ * and it deserves its immediate rescan. Three gives a genuinely grown game two
+ * further chances to settle before the scan stops believing it, which covers a
+ * rescan that failed on a timeout or a private profile rather than on the data.
+ *
+ * It only ever counts up on a game that was rescanned and still disagreed, so
+ * a correct game cannot drift into it.
+ */
+const MISMATCH_LIMIT = Number(process.env.SIZE_MISMATCH_LIMIT || 3);
+
+/**
  * A PSN profile's About Me, for the bio verification code.
  *
  * psn-api has shuffled this between the top level and a nested `profile` object
@@ -777,6 +790,12 @@ async function scanMember(psn, member, updateNo) {
   const freshness = new Map();
   /** np_comm_id -> how many trophies we think the game has. */
   const known = new Map();
+  /** np_comm_id -> consecutive scans where PSN's count disagreed with ours. */
+  const disagreements = new Map();
+  // Migration 045 may not have run. Asked once per process, not once per
+  // member, and the scan simply goes back to its old behaviour without it
+  // rather than dying on an unknown column halfway through a run.
+  const hasMismatchColumn = await mismatchColumnExists();
   // Games whose trophy rows have no names. `earnedForTitle` does not return
   // them — only `titleTrophies` does — and until now nothing called it, so
   // `trophies.name` was never written for anything scanned by this build. See
@@ -790,6 +809,7 @@ async function scanMember(psn, member, updateNo) {
     const slice = gameRows.slice(i, i + CHUNK);
     const cached = await db.query(
       `SELECT g.np_comm_id, g.refreshed_at, g.estimated, g.trophy_count,
+              ${hasMismatchColumn ? 'g.size_disagreements,' : '0 AS size_disagreements,'}
               EXISTS (SELECT 1 FROM trophies t
                        WHERE t.np_comm_id = g.np_comm_id AND t.name IS NOT NULL) AS has_names,
               -- ALL-OR-NOTHING AGAIN. has_names answers "has this game ever
@@ -813,6 +833,7 @@ async function scanMember(psn, member, updateNo) {
     for (const r of cached) {
       freshness.set(r.np_comm_id, r.refreshed_at);
       known.set(r.np_comm_id, Number(r.trophy_count) || 0);
+      disagreements.set(r.np_comm_id, Number(r.size_disagreements) || 0);
       if (r.estimated) estimated.add(r.np_comm_id);
       if (!r.has_names || r.name_gaps) unnamed.add(r.np_comm_id);
     }
@@ -844,16 +865,62 @@ async function scanMember(psn, member, updateNo) {
    * rescan. `stored > 0` because a game nobody has ever scanned is handled by
    * `!freshness.has()` a line below, and would otherwise be counted twice.
    */
+  /**
+   * A GAME THAT NEVER STOPS GROWING IS NOT GROWING.
+   *
+   * The comparison above settles a real DLC drop in one rescan: PSN says 13,
+   * we hold 11, we fetch, and now both say 13. It cannot settle a record where
+   * Sony's two endpoints describe DIFFERENT GAMES under one id -- PSN says 13,
+   * we hold 111, we fetch, and it still says 13 against 111. See
+   * claude/swapped-game-titles.md.
+   *
+   * Left alone, those games are marked grown on every scan forever, and a
+   * grown game deliberately SKIPS THE BUDGET QUEUE. So the handful of broken
+   * records were costing a PSN call each, per owner, per scan, indefinitely --
+   * out of the same budget the rarity sweep needs.
+   *
+   * Counting consecutive disagreements separates the two without a second
+   * source of truth. Agreement resets to zero, so a genuine DLC drop can never
+   * accumulate: the scan that spots it also fixes it. Only a record that still
+   * disagrees AFTER being rescanned climbs.
+   */
+  const sizeMismatch = new Map();
+  for (const t of gameRows) {
+    const defined = sumTrophies(t.definedTrophies);
+    const stored = known.get(t.npCommunicationId) ?? 0;
+    if (!(defined > 0 && stored > 0)) continue;
+    sizeMismatch.set(t.npCommunicationId, defined !== stored);
+  }
+
+  /** Records that disagree and have gone on disagreeing. Not rescanned on sight. */
+  const stuck = new Set(
+    [...sizeMismatch]
+      .filter(([id, differs]) => differs && (disagreements.get(id) ?? 0) >= MISMATCH_LIMIT)
+      .map(([id]) => id),
+  );
+
   const grown = new Set(
-    gameRows
-      .filter((t) => {
-        const defined = sumTrophies(t.definedTrophies);
-        const stored = known.get(t.npCommunicationId) ?? 0;
-        return defined > 0 && stored > 0 && defined !== stored;
-      })
-      .map((t) => t.npCommunicationId),
+    [...sizeMismatch]
+      .filter(([id, differs]) => differs && !stuck.has(id))
+      .map(([id]) => id),
   );
   if (grown.size) console.log(`  ${grown.size} game(s) changed size since we last looked`);
+  if (stuck.size) {
+    console.log(
+      `  ${stuck.size} game(s) have disagreed with PSN ${MISMATCH_LIMIT}+ times ` +
+        'and are no longer rescanned on sight. See tools/size-mismatch.sql.',
+    );
+  }
+
+  /**
+   * Written back BEFORE the scan rather than after, because the scan is the
+   * thing being judged. A game counted here at 1 gets rescanned in this same
+   * run; if that rescan works, the next member to look finds the numbers equal
+   * and resets it. If it does not work, the next member finds 1 and makes it 2.
+   * Counting afterwards would compare against the write we just made and never
+   * move.
+   */
+  if (hasMismatchColumn) await recordSizeAgreement(sizeMismatch, disagreements);
 
   const stale = new Set(
     gameRows
@@ -1116,6 +1183,64 @@ async function scanMember(psn, member, updateNo) {
  * Never throws. A missing name is cosmetic; a scan that dies trying to fetch
  * one is not.
  */
+/**
+ * Does `games.size_disagreements` exist yet? Asked once per process.
+ *
+ * The scan runs on a schedule and migrations are run by hand from Actions, so
+ * there is always a window where the code is newer than the database. Every
+ * other column this file reads has been there for months; this one may not be
+ * there for minutes or for days. Finding out once is cheaper than a try/catch
+ * around a query that runs for every chunk of every member.
+ */
+let mismatchColumnMemo = null;
+async function mismatchColumnExists() {
+  if (mismatchColumnMemo !== null) return mismatchColumnMemo;
+  try {
+    await db.query('SELECT size_disagreements FROM games LIMIT 1');
+    mismatchColumnMemo = true;
+  } catch (err) {
+    if (!/no such column/i.test(String(err?.message ?? ''))) throw err;
+    console.log('  migration 045 has not run; size-mismatch tracking is off.');
+    mismatchColumnMemo = false;
+  }
+  return mismatchColumnMemo;
+}
+
+/**
+ * Count up on disagreement, back to zero on agreement.
+ *
+ * Two statements rather than a CASE over the whole table, because only the
+ * games this member actually owns were measured. A game nobody looked at this
+ * run must keep whatever count it already had, and a blanket UPDATE would
+ * quietly reset the lot.
+ */
+async function recordSizeAgreement(sizeMismatch, disagreements) {
+  const bump = [];
+  const reset = [];
+  for (const [id, differs] of sizeMismatch) {
+    if (differs) bump.push(id);
+    else if ((disagreements.get(id) ?? 0) > 0) reset.push(id);
+  }
+
+  const CHUNK = D1.chunkSize(1);
+  for (let i = 0; i < bump.length; i += CHUNK) {
+    const slice = bump.slice(i, i + CHUNK);
+    await db.run(
+      `UPDATE games SET size_disagreements = size_disagreements + 1
+        WHERE np_comm_id IN (${placeholders(slice.length)})`,
+      slice,
+    );
+  }
+  for (let i = 0; i < reset.length; i += CHUNK) {
+    const slice = reset.slice(i, i + CHUNK);
+    await db.run(
+      `UPDATE games SET size_disagreements = 0
+        WHERE np_comm_id IN (${placeholders(slice.length)})`,
+      slice,
+    );
+  }
+}
+
 async function backfillNames(psn, title, stats = null) {
   try {
     const defs = await psn.titleTrophies(

@@ -1,0 +1,48 @@
+-- A game that is permanently "growing" is a mismatched record, not a DLC drop.
+--
+-- THE REPORT. Primal and Leon, 29 December: "payday 2 list on kraken is
+-- showing as game Autumns Journey", and the overlay showing wrong names too.
+-- See claude/swapped-game-titles.md for the full working. The short version is
+-- that games.title was wrong on about sixteen rows while the trophies, the
+-- np_comm_ids and every number derived from them were correct.
+--
+-- WHAT THIS MIGRATION IS FOR. Chasing that bug turned up a second one that had
+-- been running quietly for weeks, and this is the fix for that.
+--
+-- Migration 039's note explains why the scan compares PSN's definedTrophies
+-- against our stored trophy_count on every pass: Pelziowo was 111/104 in
+-- Zenless Zone Zero because Sony shipped DLC and refreshed_at was never thirty
+-- days old. That comparison is right and it stays.
+--
+-- What it cannot do is tell these two things apart:
+--
+--   a game that GREW         13 defined, 11 stored -> rescan -> 13 and 13
+--   a game that DISAGREES    13 defined, 111 stored -> rescan -> 13 and 111
+--
+-- Both read as "changed size". The first settles after one rescan. The second
+-- never settles, because getUserTitles and getUserTrophiesEarnedForTitle are
+-- describing different games under the same id. So it is marked grown on every
+-- single scan, and a grown game SKIPS THE BUDGET QUEUE by design, which is the
+-- right call for real DLC and exactly wrong here. Those games have been
+-- re-fetched on every scan, by every member who owns them, for weeks, and they
+-- can never converge.
+--
+-- The cost is PSN calls, which is the one budget this project is actually
+-- short of. The nightly rarity sweep is sized in those same calls.
+--
+-- HOW IT WORKS. Count consecutive disagreements. Agreement resets the count to
+-- zero, so a genuine DLC drop never accumulates: the scan that detects it also
+-- fixes it, and the next member to look sees the counts match. Only a record
+-- that disagrees after being rescanned climbs, and at three it stops jumping
+-- the queue and gets recorded instead.
+--
+-- It still gets scanned on the ordinary thirty-day rotation. Being a
+-- mismatched record does not make its rarity any less worth refreshing, and a
+-- game that is genuinely fixed later will reset itself the first time the two
+-- numbers agree.
+--
+-- ZERO IS THE RIGHT DEFAULT for every existing row. A game that is fine stays
+-- at zero forever because it never disagrees; a game that is broken climbs to
+-- three within three scans of whoever owns it. Nothing needs backfilling.
+
+ALTER TABLE games ADD COLUMN size_disagreements INTEGER NOT NULL DEFAULT 0;

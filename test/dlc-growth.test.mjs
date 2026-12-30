@@ -260,3 +260,107 @@ test('a game that grew without moving its percentage draws no arrow', async () =
     'and the arrow is still there when something actually moved',
   );
 });
+
+/**
+ * A GAME THAT NEVER STOPS GROWING IS NOT GROWING.
+ *
+ * PRIMAL AND LEON, 29 DECEMBER. "payday 2 list on kraken is showing as game
+ * Autumns Journey". The trophies, the np_comm_ids and every number derived
+ * from them were right; `games.title` was wrong on about sixteen rows, because
+ * `getUserTitles` and `getUserTrophiesEarnedForTitle` returned different games
+ * for one id. See claude/swapped-game-titles.md.
+ *
+ * Chasing it turned up a second bug that had been running for weeks. The
+ * grown-game check above cannot tell a DLC drop from a mismatched record:
+ *
+ *   grew       13 defined, 11 stored  -> rescan -> 13 and 13, settled
+ *   disagrees  13 defined, 111 stored -> rescan -> 13 and 111, forever
+ *
+ * Both read as "changed size", and a grown game deliberately SKIPS THE BUDGET
+ * QUEUE. So every broken record cost a PSN call per owner per scan, out of the
+ * one budget this project is short of.
+ */
+test('a game that keeps disagreeing stops jumping the queue', () => {
+  assert.match(code, /MISMATCH_LIMIT/, 'there is a limit on how long we believe it');
+  assert.match(
+    code,
+    /stuck[\s\S]{0,200}disagreements\.get\(id\) \?\? 0\) >= MISMATCH_LIMIT/,
+    'a record that has disagreed too often is marked stuck',
+  );
+  assert.match(
+    code,
+    /grown\s*=\s*new Set\(\s*\[\.\.\.sizeMismatch\][\s\S]{0,120}!stuck\.has\(id\)/,
+    'and a stuck record is no longer treated as grown',
+  );
+});
+
+test('a stuck record is still refreshed on the ordinary rotation', () => {
+  /**
+   * BEING MISLABELLED DOES NOT MAKE ITS RARITY LESS WORTH REFRESHING, and a
+   * record that gets fixed later must be able to come back. The stale filter
+   * below only short-circuits on `grown`, so anything stuck falls through to
+   * the normal thirty-day TTL check rather than being excluded outright.
+   */
+  assert.match(
+    code,
+    /if \(grown\.has\(t\.npCommunicationId\)\) return true;/,
+    'the stale filter still short-circuits on grown, and stuck is not grown',
+  );
+  assert.doesNotMatch(
+    code,
+    /stuck\.has\(t\.npCommunicationId\)[\s\S]{0,40}return false/,
+    'nothing excludes a stuck game from the stale rotation',
+  );
+});
+
+test('agreement resets the count, so real DLC can never accumulate', () => {
+  /**
+   * THE GUARD THAT MATTERS MOST HERE, and the reason three members scanning
+   * one genuinely-grown game in the same cycle cannot trip the limit between
+   * them. The scan that spots a real DLC drop also fixes it, so the next
+   * member to look finds the counts equal and zeroes it. Only a record that
+   * still disagrees AFTER being rescanned ever climbs.
+   */
+  assert.match(
+    code,
+    /UPDATE games SET size_disagreements = 0/,
+    'agreement writes the count back to zero',
+  );
+  assert.match(
+    code,
+    /UPDATE games SET size_disagreements = size_disagreements \+ 1/,
+    'and disagreement counts up rather than overwriting',
+  );
+});
+
+test('the count is written before the scan, not after', () => {
+  /**
+   * The scan is the thing being judged. Counting afterwards would compare
+   * against the write just made, agree with itself every time, and never move
+   * off zero — a guard that silently does nothing.
+   */
+  const order = code.indexOf('recordSizeAgreement(sizeMismatch');
+  const loop = code.indexOf('for (const t of toScan)');
+  assert.ok(order > 0 && loop > 0, 'both landmarks exist');
+  assert.ok(order < loop, 'the count is recorded before the scanning loop runs');
+});
+
+test('the scan survives migration 045 not having run', () => {
+  /**
+   * The scan runs on a schedule; migrations are run by hand from Actions. There
+   * is always a window where the code is newer than the database, and an
+   * unknown column in the cached-games SELECT would kill the run for every
+   * member rather than degrading one feature.
+   */
+  assert.match(code, /no such column/, 'a missing column is recognised');
+  assert.match(
+    code,
+    /hasMismatchColumn \? 'g\.size_disagreements,' : '0 AS size_disagreements,'/,
+    'the SELECT degrades instead of throwing',
+  );
+  assert.match(
+    code,
+    /if \(hasMismatchColumn\) await recordSizeAgreement/,
+    'and nothing is written back without the column',
+  );
+});

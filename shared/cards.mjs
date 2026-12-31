@@ -243,3 +243,89 @@ export const gameCard = (kind, name, g, assets, now = Date.now()) => {
     assets,
   );
 };
+
+/* ---- the tall ones: lists, for messages that stay put ----
+
+   800 wide and as tall as they need. Discord draws a picture about 250 wide in a narrow
+   window, so a row has to be nearly the whole width before anybody can read it. Martin saw
+   both shapes and picked this one. Same rule as above: fixed leans, no outlines. */
+
+const TALL_CSS = `
+*{box-sizing:border-box}
+body{margin:0;width:800px;overflow:hidden;background:#0d181b;color:#e8f0ee;
+  font:800 40px/1 "Saira Semi Condensed","Noto Sans CJK JP","Noto Sans",sans-serif}
+h1,h2,h3,p,ul{margin:0;padding:0;font:inherit;list-style:none}
+.hd{display:flex;align-items:baseline;justify-content:space-between;height:102px;padding:22px 26px 0}
+.hd h1{font-size:64px;text-transform:uppercase}.hd span{font-size:38px;color:#a9bcc0}
+.hero{position:relative;height:300px;margin-bottom:10px;background:#16292e}
+.hero.hot{background:#4a1a1c}
+.hero .art{position:absolute;left:0;top:0;width:400px;height:300px;overflow:hidden;background:#1a4a43;
+  clip-path:polygon(0 0,100% 0,325px 100%,0 100%)}
+.hero .art img{width:400px;height:400px;margin-top:-30px;object-fit:cover;display:block}
+.hero .tab{position:absolute;left:0;bottom:0;padding:12px 52px 8px 24px;background:var(--c);color:#fff;font-size:72px;
+  white-space:nowrap;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+.hero .in{position:absolute;left:408px;right:14px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
+.hero h2{flex:none;font-size:58px;line-height:1.04;max-height:126px;overflow:hidden}
+.hero .big{margin-top:8px;font-size:92px}.hero .sm{margin-top:4px;font-size:38px;color:#a9bcc0}.hot .sm{color:#e8bdbb}
+.list{padding:0 10px}
+.list li{display:flex;align-items:center;height:112px;margin-bottom:8px;padding-right:46px;background:#16292e;
+  clip-path:polygon(28px 0,100% 0,calc(100% - 28px) 100%,0 100%)}
+.list li.closing{background:#2b1f22}
+.list .art{flex:none;width:170px;height:112px;overflow:hidden;background:#1a4a43;
+  clip-path:polygon(28px 0,100% 0,calc(100% - 28px) 100%,0 100%)}
+.list .art img{width:100%;height:100%;object-fit:cover;display:block}
+.art .none{width:auto!important;height:62%!important;margin:9% auto 0!important;object-fit:contain;opacity:.3}
+.list .tx{flex:1;min-width:0;padding-left:8px}
+.list h3{font-size:43px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.08}
+.list p{margin-top:4px;font-size:35px;line-height:42px;color:#a9bcc0;white-space:nowrap}
+.list em{display:inline-block;padding:0 11px;margin-right:10px;background:#a53a36;color:#fff;font-style:normal}
+.list .end{flex:none;padding-left:12px;font-size:56px;white-space:nowrap}
+`;
+
+/** A long name gets smaller before it gets cut. */
+const TALL_FIT = `document.fonts.ready.then(()=>{
+  const size=(e)=>parseFloat(getComputedStyle(e).fontSize);
+  document.querySelectorAll('.list h3').forEach((e)=>{while(e.scrollWidth>e.clientWidth&&size(e)>27)e.style.fontSize=size(e)-1+'px';});
+  document.querySelectorAll('.hero h2').forEach((e)=>{while((e.scrollHeight>e.clientHeight+16||e.scrollWidth>e.clientWidth)&&size(e)>30)e.style.fontSize=size(e)-2+'px';});
+});`;
+
+const tall = (inner, assets) => `<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Saira Semi Condensed";font-weight:800;src:url(${assets.font}) format("woff2")}
+${TALL_CSS}</style></head><body>${inner}<script>${TALL_FIT}</script></body></html>`;
+const art = (src, assets) => `<div class="art">${src ? `<img src="${src}">` : `<img class="none" src="${assets.mark}">`}</div>`;
+/** 3 and not 3.00, but 1.10 stays 1.10. */
+const times = (v) => `\u00d7${Number.isInteger(Number(v)) ? n(v) : Number(v).toFixed(2)}`;
+
+/**
+ * What the server is stuck on. The first is the big one, and the order is the caller's:
+ * whatever closes next, then whatever we are most stuck on.
+ *
+ * @param {Array} games  { title, owners, stuck, multiplier, closes_at, art }
+ * @returns {{html: string, width: number, height: number}}
+ */
+export const contestedCard = (games, assets, now = Date.now()) => {
+  const [first, ...rest] = games;
+  const days = (g) => (Number(g.closes_at) > now ? daysLeft(g.closes_at, now) : 0);
+  const say = (d) => `${n(d)} ${d === 1 ? 'day' : 'days'}`;
+  const hot = isUrgent(first.closes_at, now);
+  const d = days(first);
+  return {
+    width: 800,
+    height: 102 + 310 + rest.length * 120 + 8,
+    html: tall(
+      `<div class="hd"><h1>Contested</h1><span>what we are stuck on</span></div>
+<div class="hero${hot ? ' hot' : ''}" style="--c:${hot ? RED : d ? '#a53a36' : '#3b636c'}">${art(first.art, assets)}
+<div class="tab">${d ? say(d) : `${n(first.stuck)} stuck`}</div>
+<div class="in"><h2>${esc(plain(first.title))}</h2><p class="big">${times(first.multiplier)}</p><p class="sm">${n(first.stuck)} of ${n(first.owners)} stuck</p></div></div>
+<ul class="list">${rest
+        .map((g) => {
+          const left = days(g);
+          return `<li${left ? ' class="closing"' : ''}>${art(g.art, assets)}<div class="tx"><h3>${esc(plain(g.title))}</h3><p>${
+            left ? `<em>${say(left)}</em>` : ''
+          }${n(g.stuck)} of ${n(g.owners)} stuck</p></div><b class="end">${times(g.multiplier)}</b></li>`;
+        })
+        .join('')}</ul>`,
+      assets,
+    ),
+  };
+};

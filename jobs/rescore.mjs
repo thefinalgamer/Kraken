@@ -31,7 +31,7 @@ import {
 } from './lib/discord.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
-import { drawCards } from './lib/cards.mjs';
+import { drawCards, drawContested } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
   CONTESTED_MIN_OWNERS,
@@ -673,13 +673,13 @@ async function main() {
     // rarity was recomputed board-wide — so the multipliers on the card are the
     // ones just written rather than a snapshot of something older.
     const stuck = rankContested(
-      await db.query(CONTESTED_SQL, [CONTESTED_MIN_OWNERS, CONTESTED_LIMIT]),
+      await db.query(CONTESTED_SQL, [CONTESTED_MIN_OWNERS, CONTESTED_LIMIT * 2]),
     );
     await publishContested(stuck, {
       get: (k, fallback) => db.getState(k, fallback),
       set: (k, v) => db.setState(k, v),
-    });
-    console.log(`#contested updated — ${stuck.length} game(s) in play.`);
+    }, { draw: (rows) => drawContested(db, rows) });
+    console.log(`#contested updated.`);
   } catch (err) {
     console.error('\nCould not update #leaderboard (the scores are saved regardless):', err.message);
   }

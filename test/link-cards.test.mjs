@@ -294,3 +294,77 @@ test('a mod warning goes under the picture', () => {
   const out = words(projectNotes(WHO, 'new', [{ np_comm_id: 'A', title: 'x', unobtainable: 1, unobtainable_note: 'Servers are off.' }]));
   assert.match(out, /cannot be earned.*Servers are off/);
 });
+
+/* ---- #contested, the message that stays put ---- */
+const { drawContested } = await import('../jobs/lib/cards.mjs');
+const { contestedCard } = await import('../shared/cards.mjs');
+const STUCK = [
+  { np_comm_id: 'N', title: 'New World', local_started: 10, platted_here: 6, multiplier: 1.2709, closes_at: NOW + 27.5 * DAY },
+  { np_comm_id: 'L5', title: 'LEGO® 2K Drive', local_started: 13, platted_here: 5, multiplier: 1.57, closes_at: NOW + 151.5 * DAY },
+  { np_comm_id: 'L4', title: 'LEGO® 2K Drive', local_started: 8, platted_here: 3, multiplier: 1.56, closes_at: NOW + 151.5 * DAY },
+  ...Array.from({ length: 12 }, (_, i) => ({ np_comm_id: `G${i}`, title: `Game ${i}`, local_started: 11, platted_here: 0, multiplier: 3, closes_at: null })),
+];
+
+test('contested leads with what closes next, and counts a game and a person once', async () => {
+  let html = '';
+  let size = null;
+  const asked = [];
+  const db = { one: async (sql, p) => { asked.push(p); return { owners: 16, done: 6 }; } };
+  const pic = await drawContested(db, STUCK, {
+    now: NOW, getPicture: async () => null, shoot: async (h, s) => { html = h; size = s; return Buffer.from('J'); },
+  });
+  assert.deepEqual(asked, [['L5', 'L4']], 'only the double is looked up');
+  const list = html.slice(html.indexOf('<div class="hd">'), html.indexOf('</ul>'));
+  assert.equal((list.match(/<li/g) ?? []).length, 8, 'nine games with the big one');
+  assert.equal((list.match(/LEGO/g) ?? []).length, 1);
+  assert.match(list, /hero hot[\s\S]*28 days[\s\S]*New World[\s\S]*×1\.27[\s\S]*4 of 10 stuck/);
+  assert.match(list, /152 days<\/em>10 of 16 stuck/);
+  assert.match(list, /×3</, 'not 3.00');
+  assert.deepEqual(size, { width: 800, height: 102 + 310 + 8 * 120 + 8 });
+  assert.match(pic.alt, /^Contested\. New World, 4 of 10 stuck\. LEGO/);
+  assert.ok(!/\bborder(?:-\w+)?:/.test(html));
+});
+
+test('with nothing closing it leads with what we are most stuck on', () => {
+  const { html, height } = contestedCard([{ title: 'Brawlhalla', owners: 14, stuck: 14, multiplier: 3 }], ASSETS, NOW);
+  assert.match(html, /class="tab">14 stuck</);
+  assert.doesNotMatch(html, /hero hot/);
+  assert.equal(height, 420);
+});
+
+test('the contested message is edited, falls back to words, and is only reposted when gone', async () => {
+  process.env.DISCORD_CONTESTED_CHANNEL_ID = '9';
+  process.env.DISCORD_BOT_TOKEN = 'x';
+  const { publishContested } = await import('../jobs/lib/discord.mjs');
+  const real = globalThis.fetch;
+  let sent = [];
+  let answer = () => 200;
+  globalThis.fetch = async (url, o) => {
+    const form = o.body instanceof FormData;
+    const call = `${o.method} ${form ? 'picture' : 'words'}`;
+    sent.push({ call, body: JSON.parse(form ? o.body.get('payload_json') : o.body) });
+    const status = answer(call);
+    return { ok: status === 200, status, text: async () => 'no', json: async () => ({ id: 'new' }) };
+  };
+  const go = async (known) => {
+    sent = [];
+    const saved = [];
+    await publishContested(STUCK, { get: async () => known, set: async (k, v) => saved.push(v) },
+      { draw: async () => ({ jpg: Buffer.from('J'), alt: 'a' }) });
+    return { calls: sent.map((s) => s.call), saved };
+  };
+  try {
+    assert.deepEqual(await go('old'), { calls: ['PATCH picture'], saved: [] });
+    assert.deepEqual(sent[0].body.attachments, [{ id: 0, filename: 'card.jpg' }]);
+    answer = (c) => (c.endsWith('picture') ? 403 : 200);
+    assert.deepEqual(await go('old'), { calls: ['PATCH picture', 'PATCH words'], saved: [] }, 'no second copy');
+    assert.deepEqual(sent[1].body.attachments, [], 'and last night\'s picture is taken off it');
+    assert.equal((words(sent[1].body).match(/own it/g) ?? []).length, 10, 'the words are still ten');
+    answer = (c) => (c.startsWith('PATCH') ? 404 : 200);
+    assert.deepEqual(await go('old'), { calls: ['PATCH picture', 'POST picture'], saved: ['new'] });
+    answer = () => 200;
+    assert.deepEqual(await go(null), { calls: ['POST picture'], saved: ['new'] });
+  } finally {
+    globalThis.fetch = real;
+  }
+});

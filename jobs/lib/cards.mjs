@@ -21,7 +21,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { hunterCard, closingCard, updateCard, gameCard, LOOK } from '../../shared/cards.mjs';
+import { hunterCard, closingCard, updateCard, gameCard, contestedCard, LOOK } from '../../shared/cards.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
 import { LIVE_CUPS_SQL } from '../../shared/on-stream.mjs';
 import { daysLeft } from '../../shared/closing.mjs';
@@ -115,8 +115,8 @@ async function fetchPicture(url) {
 
 const CHROMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
-/** One page in, one 1200 by 630 JPEG out. */
-export async function photograph(html, { chromes = CHROMES } = {}) {
+/** One page in, one JPEG out, 1200 by 630 unless it says otherwise. */
+export async function photograph(html, { chromes = CHROMES, width = 1200, height = 630 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'card-'));
   try {
     const page = join(dir, 'card.html');
@@ -128,7 +128,7 @@ export async function photograph(html, { chromes = CHROMES } = {}) {
           chrome,
           [
             '--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-            '--window-size=1200,630', '--force-device-scale-factor=1',
+            `--window-size=${width},${height}`, '--force-device-scale-factor=1',
             `--user-data-dir=${join(dir, 'profile')}`, `--screenshot=${shot}`, `file://${page}`,
           ],
           { timeout: 30000 },
@@ -298,4 +298,58 @@ export async function drawGame(kind, member, g, opts = {}) {
       started ? `Worth ${n(card.points)} points` : `${n(card.points)} points banked`
     }`,
   };
+}
+
+/** People, not lists: somebody with the PS5 and the PS4 version is stuck once. */
+const PEOPLE_SQL = (count) => `
+  SELECT COUNT(DISTINCT mg.psn_account_id) AS owners,
+         COUNT(DISTINCT CASE WHEN mg.earned_platinum > 0 THEN mg.psn_account_id END) AS done
+    FROM member_games mg
+    JOIN members m ON m.psn_account_id = mg.psn_account_id
+   WHERE mg.np_comm_id IN (${Array.from({ length: count }, () => '?').join(',')})
+     AND mg.progress > 0 AND m.rank IS NOT NULL`;
+
+/** One big one and eight rows. */
+const CONTESTED_SHOWN = 9;
+
+/**
+ * The #contested picture.
+ *
+ * ONE PLACE PER GAME. LEGO 2K Drive has two lists and was taking two of the ten. The first
+ * of the pair leads, which the order makes the one that closes sooner or has more of us
+ * stuck, and the website does the same.
+ *
+ * @param {Array} rows  rankContested()'s, in its order, and more of them than are shown
+ */
+export async function drawContested(db, rows, opts = {}) {
+  const { log = console.log, shoot = photograph, getPicture = fetchPicture, now = Date.now() } = opts;
+  try {
+    const byName = new Map();
+    for (const g of rows) {
+      const name = String(g.title).toLowerCase();
+      if (byName.has(name)) byName.get(name).lists.push(g.np_comm_id);
+      else byName.set(name, { ...g, lists: [g.np_comm_id] });
+    }
+    const games = [...byName.values()].slice(0, CONTESTED_SHOWN);
+    if (!games.length) return null;
+    for (const g of games) {
+      g.owners = Number(g.local_started) || 0;
+      g.stuck = Math.max(0, g.owners - (Number(g.platted_here) || 0));
+      if (g.lists.length > 1) {
+        const p = await db.one(PEOPLE_SQL(g.lists.length), g.lists);
+        g.owners = Number(p?.owners) || g.owners;
+        g.stuck = Math.max(0, g.owners - (Number(p?.done) || 0));
+      }
+    }
+    const pictures = await Promise.all(games.map((g) => getPicture(g.icon_url).catch(() => null)));
+    games.forEach((g, i) => { g.art = pictures[i]; });
+    const { html, width, height } = contestedCard(games, await siteAssets(), now);
+    return {
+      jpg: await shoot(html, { width, height }),
+      alt: `Contested. ${games.map((g) => `${g.title}, ${n(g.stuck)} of ${n(g.owners)} stuck`).join('. ')}`,
+    };
+  } catch (err) {
+    log(`  no contested picture, posting the words instead: ${err?.message ?? err}`);
+    return null;
+  }
 }

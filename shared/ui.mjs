@@ -1081,6 +1081,12 @@ export function digestBlocks(d) {
  *
  * @param {Array} rows - {title, local_started, platted_here, multiplier, unobtainable}
  */
+/** What goes under the #contested picture: the one thing on it that needs saying. */
+export const contestedNotes = () => [
+  text('-# \u00d7 is how much more the platinum pays while we are stuck on it. Updated every night.'),
+  row(linkButton('See them all', 'https://platinumintel.co.uk/contested')),
+];
+
 export function contestedBlocks(rows, { standing = true } = {}) {
   if (!rows?.length) {
     return container(
@@ -1117,7 +1123,7 @@ export function contestedBlocks(rows, { standing = true } = {}) {
       text(
         '-# Pick one up and it gets **cheaper for everyone else** the moment you finish it. ' +
           (standing
-            ? 'Rewritten after every update.'
+            ? 'Rewritten every night.'
             : 'Run `/game` on any of them for the full breakdown.'),
       ),
     ],

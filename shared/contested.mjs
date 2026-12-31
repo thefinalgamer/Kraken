@@ -84,6 +84,7 @@ export const CONTESTED_SQL = `
          g.unobtainable,
          g.unobtainable_note,
          g.closes_at,
+         g.icon_url,
          t.local_earned AS platted_here
     FROM games g
     JOIN trophies t

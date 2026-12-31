@@ -22,6 +22,7 @@ import {
   projectNotes,
   groupBlocks,
   contestedBlocks,
+  contestedNotes,
   selectMenu,
   linkButton,
   separator,
@@ -34,6 +35,7 @@ import {
   COLOR,
 } from '../../shared/ui.mjs';
 import { announceable } from '../../shared/on-stream.mjs';
+import { CONTESTED_LIMIT } from '../../shared/contested.mjs';
 import { goalTitle, amount as goalAmount } from '../../shared/goals.mjs';
 
 const API = 'https://discord.com/api/v10';
@@ -103,6 +105,51 @@ async function postPicture(channel, pic, under, instead) {
     }
   }
   return rest(path, { body: message(instead) });
+}
+
+/**
+ * A message that stays where it is and is edited for ever, as a picture or as words.
+ *
+ * Tried in this order: edit it to the picture, edit it to the words, post it again. Only a
+ * message that is GONE goes straight to posting. One that refused the picture is still there,
+ * and a second copy under it would be worse than the old look.
+ *
+ * `attachments` is always sent. An edit that does not mention them keeps the old ones, so
+ * going back to words would leave last night's picture hanging underneath.
+ *
+ * @returns {Promise<string>} the id of the message, which is new if it had to be posted
+ */
+async function standing(channel, known, pic, under, instead) {
+  const path = `/channels/${channel}/messages`;
+  const ways = [];
+  if (pic?.jpg) {
+    ways.push({
+      body: message([picture('attachment://card.jpg', pic.alt), ...under]),
+      file: { name: 'card.jpg', bytes: pic.jpg },
+    });
+  }
+  ways.push({ body: { ...message(instead), attachments: [] } });
+
+  let id = known;
+  for (const way of id ? ways : []) {
+    try {
+      await rest(`${path}/${id}`, { method: 'PATCH', ...way });
+      return id;
+    } catch (err) {
+      console.log(`  message ${id} would not take the ${way.file ? 'picture' : 'words'}: ${err.message}`);
+      if (/\(404\)|10008/.test(err.message)) break;
+    }
+  }
+  for (const [i, way] of ways.entries()) {
+    try {
+      id = (await rest(path, way)).id;
+      return id;
+    } catch (err) {
+      if (i === ways.length - 1) throw err;
+      console.error(`The picture was refused, posting the words instead: ${err.message}`);
+    }
+  }
+  return id;
 }
 
 /**
@@ -796,23 +843,20 @@ export async function postWeeklyDigest(blocks) {
  * where local rarity is recomputed board-wide, so the numbers on this card are
  * the numbers that were just written, not a snapshot of something older.
  */
-export async function publishContested(rows, store) {
+export async function publishContested(rows, store, { draw = null } = {}) {
   const channel = env.DISCORD_CONTESTED_CHANNEL_ID;
-  if (!channel) return;
-
-  const body = message([contestedBlocks(rows, { standing: true })]);
+  if (!channel) {
+    console.log('No DISCORD_CONTESTED_CHANNEL_ID set. Skipping #contested.');
+    return;
+  }
 
   const known = await store.get('contested_message_id', null);
-  if (known) {
-    try {
-      await rest(`/channels/${channel}/messages/${known}`, { method: 'PATCH', body });
-      return;
-    } catch (err) {
-      console.log(`Contested board could not be edited (${err.message}) - reposting.`);
-    }
-  }
-  const posted = await rest(`/channels/${channel}/messages`, { body });
-  await store.set('contested_message_id', posted.id);
+  const pic = draw && rows?.length ? await draw(rows).catch(() => null) : null;
+  // The words have always been ten. The picture is given more, to merge the doubles.
+  const id = await standing(channel, known, pic, pic ? contestedNotes() : [], [
+    contestedBlocks(rows.slice(0, CONTESTED_LIMIT), { standing: true }),
+  ]);
+  if (id !== known) await store.set('contested_message_id', id);
 }
 
 // ------------------------------------------------- new projects / completed --

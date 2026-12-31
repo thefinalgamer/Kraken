@@ -204,8 +204,7 @@ export const FAQ = [
       'No, and there is nothing to sign up for. If you are on the board you are already ' +
       'on the site. Nobody joins from there.\n\n' +
       '**What is on it?**\n' +
-      '▫️ **Leaderboards** - all-time, PS5, PS4, PS3, Vita and streamers. Seasonal is ' +
-      'coming\n' +
+      '▫️ **Leaderboards** - all-time, PS5, PS4, PS3, Vita and streamers\n' +
       '▫️ **Your page** - every game you own, what each is worth, and what finishing it ' +
       'would pay. Click any name on the board\n' +
       '▫️ **Game pages** - every trophy in a game, how rare it is worldwide AND how many ' +

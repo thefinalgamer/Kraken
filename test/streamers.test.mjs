@@ -384,7 +384,7 @@ test('it is the Streamers tab that is marked, not All-time', async () => {
   const { out } = await render(hunters);
   assert.match(out, /<a class="gtab word on" href="\/leaderboard\/streamers" aria-current="page"><span>Streamers</);
   assert.match(out, /<a class="gtab word" href="\/leaderboard"><span>All-time</);
-  assert.match(out, /<span class="gtab word soon"><span>Seasonal <i>soon</);
+  assert.ok(!/Seasonal/.test(out), 'hidden until there is one');
 });
 
 test('this board has no seasons in it', async () => {

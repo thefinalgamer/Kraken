@@ -144,7 +144,7 @@ test('the page is headed Leaderboards and offers the boards as tabs', async () =
     /<a class="gtab word" href="\/leaderboard\/streamers"><span>Streamers<\/span><\/a>/,
     'built now, so a link',
   );
-  assert.match(out, /<span class="gtab word soon"><span>Seasonal <i>soon<\/i>/, 'still a tease');
+  assert.ok(!/Seasonal/.test(out), 'hidden until there is one');
 });
 
 test('an unbuilt board is never a link', async () => {

@@ -22,7 +22,7 @@
 import {
   page, html, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
   gameHref, supporterStar, barShade, secureUrl, numberedPager, PLATFORM_SQL,
-  closingState, closingLabel, isUrgent, FILL_IN_JS,
+  FILL_IN_JS,
 } from '../_lib/page.js';
 import { trouble, consoleTag, VIEW_SWITCH } from '../games.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
@@ -607,50 +607,37 @@ function dealCard(g, { mine, who, completion, i }) {
   const max = displayBanked(g.max_points, completion);
   const got = displayBanked(g.points, completion);
   const left = Math.max(0, max - got);
-  const progress = Math.max(0, Math.min(100, Number(g.progress) || 0));
-  const soon = closingState(g) === 'closing';
   const count = Number(g.trophy_count) || 0;
+  const owners = Number(g.local_started) || 0;
 
   /**
-   * "on the table" for a game they do not own, "left" for one they do, because
-   * those are different numbers: one is the whole game, the other is what is
-   * still unclaimed in it. Both already through the completion multiplier, so
+   * What is LEFT for a game they own, the whole game for one they do not, because
+   * those are different numbers. Both already through the completion multiplier, so
    * the card promises what the update will actually pay.
    */
-  const pay = mine
-    ? `${progress}% done &middot; <b>${n(left)}</b> points left`
-    : `<b>${n(max)}</b> on the table${
-        Number(g.local_started) > 0
-          ? ` &middot; ${n(g.local_started)} here own it`
-          : ' &middot; nobody here owns it'
-      }`;
-
   return `<li class="slot" style="--i:${i}">
     <div class="dcard">
-      <div class="dface dback"><img src="/logo-mark.png" alt="" width="192" height="162"></div>
+      <div class="dface dback"><img src="/logo-mark.png" alt="" width="313" height="264"></div>
       <div class="dface dfront${mine ? '' : ' wild'}">
         <span class="dcover">${
           g.icon_url
-            ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="160" height="160">`
+            ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="320" height="320">`
             : ''
-        }<span class="dpool">${mine ? 'Backlog' : 'Wildcard'}</span>${
-    g.platform ? `<span class="dplat">${esc(g.platform)}</span>` : ''
-  }</span>
+        }</span><span class="dpool"><span>${mine ? 'Backlog' : 'Wildcard'}</span></span>
         <span class="dbody">
           <a class="dt" href="${esc(gameHref(g.np_comm_id, who))}">${esc(g.title)}</a>
-          ${count ? `<span class="dmeta">${n(count)} ${count === 1 ? 'trophy' : 'trophies'}</span>` : ''}
-          ${
-            soon
-              ? `<span class="closes${isUrgent(g.closes_at) ? '' : ' later'}">${esc(
-                  closingLabel(g.closes_at),
-                )}</span>`
-              : ''
-          }
-          <span class="dpay">${pay}</span>
+          <span class="dmeta">${consoleTag(g.platform)}${
+            count ? `${n(count)} ${count === 1 ? 'trophy' : 'trophies'}` : ''
+          }${trouble(g).chip}</span>
+          <span class="dpay"><b>${n(mine ? left : max)}</b> points${mine ? ' left' : ''}</span>
           ${
             mine
-              ? `<span class="track"><span class="fill ${barShade(g)}" style="width:${progress}%"></span></span>`
-              : ''
+              ? progressBar(g.progress, barShade(g))
+              : `<span class="downs">${
+                  owners
+                    ? `<b>${n(owners)}</b> here ${owners === 1 ? 'owns' : 'own'} it`
+                    : 'Nobody here owns it'
+                }</span>`
           }
         </span>
       </div>
@@ -698,6 +685,10 @@ function progressBar(progress, shade, live = 0) {
  * DONE IS THE WHOLE CARD. Martin: "the only thing i wish is for the whole game
  * card to be highlighted if its 100% done".
  *
+ * DONE ENTIRELY ON STREAM IS PURPLE INSTEAD. Martin: "if someone has dont it 100% on
+ * stream it should stay purple". Every trophy, so one earned off air leaves it teal
+ * and the bar still shows how much of it was live.
+ *
  * AND DONE MEANS NO WARNINGS. "Closes in 28 days" over a game somebody finished a
  * year ago is a deadline for nobody. An unfinished one keeps its mark and its
  * colour, the same ones the games list uses, with the mod's note on hover and in
@@ -708,7 +699,8 @@ function progressBar(progress, shade, live = 0) {
  */
 function gameRow(g, who, completion, live = 0) {
   const done = Number(g.progress) === 100;
-  const { row, chip } = done ? { row: ' full', chip: '' } : trouble(g);
+  const aired = done && live > 0 && live >= (Number(g.earned_total) || 0);
+  const { row, chip } = done ? { row: ` full${aired ? ' aired' : ''}`, chip: '' } : trouble(g);
   const max = displayBanked(g.max_points, completion);
   const got = displayBanked(g.points, completion);
   const last = g.last_played_at || g.last_earned_at;
@@ -1525,7 +1517,7 @@ export async function onRequestGet({ params, env, request }) {
     }#tabs`;
 
   const platChips =
-    `<div class="platrow">` +
+    `<nav class="ggrp" aria-label="Deal from">` +
     `<a class="gopt${platKey ? '' : ' on'}" href="${esc(platHref(null))}"><span>All</span></a>` +
     Object.entries(PLATFORMS)
       .map(
@@ -1535,7 +1527,7 @@ export async function onRequestGet({ params, env, request }) {
           )}</span></a>`,
       )
       .join('') +
-    `</div>`;
+    `</nav>`;
 
   /**
    * "THEIR backlog", never "yours".
@@ -1569,11 +1561,8 @@ export async function onRequestGet({ params, env, request }) {
   ];
 
   const rollBlock = rolling
-    ? `<section class="panel roll rolled">
-         <h2>What should ${whose} play?
-           <a href="${esc(rollHref)}">Deal again &rsaquo;</a>
-         </h2>
-         ${platChips}
+    ? `<section class="deal">
+         <div class="gstrip dhead"><h2 class="gh2">What should <span>${whose}</span> play?</h2>${platChips}</div>
          ${
            picks.length
              ? `<ul class="deck" style="--last:${picks.length - 1}">${picks
@@ -1587,15 +1576,11 @@ export async function onRequestGet({ params, env, request }) {
                  )
                  .join('')}</ul>`
              : platKey
-               ? `<p class="note">Nothing on <b>${esc(PLATFORMS[platKey].label)}</b> to deal.
+               ? `<p class="gfound psaid">Nothing on <b>${esc(PLATFORMS[platKey].label)}</b> to deal.
                     ${whose} either has none left worth finishing there, or none at all.
                     <a href="${esc(platHref(null))}">Deal from everything</a></p>`
-               : `<p class="note">Nothing unfinished worth points, which is its own kind of answer.</p>`
+               : `<p class="gfound psaid">Nothing unfinished worth points, which is its own kind of answer.</p>`
          }
-         <p class="note">Three from ${whose}'s backlog and two from games this library does
-           not have${platKey ? `, ${esc(PLATFORMS[platKey].label)} only` : ''}. Nothing here is a
-           recommendation about difficulty. It is a coin toss with the shovelware filtered
-           out.</p>
        </section>`
     : '';
 

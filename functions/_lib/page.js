@@ -1143,14 +1143,6 @@ td.prog{min-width:112px}
   .slot,.dcard{animation:none}
   .dcard{transform:rotateY(180deg)}
 }
-.panel.roll{margin:0 0 18px}
-.panel.roll h2{gap:9px}
-.panel.roll h2 .d20{margin-right:2px}
-/* The platform chips. Same .tab pill as the sort tabs everywhere else, because
-   it is the same gesture: pick one, the page reloads showing that one. Sitting
-   above the deck rather than in the toolrow so it is obviously part of the
-   deal and not a filter on the library below. */
-.platrow{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 4px}
 
 /* ---- the deal ----
 
@@ -1169,15 +1161,15 @@ td.prog{min-width:112px}
    apply its first keyframe during its own delay and cancel the deal entirely.
 */
 .deck{
-  --gap:14px;
+  --gap:0px;
   --deal:.58s; --step:78ms; --hold:320ms;
   --rattle:.66s; --rstep:45ms; --turn:.66s; --tstep:165ms;
   --dealt:calc(var(--deal) + var(--last) * var(--step));
   --shake-at:calc(var(--dealt) + var(--hold));
   --turn-at:calc(var(--shake-at) + var(--rattle) - 120ms);
 
-  list-style:none;margin:16px 0 6px;padding:0;
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));
+  list-style:none;margin:14px 0 0;padding:0 15px;
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
   gap:var(--gap);
   /* On the grid, so every card turns toward one vanishing point rather than
      each having its own and the outer ones flaring. */
@@ -1234,66 +1226,79 @@ td.prog{min-width:112px}
 }
 @keyframes turn{ from{transform:rotateY(0)} to{transform:rotateY(180deg)} }
 
-/* The FRONT is in flow and sets the height; the back is laid over it. Only one
+/* EVERY CARD LEANS, by the same amount however tall it is, and overlaps its
+   neighbours' boxes so the slants sit side by side. Martin picked it over upright
+   cards. All of it is the look: the slot, the turn and their timing are above.
+
+   The FRONT is in flow and sets the height; the back is laid over it. Only one
    of the two can be in flow or the card is twice as tall as it looks, and it
    has to be the front, because the front is the one with content in it. */
+.deal{margin:0 0 40px;padding:0 0 6px;overflow-x:clip}
+.dhead{margin:0 0 4px}
+.dhead .gh2{margin:0;font-size:30px;overflow-wrap:anywhere}
+.dhead .gh2 span{text-transform:none}
+.deal .psaid{margin:16px 9px 0}
+.deck .dcard{margin:0 -14px}
 .dface{
-  backface-visibility:hidden;
-  border-radius:12px;overflow:hidden;
-  border:1px solid var(--edge);background:var(--panel);
+  --l:34px;
+  backface-visibility:hidden;overflow:hidden;background:#14252a;
+  clip-path:polygon(var(--l) 0,100% 0,calc(100% - var(--l)) 100%,0 100%);
 }
-.dback{position:absolute;inset:0}
-.dfront{position:relative;height:100%}
-
-/* The back. It is what you look at for a second and a half, so it is the one
-   surface here allowed to be decorative: hatch, inset rule, and the site's own
-   mark. height:auto matters, the img carries width/height attributes and
-   without it the logo stretches. */
+/* The back: broad bands on the site's own lean, and the mark as big as the card
+   will hold. Martin on the small one: "it looks tiny". */
 .dback{
-  display:grid;place-items:center;
-  background:
-    radial-gradient(120% 90% at 50% 0%,rgba(32,184,153,.18),transparent 62%),
-    repeating-linear-gradient(45deg,rgba(32,184,153,.06) 0 2px,transparent 2px 9px),
-    repeating-linear-gradient(-45deg,rgba(32,184,153,.06) 0 2px,transparent 2px 9px),
-    var(--deep);
+  position:absolute;inset:0;display:grid;place-items:center;
+  background:repeating-linear-gradient(104deg,#164840 0 34px,#123d36 34px 68px);
 }
-.dback::before{content:"";position:absolute;inset:8px;border-radius:8px;
-  border:1px solid rgba(32,184,153,.24)}
-.dback img{width:56%;max-width:92px;height:auto;aspect-ratio:1;object-fit:contain;
-  opacity:.85;filter:drop-shadow(0 0 14px rgba(32,184,153,.3))}
+.dback img{width:80%;height:auto;display:block}
 
-.dfront{transform:rotateY(180deg);display:flex;flex-direction:column}
-/* Two lines, then stop. A long title used to wrap to four and push the points
-   line out of the card; now it sets the row height for its neighbours and no
-   further. The whole name is one click away on the game page. */
-a.dt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
-  overflow:hidden;overflow-wrap:anywhere}
-.dcover{position:relative;display:block;aspect-ratio:1;background:var(--deep);
-  border-bottom:1px solid var(--edge)}
-.dcover img{width:100%;height:100%;object-fit:cover;display:block}
-
-.dpool,.dplat{
-  position:absolute;top:7px;font-size:9.5px;font-weight:700;
-  letter-spacing:.1em;text-transform:uppercase;padding:3px 7px;border-radius:99px;
+.dfront{position:relative;height:100%;transform:rotateY(180deg);display:flex;flex-direction:column}
+.slot:hover .dfront{background:#1d353a}
+.dcover{position:relative;display:block;flex:none;aspect-ratio:1/.76;background:#1b3136;overflow:hidden;
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 26px),0 100%)}
+.dcover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.dpool{position:absolute;left:0;top:0;height:38px;padding:0 26px 0 48px;display:flex;align-items:center;
+  background:var(--kraken);color:#06110f;font:800 19px/1 "Saira Semi Condensed",Inter,sans-serif;
+  letter-spacing:.03em;text-transform:uppercase;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+.wild .dpool{background:var(--ink);color:#0c1618}
+.dbody{display:flex;flex-direction:column;flex:1 1 auto;padding:8px 34px 18px 27px}
+/* Two lines, then stop: a long title sets the row height and no further. The link
+   covers the whole face, so the card is what you press. */
+a.dt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+  color:var(--ink);text-decoration:none;font-weight:600;font-size:18px;line-height:1.25}
+a.dt::after{content:"";position:absolute;inset:0}
+a.dt:focus-visible{outline:none}
+.dfront:has(a.dt:focus-visible){background:#2f545b}
+.dmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;margin-top:7px;font-size:14px;line-height:1.3;color:#a9bcc0}
+.dmeta .gchip{height:23px;font-size:13px;padding:0 9px;margin:0 3px}
+.dpay{margin:auto 0 0 -8px;padding-top:16px;font-size:14px;line-height:1;color:#a9bcc0;font-variant-numeric:tabular-nums}
+.dpay b{display:block;margin-bottom:5px;font:800 42px/1 "Saira Semi Condensed",Inter,sans-serif;color:#2ccbaa}
+.wild .dpay b{color:var(--ink)}
+.dbody .pb{height:26px;margin:13px 3px 0 -10px}
+.dbody .pb b{font-size:17px}
+.downs{height:26px;margin:13px 0 0 -10px;display:flex;align-items:center;gap:5px;font-size:15px;color:#a9bcc0}
+.downs b{color:var(--ink)}
+@media (max-width:960px) and (min-width:641px){
+  .deck{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
 }
-.dpool{left:7px;background:rgba(4,33,27,.8);color:var(--kraken);
-  border:1px solid rgba(32,184,153,.5)}
-.wild .dpool{background:rgba(38,28,4,.8);color:var(--brass);
-  border:1px solid rgba(216,171,62,.5)}
-.dplat{right:7px;border-radius:5px;letter-spacing:.05em;
-  background:rgba(0,0,0,.62);color:var(--soft);border:1px solid rgba(255,255,255,.12)}
-
-.dbody{display:flex;flex-direction:column;gap:5px;padding:10px 11px 12px;flex:1 1 auto}
-a.dt{color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;line-height:1.2}
-a.dt:hover{color:var(--kraken);text-decoration:underline}
-.dmeta{font-size:11.5px;color:var(--faint)}
-/* The number the card exists for, so it is the only thing on the face that
-   takes the accent. */
-.dpay{margin-top:auto;font-size:12px;color:var(--soft);font-variant-numeric:tabular-nums}
-.dpay b{color:var(--kraken);font-size:14.5px;font-weight:700}
-.wild .dpay b{color:var(--brass)}
-.dbody .track{height:4px;border-radius:99px;background:var(--rule);overflow:hidden}
-.dbody .fill{display:block;height:100%;border-radius:99px;background:var(--kraken)}
+@media (max-width:640px){
+  .dhead .gh2{font-size:25px;line-height:1.05}
+  .deck{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px;padding:0 12px}
+  .deck .dcard{margin:0 -10px}
+  .dface{--l:24px}
+  .dpool{height:32px;font-size:16px;padding:0 20px 0 34px}
+  .dbody{padding:6px 25px 14px 20px}
+  a.dt{font-size:15.5px}
+  .dmeta{font-size:13px}
+  .dpay b{font-size:35px}
+  /* An odd card out takes the whole row and lies on its side. */
+  .slot:last-child:nth-child(odd){grid-column:1/3}
+  .slot:last-child:nth-child(odd) .dfront{flex-direction:row}
+  .slot:last-child:nth-child(odd) .dcover{flex:0 0 52%;aspect-ratio:auto;min-height:184px;
+    clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+  .slot:last-child:nth-child(odd) .dbody{padding-top:14px;padding-left:2px}
+  .slot:last-child:nth-child(odd) .dback img{width:46%}
+}
 
 .dmark{display:inline-flex}
 .dmark svg{width:16px;height:16px;display:block}
@@ -2642,8 +2647,6 @@ footer b{color:var(--soft);font-weight:500}
 .plook input{width:250px}
 .pdeal{color:#7fe3cf}
 .pdeal .dmark svg{display:block;width:20px;height:20px}
-.ptabset .roll{border:0;border-radius:0;margin:0 0 26px}
-.ptabset .platrow{gap:3px;padding:0 7px;margin:4px 0 8px}
 .pbar2{margin-bottom:12px}
 .pcon .gopt{min-width:66px}
 .pcon .gopt:first-child,.psort .gopt:first-child{margin-left:-14px;padding-left:34px}
@@ -2669,6 +2672,11 @@ footer b{color:var(--soft);font-weight:500}
 /* DONE IS THE WHOLE CARD. */
 .game.full{--bar:#1b5148;--lit:#23655a}
 .game.full .gtag{background:#0f3831;color:#bdeee2}
+/* Every trophy in it earned on stream, so the whole card is the live colour. */
+.game.full.aired{--bar:#46307a;--lit:#573d94}
+.game.full.aired .gtag{background:#2c1c52;color:#ddccff}
+.game.full.aired .livecount{color:#ddccff}
+.game.full.aired .t1+small,.game.full.aired .of-all,.gcovers .game.full.aired .fin{color:#c9bde6}
 .game.full .t1+small,.game.full .of-all,.gcovers .game.full .fin{color:#b4d6cf}
 
 .gcovers .lib .game{height:auto;grid-template-columns:minmax(0,1fr) auto}
@@ -2863,7 +2871,6 @@ footer b{color:var(--soft);font-weight:500}
   .psort .gopt,.psort .gopt.apart{flex:1 1 30%;margin-left:0;font-size:14px;letter-spacing:0}
   .psort .gopt:first-child{margin-left:0;padding:0 5px}
   .ptabset .gview{order:0}
-  .ptabset .roll{padding:14px 12px 16px}
   .lib .game{height:104px;grid-template-columns:88px minmax(0,1fr) auto;grid-template-rows:1fr auto;padding-bottom:12px;row-gap:0}
   .lib .game .cv{grid-area:1/1/3/2;margin-bottom:-12px}
   .lib .game .ti{grid-area:1/2/2/3;align-self:center}
@@ -3005,6 +3012,9 @@ export const NAV = [
  * trophy, but only since the season began. Monthly resets and season numbers
  * belong to Seasonal and have no business on Streamers.
  *
+ * SEASONAL IS NOT LISTED until there is one. It sat here saying "soon" for months and
+ * Martin had it hidden. Give it a line without an href and it comes back as a tease.
+ *
  * PS5, PS4, PS3 AND VITA are different sets of GAMES, scored exactly like All-time.
  * `console` marks them: it puts them in the first group of tabs, and it is what
  * functions/leaderboard/[console].js will answer for.
@@ -3019,7 +3029,6 @@ export const BOARDS = [
   { key: 'ps3', label: 'PS3', href: '/leaderboard/ps3', console: true },
   { key: 'vita', label: 'Vita', href: '/leaderboard/vita', console: true },
   { key: 'streamer', label: 'Streamers', href: '/leaderboard/streamers' },
-  { key: 'season', label: 'Seasonal' },
 ];
 
 /**

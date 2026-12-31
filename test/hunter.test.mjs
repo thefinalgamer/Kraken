@@ -810,8 +810,7 @@ test('a deal renders both pools and a way to deal again', async () => {
 
   // "THEIR backlog", never "yours". The site has no idea who is reading it, so
   // dealing on Leon's page draws Leon's games and must say so.
-  assert.ok(body.includes('What should JFL__Leon play?'));
-  assert.ok(body.includes("JFL__Leon's backlog"));
+  assert.ok(body.includes('What should <span>JFL__Leon</span> play?'));
   assert.ok(!body.includes('your backlog'), 'never claims the reader owns them');
 
   // Which pool a card came from is said ON THE CARD now, not in a heading above
@@ -819,7 +818,8 @@ test('a deal renders both pools and a way to deal again', async () => {
   assert.ok(body.includes('>Backlog<'), 'the backlog chip');
   assert.ok(body.includes('>Wildcard<'), 'and the wildcard chip');
   assert.ok(body.includes('Wild One'), 'the wildcard itself');
-  assert.ok(body.includes('Deal again'));
+  assert.equal(body.match(/Deal again/g).length, 1, 'one way to deal again, not two');
+  assert.ok(!/It is a coin toss/.test(body), 'and no paragraph explaining it');
 });
 
 test('the deal is one deck, numbered so the animation can chain', async () => {
@@ -1048,13 +1048,14 @@ test('a junk platform is ignored rather than breaking the page', async () => {
   const backlog = seen.sqls.find((q) => q.includes('mg.progress < 100'));
   assert.ok(!backlog.includes('platform LIKE'), 'falls back to no filter');
   assert.ok(!backlog.includes('OR 1=1'), 'and the value never reaches the SQL');
-  assert.ok(out.includes('What should JFL__Leon play?'), 'the page still deals');
+  assert.ok(out.includes('What should <span>JFL__Leon</span> play?'), 'the page still deals');
 });
 
 test('the chips say which one is on, and every one is a fresh deal', async () => {
   const { out } = await rollPlat('?roll=1&plat=ps3');
   const body = bodyOf(out);
-  const row = body.slice(body.indexOf('class="platrow"'), body.indexOf('</div>', body.indexOf('class="platrow"')));
+  const at = body.indexOf('aria-label="Deal from"');
+  const row = body.slice(at, body.indexOf('</nav>', at));
 
   assert.match(row, /class="gopt on"[^>]*><span>PS3</, 'the chosen one is lit');
   assert.ok(row.includes('>All<'), 'and there is a way back to everything');
@@ -1077,7 +1078,20 @@ test('the deal link keeps the filter you chose', async () => {
   // again" landed inside the card icon's SVG, which is markup between the href
   // and the label and says nothing about either.
   assert.match(body, /<a class="gopt pdeal" href="[^"]*plat=ps5#tabs"/, 'the toolrow link keeps it');
-  assert.match(body, /<a href="[^"]*plat=ps5[^"]*">Deal again/, 'and so does the one on the panel');
+});
+
+test('a game finished entirely on stream is purple, and one trophy off air is not', async () => {
+  const done = GAMES[0];
+  const all = done.earned_total;
+  const cls = async (live) => {
+    const { out } = await render('JFL__Leon', '', { onStream: [{ np_comm_id: done.np_comm_id, live }] });
+    assert.match(out, /\.game\.full\.aired\{--bar:/, 'the colour exists');
+    const at = out.indexOf(`href="/game/${done.np_comm_id}?as=`);
+    return out.slice(out.lastIndexOf('<li class="game', at), at).match(/class="([^"]*)"/)[1];
+  };
+  assert.equal(await cls(all), 'game full aired');
+  assert.equal(await cls(all - 1), 'game full', 'nearly all of it is still teal');
+  assert.equal(await cls(0), 'game full');
 });
 
 test('an empty filtered deal explains itself and offers a way out', async () => {

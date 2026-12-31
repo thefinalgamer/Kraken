@@ -136,15 +136,15 @@ test('the page is headed Leaderboards and offers the boards as tabs', async () =
   assert.match(out, /<h1>Leaderboards<\/h1>/, 'plural, because there are three');
   assert.match(
     out,
-    /<a class="slash first on" href="\/leaderboard" aria-current="page"><span>All-time<\/span><\/a>/,
+    /<a class="gtab word on" href="\/leaderboard" aria-current="page"><span>All-time<\/span><\/a>/,
     'this one, marked',
   );
   assert.match(
     out,
-    /<a class="slash wide" href="\/leaderboard\/streamers"><span>Streamers<\/span><\/a>/,
+    /<a class="gtab word" href="\/leaderboard\/streamers"><span>Streamers<\/span><\/a>/,
     'built now, so a link',
   );
-  assert.match(out, /<span class="slash last soon"><span>Seasonal <i>soon<\/i>/, 'still a tease');
+  assert.match(out, /<span class="gtab word soon"><span>Seasonal <i>soon<\/i>/, 'still a tease');
 });
 
 test('an unbuilt board is never a link', async () => {

@@ -7,7 +7,7 @@ import { applyCompletion } from '../shared/scoring.mjs';
 import { splitStatements } from '../jobs/lib/migrations.mjs';
 
 /**
- * THE PS5, PS4 AND PS3 BOARDS, run against a real SQLite database.
+ * THE CONSOLE BOARDS, run against a real SQLite database.
  *
  * Martin, 30 December: "its going to be leaderboard but only ps5 games". These
  * hold it to that: the same scoring as All-time, one console's games, and
@@ -69,7 +69,7 @@ test('each stack counts on its own board and nowhere else', needsSqlite, async (
   assert.equal(db.board('PS3').length, 0, 'nothing on PS3, so no row and no badge');
 });
 
-test('one list shared by several consoles counts once, on the newest', needsSqlite, async () => {
+test('one list shared by several consoles counts once, and Vita only gets its own', needsSqlite, async () => {
   const db = open();
   db.member('a');
   db.game('X', 'PS3,PSVITA,PS4'); db.game('Y', 'PS3,PSVITA'); db.game('Z', 'PS5,PSPC');
@@ -77,7 +77,7 @@ test('one list shared by several consoles counts once, on the newest', needsSqli
   db.owns('a', 'X', 100); db.owns('a', 'Y', 20); db.owns('a', 'Z', 3); db.owns('a', 'V', 7000);
   await settleConsoles(db);
 
-  assert.deepEqual(CONSOLES.map((c) => db.board(c)[0].points), [3, 100, 20]);
+  assert.deepEqual(CONSOLES.map((c) => db.board(c)[0].points), [3, 100, 20, 7000]);
 });
 
 test('completion comes from that console only, and multiplies its points', needsSqlite, async () => {

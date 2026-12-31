@@ -50,7 +50,7 @@ const TOP = `
 const TOP_SHOWN = 10;
 
 /**
- * Where everybody sits on PS5, PS4 and PS3, for the card the search opens. Stored
+ * Where everybody sits on each console, for the card the search opens. Stored
  * positions, like everything here; the total is only how many people share a
  * board, which is what turns a position into a tier.
  */
@@ -61,10 +61,10 @@ const CONSOLES = `
     JOIN members m ON m.psn_account_id = c.psn_account_id
    WHERE c.rank IS NOT NULL AND m.rank IS NOT NULL`;
 
-/** name -> "PS5|14th|silver,PS4|9th|gold", newest console first. */
+/** name -> "PS5|14th|silver,PS4|9th|gold", in the order the tabs run. */
 function consolePlaces(rows) {
   const by = new Map();
-  for (const label of ['PS5', 'PS4', 'PS3']) {
+  for (const label of ['PS5', 'PS4', 'PS3', 'Vita']) {
     for (const r of rows) {
       if (r.console !== label) continue;
       const place = [label, ordinal(r.rank), tierFor(r.rank, r.total)].join('|');

@@ -5,7 +5,7 @@ import { BOARDS, boardTabs } from '../functions/_lib/page.js';
 import { CONSOLES } from '../jobs/lib/consoles.mjs';
 
 /**
- * /leaderboard/ps5, /ps4 and /ps3, rendered against fake rows.
+ * /leaderboard/ps5, /ps4, /ps3 and /vita, rendered against fake rows.
  *
  * Martin, 30 December: "its going to be leaderboard but only ps5 games".
  */
@@ -90,13 +90,14 @@ test('the slanted rows are still a table, and still sort by position', async () 
   assert.match(out, /class="rank" data-v="10">10th</);
 });
 
-test('only the console you are on comes out of the deck', () => {
-  for (const here of ['all', 'streamer']) assert.match(boardTabs(here), /class="condeck"/);
-  for (const here of ['ps5', 'ps4', 'ps3']) {
-    const out = boardTabs(here);
-    assert.match(out, /class="condeck"/, 'nothing opens the whole group');
+test('only the board you are on is lit, and the consoles all match', () => {
+  for (const b of BOARDS.filter((x) => x.href)) {
+    const out = boardTabs(b.key);
     assert.equal((out.match(/aria-current="page"/g) ?? []).length, 1);
+    assert.equal((out.match(/class="gtab(?: word)? on"/g) ?? []).length, 1);
+    assert.match(out, new RegExp(`on" href="${b.href}"`));
   }
+  assert.equal((boardTabs('all').match(/class="gtab"/g) ?? []).length, CONSOLES.length);
 });
 
 test('there is no explainer under a console board', async () => {
@@ -137,7 +138,7 @@ test('nothing that leans has an outline, because a slanted hairline goes jagged'
   const { out } = await render('ps5');
   const css = out.slice(out.indexOf('<style>'), out.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
   const leaning = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, sel]) => /\.(slash|tierb|cut)\b/.test(sel));
+    .filter(([, sel]) => /\.(gtab|gopt|tierb|cut)\b/.test(sel));
   assert.ok(leaning.length > 5);
   for (const [, sel, body] of leaning) {
     assert.ok(!/(^|;)\s*border(-\w+)?:(?!0;)/.test(body), `${sel.trim()} draws a border`);

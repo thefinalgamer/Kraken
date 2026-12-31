@@ -825,8 +825,7 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 /* SLASHES, NOT PILLS. Martin, 30 December: "instead of the typical ai button
    pill shapes we could do like slash boxes". One lean, 14 degrees, for the tabs
    and the tier badges. Each box is skewed and its words are skewed straight
-   again. The strip clips its own ends, so the first and last tabs finish flush
-   with the table while every cut between them is a slash.
+   again. The tabs themselves are .gtab, shared with the games list.
 
    NO OUTLINES ON ANYTHING THAT LEANS. The first version had one and Martin saw
    it straight away: "the edges look really jagged". A bright line one pixel
@@ -846,36 +845,6 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .boardhead .find button{border-radius:0;height:44px;padding:0 20px;color:var(--ink)}
 .boardhead .bfnote{margin:8px 0 0}
 .board .tablewrap{border-radius:0}
-
-.slashes{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  gap:8px 24px;overflow:hidden;margin:0 0 20px}
-.slashes .grp,.slashes .condeck{display:flex;align-items:center}
-.slash{
-  display:flex;align-items:center;justify-content:center;position:relative;
-  height:64px;margin-left:3px;transform:skewX(-14deg);text-decoration:none;white-space:nowrap;
-  font:700 21px/1 "Saira Semi Condensed","Inter",sans-serif;letter-spacing:.04em;text-transform:uppercase;
-  color:#c3d2d4;background:#1a2f34;
-}
-.slash>span{display:inline-flex;align-items:center;gap:9px;transform:skewX(14deg)}
-a.slash:hover{background:#24424a;color:#fff}
-.slash:focus-visible{outline:3px solid #fff;outline-offset:-5px}
-.slash.first{width:184px;margin-left:-20px;padding-left:20px}
-.slash.wide{width:168px}
-.slash.last{width:222px;margin-right:-20px;padding-right:20px}
-.slash.soon{color:var(--faint);background:#132326;cursor:default}
-.slash.soon i{font-style:normal;font-size:13px;letter-spacing:.06em;color:var(--brass)}
-
-/* THE CONSOLE DECK. Named condeck because plain deck is the dice's. PS5 is a
-   little smaller than All-time, with PS4 and PS3 tucked behind it, smaller and darker. Only the one you are on comes out to full size, and the
-   other two stay where they were. Martin: "i dont like they all go large when you
-   click one of them". Built to take an Xbox deck beside it one day. */
-.condeck .slash{width:100px;height:56px}
-.condeck .slash:nth-child(n+2):not(.on){width:56px;
-  font-size:15px;letter-spacing:0;color:#9db1b5}
-.condeck .slash:nth-child(2):not(.on){height:47px;background:#16282c}
-.condeck .slash:nth-child(3):not(.on){height:38px;background:#132326}
-.condeck a.slash:nth-child(n):not(.on):hover{color:#fff;background:#24424a}
-.slashes .slash.on,.slashes a.slash.on:hover{background:var(--kraken);color:var(--deep)}
 
 .tierb{display:inline-flex;transform:skewX(-14deg);
   background:color-mix(in srgb,var(--c) 17%,var(--panel));
@@ -907,14 +876,6 @@ a.slash:hover{background:#24424a;color:#fff}
 
 @media (max-width:760px){
   .boardhead .findbox{flex:1 1 100%}
-  .slashes .grp{flex:1 1 100%}
-  .slash,.condeck .slash{font-size:18px}
-  .slash.first{flex:1 1 auto;width:150px}
-  .condeck .slash{width:74px}
-  .condeck .slash:nth-child(n+2):not(.on){width:50px;font-size:14px}
-  .condeck .slash:last-child{margin-right:12px}
-  .slash.wide,.slash.last{flex:1 1 auto;width:auto;height:52px}
-  .slash.wide{margin-left:-20px;padding-left:20px}
 }
 /* Find a hunter on a board. The row it lands on gets the site's own teal edge,
    the same mark the hunter page uses for "this is you" in the rivals table. */
@@ -2459,7 +2420,9 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
 .gsoon small{display:block;margin-top:3px;font-size:14px;color:#a9bcc0}
 .gsoon a:hover b{color:var(--kraken)}
 
-/* the consoles, the sorts and the switches */
+/* THE CONSOLES, THE SORTS AND THE SWITCHES. The boards and the games list wear the
+   same tabs. Martin, seeing them on the games list: "its really clean". Only the one
+   you are on is big and teal, and the rest all match. */
 .gstrip{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;
   overflow:hidden;margin:0 0 26px;padding:0 7px 0 0;scroll-margin-top:14px}
 .ggrp{display:flex;align-items:center;gap:3px}
@@ -2476,7 +2439,15 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
 .gopt.on{background:#2f545b;color:#fff}
 .gtab.on{width:150px;height:64px;font-size:22px;background:var(--kraken);color:var(--deep)}
 .gtab:focus-visible,.gopt:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.gtab.word{width:auto;padding:0 20px}
+.gtab.word.on{width:auto;min-width:150px}
+.gtab.soon,.gtab.soon:hover{color:var(--faint);background:#132326;cursor:default}
+.gtab.soon i{font-style:normal;font-size:13px;letter-spacing:.06em;color:var(--brass)}
 .gtab:first-child{margin-left:-20px;padding-left:20px;box-sizing:content-box}
+.gtab.word:first-child{padding-left:40px}
+/* Beside the consoles it is a whole box. Once it wraps to a line of its own it
+   starts flush with the page, like the first one. */
+@media (min-width:900px){ .ggrp+.ggrp .gtab.word:first-child{margin-left:0;padding-left:20px} }
 .gopt.apart{margin-left:14px}
 
 /* THE LIST. One set of markup drawn two ways: a slanted row, or a cover when the
@@ -2766,7 +2737,9 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
   .gstrip .ggrp,.gopts{flex:1 1 100%}
   .gopts{gap:10px 0}
   .gtab,.gopt{flex:1 1 auto;width:auto;min-width:0;height:44px}
-  .gtab.on{flex:2 1 auto;width:auto;height:56px}
+  .gtab.on,.gtab.word.on{flex:2 1 auto;width:auto;min-width:0;height:56px}
+  .gtab.word{padding:0 7px}
+  .gtab.word:first-child{padding-left:27px}
   .gopt{padding:0 5px;font-size:15px;letter-spacing:.02em}
   .gopt.apart{margin-left:5px}
   .gopts .ggrp .gopt:first-child{margin-left:-14px;padding-left:18px}
@@ -2981,8 +2954,8 @@ export const NAV = [
  * trophy, but only since the season began. Monthly resets and season numbers
  * belong to Seasonal and have no business on Streamers.
  *
- * PS5, PS4 AND PS3 are different sets of GAMES, scored exactly like All-time.
- * `console` marks them: it groups them into the deck, and it is what
+ * PS5, PS4, PS3 AND VITA are different sets of GAMES, scored exactly like All-time.
+ * `console` marks them: it puts them in the first group of tabs, and it is what
  * functions/leaderboard/[console].js will answer for.
  *
  * This lived in leaderboard.js until the second board existed, at which point a
@@ -2993,6 +2966,7 @@ export const BOARDS = [
   { key: 'ps5', label: 'PS5', href: '/leaderboard/ps5', console: true },
   { key: 'ps4', label: 'PS4', href: '/leaderboard/ps4', console: true },
   { key: 'ps3', label: 'PS3', href: '/leaderboard/ps3', console: true },
+  { key: 'vita', label: 'Vita', href: '/leaderboard/vita', console: true },
   { key: 'streamer', label: 'Streamers', href: '/leaderboard/streamers' },
   { key: 'season', label: 'Seasonal' },
 ];
@@ -3113,9 +3087,10 @@ export const boardHead = (title, sub, { find = true } = {}) =>
   </section>`;
 
 /** The words go in a span because the box leans and they must not. */
-const slash = (b, here, extra = '') => {
+const boardTab = (b, here) => {
   const on = b.key === here;
-  const cls = `slash${extra}${on ? ' on' : ''}`;
+  // A console is a short label and gets a fixed width, so the four of them match.
+  const cls = `gtab${b.console ? '' : ' word'}${on ? ' on' : ''}`;
   return b.href
     ? `<a class="${cls}" href="${esc(b.href)}"${on ? ' aria-current="page"' : ''}><span>${esc(b.label)}</span></a>`
     : `<span class="${cls} soon"><span>${esc(b.label)} <i>soon</i></span></span>`;
@@ -3123,21 +3098,16 @@ const slash = (b, here, extra = '') => {
 
 /**
  * All-time and the consoles on the left, then a gap, then the boards that are
- * not about a console. Only the console you are on comes out to full size. Every
- * tab is a plain link, so it works with no JavaScript.
+ * not about a console. The same tabs as the games list. Every one is a plain
+ * link, so it works with no JavaScript.
  */
 export const boardTabs = (here) => {
-  const [all, ...rest] = BOARDS;
-  const deck = rest.filter((b) => b.console);
-  const others = rest.filter((b) => !b.console);
-  return `<nav class="slashes" aria-label="Leaderboards">
-    <div class="grp">${slash(all, here, ' first')}<div class="condeck">${deck
-      .map((b) => slash(b, here))
-      .join('')}</div></div>
-    <div class="grp">${others
-      .map((b, i) => slash(b, here, i === others.length - 1 ? ' last' : ' wide'))
-      .join('')}</div>
-  </nav>`;
+  const group = (boards) =>
+    `<div class="ggrp">${boards.map((b) => boardTab(b, here)).join('')}</div>`;
+  const first = (b) => b.key === 'all' || b.console;
+  return `<nav class="gstrip" aria-label="Leaderboards">${group(BOARDS.filter(first))}${group(
+    BOARDS.filter((b) => !first(b)),
+  )}</nav>`;
 };
 
 /**

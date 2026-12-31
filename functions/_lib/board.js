@@ -40,7 +40,7 @@ export const tierBadge = (tier, label = '', { big = false } = {}) => {
 };
 
 /**
- * PS5, PS4 and PS3 beside a hunter's name, each filled in the metal they hold
+ * The consoles beside a hunter's name, each filled in the metal they hold
  * there.
  *
  * Martin picked colour alone over four equal badges, because the filled console

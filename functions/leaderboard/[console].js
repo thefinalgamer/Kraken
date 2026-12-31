@@ -1,5 +1,5 @@
 /**
- * The PS5, PS4 and PS3 boards. GET /leaderboard/ps5, /ps4, /ps3
+ * The PS5, PS4, PS3 and Vita boards. GET /leaderboard/ps5, /ps4, /ps3, /vita
  *
  * Martin, 30 December: "its going to be leaderboard but only ps5 games". Same
  * table as All-time, read from member_consoles, which the rescore fills every

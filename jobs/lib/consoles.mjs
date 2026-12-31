@@ -1,5 +1,5 @@
 /**
- * The PS5, PS4 and PS3 boards, worked out once a night and stored.
+ * The PS5, PS4, PS3 and Vita boards, worked out once a night and stored.
  *
  * THE RULE (Martin, 30 December 2026): "its going to be leaderboard but only
  * ps5 games". Same scoring as All-time, fed one console's games. Nothing here
@@ -15,8 +15,10 @@
  * all ("PS3,PSVITA,PS4") and there is one platinum between them, so it counts
  * once, on the newest console named. About 500 games.
  *
- * Vita-only games are on no board. They still count on All-time as they always
- * have.
+ * VITA IS ASKED LAST, though it is newer than the PS3. Martin added it on 31
+ * December, when the PS3 board was already live, and putting it ahead would have
+ * taken 41 shared games off people's PS3 scores overnight. So the Vita board is the
+ * games you could only play on a Vita.
  *
  * THIS NEVER WRITES TO members. Discord ranks and roles come from All-time and
  * nothing else.
@@ -25,8 +27,12 @@
 import { D1 } from './d1.mjs';
 import { applyCompletion } from '../../shared/scoring.mjs';
 
-/** Newest first, which is also the order a shared list is claimed in. */
-export const CONSOLES = ['PS5', 'PS4', 'PS3'];
+/**
+ * The order a shared list is claimed in, and the order the tabs run in.
+ *
+ * PSN writes "PSVITA". LIKE ignores case, so '%Vita%' finds it.
+ */
+export const CONSOLES = ['PS5', 'PS4', 'PS3', 'Vita'];
 
 /**
  * Totals per console: everybody in one pass, or one member.
@@ -115,7 +121,7 @@ function rank(scored) {
 export const rankConsoles = (totals) => rank(totals.map(score));
 
 /**
- * Work out all three boards and store what changed.
+ * Work out every console board and store what changed.
  *
  * prev_rank only moves when rank does, exactly as on All-time, so an arrow
  * stays up until the next time that person moves rather than for one night.

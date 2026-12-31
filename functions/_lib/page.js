@@ -13,6 +13,8 @@
  * one pass.
  */
 
+import { MATCH_NAMES_JS } from './names.js';
+
 /** Anything from the database goes through this before it reaches the page. */
 export const esc = (s) =>
   String(s ?? '')
@@ -2645,6 +2647,17 @@ footer b{color:var(--soft);font-weight:500}
 .pcmp .fillin,.plook .fillin{width:176px}
 .pcmp .cut,.plook .cut{margin-right:0}
 .plook input{width:250px}
+/* Who it could be, while a name is being typed. */
+/* The strip trims its leaning ends sideways and must not trim this list below it. */
+.ptabs,.vtop{overflow-x:clip;overflow-y:visible}
+.picks{position:absolute;left:0;top:calc(100% + 3px);z-index:30;width:236px;margin:0;padding:0;list-style:none;
+  background:var(--ground)}
+.picks li{display:flex;align-items:center;justify-content:space-between;gap:10px;height:42px;margin:0 0 3px;padding:0 14px;
+  background:#23444b;color:var(--ink);font-size:15px;cursor:pointer}
+.picks b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.picks span{flex:none;color:#a9bcc0;font:800 17px/1 "Saira Semi Condensed",Inter,sans-serif}
+.picks li:hover,.picks li[aria-selected=true]{background:var(--kraken);color:#06110f}
+.picks li:hover span,.picks li[aria-selected=true] span{color:inherit}
 .pdeal{color:#7fe3cf}
 .pdeal .dmark svg{display:block;width:20px;height:20px}
 .pbar2{margin-bottom:12px}
@@ -2863,6 +2876,7 @@ footer b{color:var(--soft);font-weight:500}
   .pright .pdeal{margin:0 0 0 7px}
   .pcmp,.plook{flex:1 1 100%}
   .pcmp .fillin,.plook .fillin{flex:1;width:0}
+  .picks{width:auto;right:0}
   .plook input{flex:1;width:0}
   .pcmp .cut,.plook .cut{margin-right:0}
   .pcon .gopt{min-width:0}
@@ -3107,6 +3121,7 @@ export const boardFind = () => `<div class="findbox">
 <script>
 (function(){
   ${FILL_IN_JS}
+  ${MATCH_NAMES_JS}
   var f=document.querySelector('.boardfind'),q=document.getElementById('bfq'),
       note=document.getElementById('bfnote');
   if(!f)return;
@@ -3117,13 +3132,8 @@ export const boardFind = () => `<div class="findbox">
     var v=q.value.trim().toLowerCase();
     rows().forEach(function(tr){tr.classList.remove('hit');});
     if(!v){note.hidden=true;return;}
-    var all=rows(),hit=null,tests=[
-      function(n){return n===v;},
-      function(n){return n.indexOf(v)===0;},
-      function(n){return n.indexOf(v)>-1;}];
-    for(var i=0;i<tests.length&&!hit;i++){
-      for(var j=0;j<all.length;j++){if(tests[i](nameOf(all[j]).toLowerCase())){hit=all[j];break;}}
-    }
+    var all=rows(),name=matchNames(v,all.map(nameOf),true)[0],
+        hit=all.filter(function(tr){return nameOf(tr)===name;})[0];
     note.hidden=false;
     note.textContent='';
     if(!hit){note.textContent='Nobody on this board matches “'+q.value.trim()+'”.';return;}

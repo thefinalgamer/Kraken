@@ -31,6 +31,7 @@ import {
   closingState, closingLabel, isUrgent, secureUrl, DAY_MS,
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
+import { matchNames } from '../_lib/names.js';
 
 /**
  * Sorts, as a whitelist. The key never reaches SQL — it picks a fragment.
@@ -180,6 +181,10 @@ const OWNERS = `
  * ids. Nothing new is fetched and nothing is computed — the bot decided what
  * they earned, this reads it back.
  */
+/** Everybody, best placed first, so a name typed roughly can be turned into a real one. */
+const EVERYBODY = `
+  SELECT psn_online_id FROM members ORDER BY rank IS NULL, rank LIMIT 400`;
+
 const VIEWER = `
   SELECT m.psn_online_id, m.avatar_url, m.completion, mg.earned_ids, mg.progress, mg.points
     FROM member_games mg
@@ -507,7 +512,7 @@ export async function onRequestGet({ params, env, request }) {
   const id = decodeURIComponent(params.id || '');
   const url = new URL(request.url);
   const sort = SORTS[url.searchParams.get('sort')] ? url.searchParams.get('sort') : DEFAULT_SORT;
-  const as = String(url.searchParams.get('as') || '').trim().slice(0, 40);
+  let as = String(url.searchParams.get('as') || '').trim().slice(0, 40);
   /**
    * The other hunter, for the trophy level half of head to head.
    *
@@ -516,7 +521,7 @@ export async function onRequestGet({ params, env, request }) {
    * member_games is already the complete set of what somebody holds in a game
    * and the trophy list is loaded either way.
    */
-  const vsName = as ? String(url.searchParams.get('vs') || '').trim().slice(0, 40) : '';
+  let vsName = as ? String(url.searchParams.get('vs') || '').trim().slice(0, 40) : '';
   // Hide what this hunter already has. Meaningless without one, so it is only
   // read when there is an `as` to filter against.
   const todo = Boolean(as) && url.searchParams.has('todo');
@@ -588,6 +593,29 @@ export async function onRequestGet({ params, env, request }) {
       groups = [];
     }
   }
+
+  /**
+   * jfl_leon IS JFL__Leon. Both names are settled against the board before anything is
+   * looked up with them. Wrapped, so losing the list costs the help and not the page.
+   */
+  const strangers = new Set();
+  if (as) {
+    const { results: all = [] } = await (async () => env.DB.prepare(EVERYBODY).all())()
+      .catch(() => ({ results: [] }));
+    const names = all.map((r) => r.psn_online_id).filter(Boolean);
+    const settle = (typed) => {
+      if (!typed || !names.length) return typed;
+      const [found] = matchNames(typed, names, true);
+      if (!found) strangers.add(typed);
+      return found ?? typed;
+    };
+    as = settle(as);
+    vsName = settle(vsName);
+  }
+  const absent = (who, why) =>
+    strangers.has(who)
+      ? `<p class="gsay">No hunter called <b>${esc(who)}</b> is on the board.</p>`
+      : `<p class="gsay"><b>${esc(who)}</b> does not own this one, so there is nothing to ${why}.</p>`;
 
   const [{ results: owners = [] }, viewer, rival, { results: onStream = [] }] = await Promise.all([
     env.DB.prepare(OWNERS).bind(g.np_comm_id).all(),
@@ -933,9 +961,9 @@ export async function onRequestGet({ params, env, request }) {
     }
     ${
       as && !viewer
-        ? `<p class="gsay"><b>${esc(as)}</b> does not own this one, so there is nothing to light up.</p>`
+        ? absent(as, 'light up')
         : viewer && vsName && !rival
-          ? `<p class="gsay"><b>${esc(vsName)}</b> does not own this one, so there is nothing to compare.</p>`
+          ? absent(vsName, 'compare')
           : ''
     }
 

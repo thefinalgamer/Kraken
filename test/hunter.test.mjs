@@ -1196,6 +1196,35 @@ test('comparing somebody against themselves is refused politely', async () => {
   assert.ok(!body.includes('class="clash"'), 'and does not draw the panel');
 });
 
+test('a name typed roughly still finds the hunter', async () => {
+  // Martin typed jfl_leon. The real name has two underscores and he was told nobody
+  // was called that. The fake answers the lookup only for the exact name, like D1 does.
+  const { env, bound } = (() => {
+    const inner = fakeEnv({ vsMember: OTHER });
+    const seen = [];
+    return {
+      bound: seen,
+      env: { DB: { prepare(sql) {
+        const q = inner.DB.prepare(sql);
+        if (!/WHERE psn_online_id = \?/.test(sql) || sql.includes('rivals')) return q;
+        return { ...q, bind: (typed) => { seen.push(typed);
+          return { first: async () => (typed.toLowerCase() === 'mrthechez' ? OTHER : null) }; } };
+      } } },
+    };
+  })();
+  const get = async (vs) => {
+    const res = await mod.onRequestGet({ params: { name: 'JFL__Leon' }, env,
+      request: new Request(`https://kraken.test/hunter/JFL__Leon?vs=${vs}`) });
+    return bodyOf(await res.text());
+  };
+  for (const typed of ['mr_the_chez', 'chez', 'mrtheches']) {
+    assert.ok((await get(typed)).includes('class="clash"'), typed);
+  }
+  assert.ok(bound.includes('MRTheChez'), 'looked up again by the real name');
+  assert.ok((await get('jfl_leon')).includes('That is the same hunter'), 'their own name, roughly');
+  assert.ok((await get('zzzzz')).includes('No hunter called <b>zzzzz</b>'), 'and a stranger is still a stranger');
+});
+
 test('comparing against nobody says so and keeps the page', async () => {
   const { res, out } = await compare('?vs=Nobody', { vsMember: null });
   const body = bodyOf(out);
@@ -1274,7 +1303,8 @@ test('the compare box finishes a name as you type', async () => {
    */
   const body = bodyOf((await render('JFL__Leon')).out);
   assert.match(body, /<input type="text" id="vsname" name="vs"/);
-  assert.ok(body.includes('var names=["MRTheChez","th3finalgamer--"]'), 'including the awkward ones');
+  assert.ok(body.includes('var people=[["MRTheChez",""],["th3finalgamer--",""]]'), 'including the awkward ones');
+  assert.match(body, /pickFrom\(q,people\)/, 'and lists who it could be');
   assert.ok(!body.includes('<datalist'), 'not the browser list');
 });
 
@@ -1285,7 +1315,7 @@ test('a hostile name cannot break out of the script it travels in', async () => 
 
 test('a hunter is never offered as their own opponent', async () => {
   const body = bodyOf((await render('JFL__Leon')).out);
-  const list = body.match(/var names=(\[".*?\]);/)[1];
+  const list = body.match(/var people=(\[.*?\]),q=/)[1];
   assert.ok(!list.includes('JFL__Leon'), 'the page owner is left out of their own list');
   assert.ok(list.includes('MRTheChez'), 'but everybody else is there');
 });

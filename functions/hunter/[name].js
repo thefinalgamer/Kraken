@@ -24,6 +24,7 @@ import {
   gameHref, supporterStar, barShade, secureUrl, numberedPager, PLATFORM_SQL,
   FILL_IN_JS,
 } from '../_lib/page.js';
+import { matchNames, MATCH_NAMES_JS, PICK_JS } from '../_lib/names.js';
 import { trouble, consoleTag, VIEW_SWITCH } from '../games.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
@@ -129,7 +130,7 @@ const TOTAL = `SELECT COUNT(*) AS c FROM members WHERE rank IS NOT NULL AND last
  * quietly shipping a hundred kilobytes of options.
  */
 const NAMES = `
-  SELECT psn_online_id FROM members
+  SELECT psn_online_id, rank FROM members
    WHERE rank IS NOT NULL AND last_update_at IS NOT NULL
    ORDER BY rank ASC
    LIMIT 400`;
@@ -1128,10 +1129,11 @@ export async function onRequestGet({ params, env, request }) {
 
   /**
    * WHO TO COMPARE WITH. A plain form, so it works by typing with no script; the
-   * script only finishes the name in grey. The hunter whose page this is is left out,
+   * script finishes the name in grey and lists who it could be. The hunter whose page this is is left out,
    * because comparing somebody with themselves is refused a moment later anyway.
    */
-  const others = allNames.map((r) => r.psn_online_id).filter((x) => x !== m.psn_online_id);
+  const others = allNames.filter((r) => r.psn_online_id !== m.psn_online_id);
+  const otherNames = others.map((r) => r.psn_online_id);
   const vsBox = (words) => `<form class="gcmp pcmp" method="get" action="/hunter/${encodeURIComponent(
     m.psn_online_id,
   )}">
@@ -1142,8 +1144,12 @@ export async function onRequestGet({ params, env, request }) {
     </form>${
       others.length
         ? `<script>(function(){${FILL_IN_JS}
-    var names=${JSON.stringify(others).replace(/</g, '\\u003c')};
-    fillIn(document.getElementById('vsname'),function(){return names;});})();</script>`
+    ${MATCH_NAMES_JS}
+    ${PICK_JS}
+    var people=${JSON.stringify(
+      others.map((r) => [r.psn_online_id, r.rank ? ordinal(r.rank) : '']),
+    ).replace(/</g, '\\u003c')},q=document.getElementById('vsname');
+    fillIn(q,function(){return people.map(function(p){return p[0];});});pickFrom(q,people);})();</script>`
         : ''
     }`;
 
@@ -1156,7 +1162,17 @@ export async function onRequestGet({ params, env, request }) {
    */
   let vsMiss = '';
   if (vsName) {
-    const them = await env.DB.prepare(VS_MEMBER).bind(vsName).first();
+    /**
+     * As typed first, then the nearest name on the board. jfl_leon is JFL__Leon and
+     * "leon" is too. This hunter is not in the running, so half of their own name does
+     * not come back as "that is the same hunter".
+     */
+    let them = await env.DB.prepare(VS_MEMBER).bind(vsName).first();
+    if (!them) {
+      const [close] = matchNames(vsName, otherNames, true);
+      if (close) them = await env.DB.prepare(VS_MEMBER).bind(close).first();
+      else if (matchNames(vsName, [m.psn_online_id], true).length) them = m;
+    }
     if (!them) {
       vsMiss = `No hunter called <b>${esc(vsName)}</b> is on the board.`;
     } else if (them.psn_account_id === m.psn_account_id) {

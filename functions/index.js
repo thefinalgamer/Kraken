@@ -25,6 +25,7 @@ import {
   gameHref, chevron, odometer, secureUrl, TIER, FILL_IN_JS,
 } from './_lib/page.js';
 import { tierBadge } from './_lib/board.js';
+import { MATCH_NAMES_JS } from './_lib/names.js';
 
 const TOTALS = `
   SELECT COUNT(*)        AS hunters,
@@ -258,6 +259,7 @@ const whoAmI = (all, total, places) => `<section class="door">
 const HOME_JS = `(function(){
   var f=document.querySelector('.who-am-i'),q=document.getElementById('who'),out=document.getElementById('found'),shown=null;
   ${FILL_IN_JS}
+  ${MATCH_NAMES_JS}
   var TIERS=${JSON.stringify(TIER)};
   function el(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text)x.textContent=text;return x;}
   function add(to){for(var i=1;i<arguments.length;i++)to.appendChild(arguments[i]);return to;}
@@ -281,14 +283,10 @@ const HOME_JS = `(function(){
   if(q)fillIn(q,function(){return [].map.call(document.querySelectorAll('#hunters option'),function(o){return o.value;});});
   if(f)f.addEventListener('submit',function(e){
     e.preventDefault();
-    var v=q.value.trim().toLowerCase();
-    if(!v){out.hidden=true;return;}
-    var all=[].slice.call(document.querySelectorAll('#hunters option')),hit=null,tests=[
-      function(x){return x===v;},
-      function(x){return x.indexOf(v)===0;},
-      function(x){return x.indexOf(v)>-1;}];
-    for(var i=0;i<3&&!hit;i++)for(var j=0;j<all.length&&!hit;j++)
-      if(tests[i](all[j].value.toLowerCase()))hit=all[j];
+    if(!q.value.trim()){out.hidden=true;return;}
+    var all=[].slice.call(document.querySelectorAll('#hunters option')),
+        name=matchNames(q.value,all.map(function(o){return o.value;}))[0],
+        hit=all.filter(function(o){return o.value===name;})[0]||null;
     /* Enter once to see it, Enter again to go there. */
     if(hit&&!out.hidden&&shown===hit){location.href=out.firstChild.href;return;}
     shown=hit;out.hidden=false;out.textContent='';

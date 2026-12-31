@@ -518,6 +518,28 @@ test('everybody can be looked up by name, with no script', async () => {
   assert.match(two.out, /id="cmpname" name="vs"/);
 });
 
+test('a hunter typed roughly is still found, and a stranger is called one', async () => {
+  const names = ['JFL__Leon', 'MRTheChez'];
+  const { env } = { env: fakeEnv({ viewer: VIEWER }) };
+  const bound = [];
+  const DB = { prepare(sql) {
+    if (sql.includes('FROM members ORDER BY')) {
+      return { all: async () => ({ results: names.map((x) => ({ psn_online_id: x })) }) };
+    }
+    const q = env.DB.prepare(sql);
+    if (!sql.includes('psn_online_id = ?')) return q;
+    return { ...q, bind: (...a) => { bound.push(a[0]); return q.bind(...a); } };
+  } };
+  const get = async (query) => {
+    const res = await mod.onRequestGet({ params: { id: 'NPWR1' }, env: { DB },
+      request: new Request(`https://kraken.test/game/NPWR1${query}`) });
+    return bodyOf(await res.text());
+  };
+  await get('?as=jfl_leon');
+  assert.ok(bound.includes('JFL__Leon'), 'looked up by the real name');
+  assert.match(await get('?as=JFL__Leon&vs=zzzzz'), /No hunter called <b>zzzzz<\/b> is on the board/);
+});
+
 test('comparing with somebody who does not own it says so', async () => {
   const { out } = await render({ viewer: VIEWER }, '?as=JFL__Leon&vs=Nobody');
   assert.match(bodyOf(out), /<b>Nobody<\/b> does not own this one/);

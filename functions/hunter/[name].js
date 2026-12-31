@@ -25,6 +25,7 @@ import {
   FILL_IN_JS,
 } from '../_lib/page.js';
 import { matchNames, MATCH_NAMES_JS, PICK_JS } from '../_lib/names.js';
+import { whoIs } from '../_lib/board.js';
 import { trouble, consoleTag, VIEW_SWITCH } from '../games.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
@@ -921,6 +922,21 @@ function versusPage({ me, them, total, ahead, behind, theirs, tab, all, link, bo
  * With the script a click swaps what is showing and leaves the scroll where it was,
  * and the address still changes, so a tab can be pasted to somebody.
  */
+/**
+ * "That's me" on a page nobody has claimed on this device, "Not me" on your own, and
+ * nothing at all on everybody else's once you have said who you are.
+ */
+const meJs = (who) => `<script>
+  (function(){
+    var who=${JSON.stringify(who).replace(/</g, '\\u003c')},b=document.getElementById('pme'),now=me.get();
+    function say(){now=me.get();b.hidden=!!now&&now.n!==who.n;b.classList.toggle('quiet',!!now);b.firstChild.textContent=now?'Not me':'That\\u2019s me';}
+    /* Your own page has just been read from the database, so the header may as well know. */
+    if(now&&now.n===who.n)me.set(who);
+    say();
+    b.addEventListener('click',function(){me.set(now?null:who);say();});
+  })();
+  </script>`;
+
 const TAB_JS = `<script>
   (function(){
     var set=document.querySelector('.ptabset');if(!set)return;
@@ -1636,12 +1652,12 @@ export async function onRequestGet({ params, env, request }) {
           <a class="pover" href="/leaderboard" style="--c:${overall.color}" title="${
             overall.name
           }, ${ordinal(m.rank)} of ${n(total)}"><span>${ordinal(m.rank)}<small>overall</small></span></a></div>
-        <div class="gcupbar">${METALS.map(
+        <div class="pcups"><div class="gcupbar">${METALS.map(
           ([k, label], i) =>
             `<span class="gcup ${k}" title="${label}"><span>${trophyGlyph()}${n(
               [m.platinum, m.gold, m.silver, m.bronze][i],
             )}</span></span>`,
-        ).join('')}</div>
+        ).join('')}</div><button type="button" class="gopt pme" id="pme" hidden><span></span></button></div>
       </div>
       <div class="ptwo"><div><b>${pct(m.completion)}</b><span>completion</span></div>
         <div><b>${n(m.completed)}<i>/${n(projects)}</i></b><span>games finished</span></div></div>
@@ -1673,7 +1689,7 @@ export async function onRequestGet({ params, env, request }) {
       )
       .join('\n    ')}
     </div>
-    ${TAB_JS}`;
+    ${TAB_JS}${meJs(whoIs(m, total))}`;
 
   return html(
     page({

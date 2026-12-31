@@ -1313,6 +1313,14 @@ test('a hostile name cannot break out of the script it travels in', async () => 
   assert.ok(!out.includes('</script><b>x'));
 });
 
+test('the page can be claimed on this device, and a hostile name cannot use that', async () => {
+  const { out } = await render('JFL__Leon');
+  assert.match(bodyOf(out), /<button type="button" class="gopt pme" id="pme" hidden>/, 'hidden without the script');
+  assert.match(out, /var who=\{"n":"JFL__Leon"/);
+  const bad = await render('x', '', { member: { ...MEMBER, psn_online_id: '</script><b>x' } });
+  assert.ok(!bad.out.includes('</script><b>x'));
+});
+
 test('a hunter is never offered as their own opponent', async () => {
   const body = bodyOf((await render('JFL__Leon')).out);
   const list = body.match(/var people=(\[.*?\]),q=/)[1];

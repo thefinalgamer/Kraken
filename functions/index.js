@@ -246,6 +246,7 @@ const whoAmI = (all, total, places) => `<section class="door">
       <div class="found" id="found" role="status" hidden></div>
       <template id="goarrow">${chevron('fwd')}</template>
       <div class="cuts">
+        <button type="button" class="cut go" id="thatsme" hidden><span>That's me</span></button>
         <a class="cut join" href="${esc(DISCORD)}" target="_blank" rel="noopener noreferrer"><span>Join on Discord</span></a>
         <a class="cut" href="/leaderboard"><span>Leaderboards</span></a>
       </div>
@@ -281,6 +282,12 @@ const HOME_JS = `(function(){
       el('span','','Join on Discord and find out where you land')),arrow());
   }
   if(q)fillIn(q,function(){return [].map.call(document.querySelectorAll('#hunters option'),function(o){return o.value;});});
+  var mine=document.getElementById('thatsme');
+  mine.addEventListener('click',function(){
+    var d=function(k){return shown.getAttribute('data-'+k)||'';};
+    me.set({n:shown.value,a:d('a'),r:d('r'),c:TIERS[d('t')].color});
+    mine.firstChild.textContent='You\u2019re set';
+  });
   if(f)f.addEventListener('submit',function(e){
     e.preventDefault();
     if(!q.value.trim()){out.hidden=true;return;}
@@ -292,6 +299,7 @@ const HOME_JS = `(function(){
     shown=hit;out.hidden=false;out.textContent='';
     if(hit)q.value=hit.value;
     out.appendChild(hit?answer(hit):miss(q.value.trim()));
+    var now=me.get();mine.hidden=!hit||!!now&&now.n===hit.value;mine.firstChild.textContent='That\u2019s me';
   });
   var stage=document.querySelector('.lvstage');
   if(!stage)return;

@@ -504,7 +504,7 @@ test('the arrows go both ways, and one stream gets none', async () => {
   assert.ok(!one.includes('class="lvgo'), 'nowhere to go');
 });
 
-test('the page carries one script, and it never writes a name as markup', async () => {
+test('the page carries two scripts, and it never writes a name as markup', async () => {
   /**
    * This page had none until the search and the tucked streams, both of which
    * Martin asked for and neither of which works without one. It is the same
@@ -512,9 +512,11 @@ test('the page carries one script, and it never writes a name as markup', async 
    */
   const { out } = await render({ live: manyLive(6) });
   const scripts = [...out.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  assert.equal(scripts.length, 1);
-  assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(scripts[0]));
-  new Function(scripts[0]); // parses
+  assert.equal(scripts.length, 2, 'who you are, in the header, and the search with the arrows');
+  for (const code of scripts) {
+    assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(code));
+    new Function(code); // parses
+  }
   assert.ok(!/onclick=/i.test(out), 'and nothing inline');
 });
 

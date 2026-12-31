@@ -32,6 +32,7 @@
 
 import {
   page, html, esc, n, pct, flag, ordinal, supporterStar, secureUrl, boardTabs, boardHead,
+  MINE_JS,
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
 
@@ -284,7 +285,8 @@ export async function onRequestGet({ env }) {
          Nothing earned before you did that can be counted, because PSN does not say what was
          on screen.
        </footer>
-       <script>${SORT_JS}</script>`
+       <script>${SORT_JS}
+${MINE_JS}</script>`
     : `<div class="board">
        ${boardHead('Streamers', 'Nobody on the board yet', { find: false })}
 

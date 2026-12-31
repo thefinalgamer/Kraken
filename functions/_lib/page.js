@@ -709,6 +709,32 @@ header.top nav .soon{color:var(--faint);cursor:default;opacity:.55}
   .mark img{width:57px;height:48px}
   .mark img.word{width:99px;height:32px}
 }
+/* All five links on one line on an ordinary phone. */
+@media (max-width:420px){
+  header.top nav{gap:8px 12px}
+  header.top nav a{font-size:14px}
+}
+
+/* WHO YOU ARE: picture, name and place, the same three slabs as a board row. */
+.mebox{display:flex;align-items:center;flex:none;height:52px;margin:0 7px 0 2px;overflow:hidden;transform:skewX(-14deg);
+  background:#1b4a43;color:var(--ink);text-decoration:none}
+.mebox[hidden]{display:none}
+.mebox:hover{background:#23655a}
+.mebox:focus-visible{outline:3px solid #fff;outline-offset:-3px}
+.mebox i{flex:none;width:58px;height:100%;overflow:hidden;background:#14252a}
+.mebox img{display:block;width:80px;height:80px;margin:-10px 0 0 -11px;object-fit:cover;transform:skewX(14deg)}
+.mebox b{padding:0 14px;font-size:15px;font-weight:700;white-space:nowrap;transform:skewX(14deg)}
+.mebox em{align-self:stretch;display:flex;align-items:center;padding:0 16px;color:#0c1618;box-shadow:-3px 0 0 var(--ground);
+  font:800 24px/1 "Saira Semi Condensed",Inter,sans-serif}
+.mebox em span{transform:skewX(14deg)}
+.known nav{margin-left:auto}
+@media (max-width:1100px) and (min-width:861px){ .mebox b{display:none} .mebox em{margin-left:3px} }
+@media (max-width:860px){
+  .known.topin{flex-direction:column;padding:16px}
+  .known nav{margin-left:0}
+  .mebox{height:44px;margin:0}
+  .mebox em{font-size:22px}
+}
 
 .tablewrap{overflow-x:auto;border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -839,8 +865,10 @@ tr.hit td:first-child{box-shadow:inset 3px 0 0 var(--kraken)}
 .slants td.tro{font-size:14px;color:#a9bcc0}
 /* Found by the search box: the bar lights up, the cap keeps its metal. */
 .slants tr.hit td,.slants tr.hit td:first-child{background:none;box-shadow:none}
-.slants tbody tr.hit::before,.slants tbody tr.hit:hover::before{background:#1d5a50}
-@media (max-width:960px){
+.slants tbody tr.hit::before,.slants tbody tr.hit:hover::before,
+.slants tbody tr.mine::before,.slants tbody tr.mine:hover::before{background:#1d5a50}
+.slants .pin tr{margin-bottom:14px}
+@media (max-width:1120px){
   .slants .hide-m{display:none}
   .slants{--cols:105px 40px minmax(0,1fr) 80px 96px 96px}
   .slants.onair{--cols:105px minmax(0,1fr) 100px 100px 90px 110px}
@@ -1843,6 +1871,7 @@ a.dt:focus-visible{outline:none}
 #found svg{flex:none;width:26px;height:26px;color:var(--kraken)}
 #found .miss .whom>b{white-space:normal;overflow-wrap:anywhere}
 .cuts{display:flex;justify-content:center;gap:3px;margin:20px 0 0}
+.cut[hidden],.gopt[hidden]{display:none}
 
 /* LIVE NOW, TUCKED LIKE THE CONSOLE TABS.
    One stream in front, the rest behind it on both sides, each a size down and
@@ -2037,6 +2066,8 @@ a.dt:focus-visible{outline:none}
   #found .at{padding:2px 7px;font-size:12px}
   #found svg{display:none}
   .cuts .cut{flex:1;padding:0 8px}
+  .cuts{flex-wrap:wrap}
+  .cuts #thatsme{flex:1 1 100%}
   .lvstage{height:238px;margin:0 -12px}
   .lv{width:300px;margin-left:-150px}
   .lv .shot{height:169px}
@@ -2630,6 +2661,13 @@ footer b{color:var(--soft);font-weight:500}
 .pover small,.pranks small{font-size:20px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
 .pover:hover,.pranks a:hover{filter:brightness(1.12)}
 .pover:focus-visible,.pranks a:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+.pcups{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px}
+.pme{border:0;cursor:pointer;height:44px;color:#7fe3cf}
+/* On your own page it is only there for the day you need it, so it keeps quiet. */
+.pme.quiet{height:44px;padding:0 6px;background:none;transform:none;color:#8fa6ab;font:400 14px/1 Inter,system-ui,sans-serif;
+  letter-spacing:0;text-transform:none;text-decoration:underline;text-underline-offset:3px}
+.pme.quiet>span{transform:none}
+.pme.quiet:hover{color:var(--ink);background:none}
 .ptwo{flex:none;display:flex;flex-direction:column;justify-content:center;gap:26px;text-align:right}
 .ptwo b{display:block;font:800 50px/.9 "Saira Semi Condensed",Inter,sans-serif}
 .ptwo b i{font-style:normal;color:#a9bcc0}
@@ -2862,6 +2900,9 @@ footer b{color:var(--soft);font-weight:500}
   .pwho .gcup{flex:1 1 auto;padding:0 6px;justify-content:center;height:42px;font-size:19px}
   .pwho .gcup>span{gap:5px}
   .pwho .gcup svg{width:16px;height:16px}
+  .pcups{display:contents}
+  .pme{grid-column:1/3;margin:14px 6px 0 -14px}
+  .pme.quiet{justify-self:start;margin:6px 0 -16px -28px}
   .ptwo{grid-column:1/3;margin:22px 0 0 -22px;gap:36px}
   .ptwo b{font-size:38px}
   .ptwo span{font-size:14px;margin-top:6px}
@@ -3125,7 +3166,7 @@ export const boardFind = () => `<div class="findbox">
   var f=document.querySelector('.boardfind'),q=document.getElementById('bfq'),
       note=document.getElementById('bfnote');
   if(!f)return;
-  function rows(){return Array.prototype.slice.call(document.querySelectorAll('table tbody tr'));}
+  function rows(){return Array.prototype.slice.call(document.querySelectorAll('table tbody:not(.pin) tr'));}
   function nameOf(tr){var a=tr.querySelector('.name a');return a?a.textContent.trim():'';}
   fillIn(q,function(){return rows().map(nameOf);});
   function find(){
@@ -3148,6 +3189,65 @@ export const boardFind = () => `<div class="findbox">
   f.addEventListener('submit',function(e){e.preventDefault();find();});
 })();
 </script>`;
+
+/**
+ * WHO IS READING THIS. A name kept on this device, and nothing more than that.
+ *
+ * There is no login and this is not one. Martin: "things are done or set up inside
+ * discord me picking someone elses stuff doesnt mean i can change stuff so thats fine".
+ * It decides whose name sits in the header and whose row is lit, and that is all.
+ *
+ * It sits straight after the header so the box is there before anything is painted,
+ * drawn from what was last known. Then it asks for the current place, at most once every
+ * ten minutes. Browser storage can be missing or refuse, so every touch of it is wrapped
+ * and the page simply carries on without a name.
+ *
+ * textContent throughout: a name is only ever text.
+ */
+export const ME_JS = `(function(){
+    var KEY='pi-me',box=document.getElementById('mebox'),top=box.parentNode;
+    function get(){try{var x=JSON.parse(localStorage.getItem(KEY));return x&&x.n?x:null;}catch(e){return null;}}
+    function draw(){
+      var x=get();box.textContent='';box.hidden=!x;top.classList.toggle('known',!!x);
+      if(!x)return;
+      var pic=document.createElement('i'),name=document.createElement('b'),place=document.createElement('em'),
+          at=document.createElement('span'),img;
+      if(x.a){img=document.createElement('img');img.alt='';img.src=x.a;pic.appendChild(img);}
+      name.textContent=x.n;at.textContent=x.r;place.appendChild(at);place.style.background=x.c;
+      box.appendChild(pic);box.appendChild(name);box.appendChild(place);
+      box.href='/hunter/'+encodeURIComponent(x.n);box.setAttribute('aria-label',x.n+', '+x.r+' overall. Your page');
+    }
+    function set(x){
+      try{if(x){x.t=Date.now();localStorage.setItem(KEY,JSON.stringify(x));}else localStorage.removeItem(KEY);}catch(e){}
+      draw();
+    }
+    window.me={get:get,set:set};
+    draw();
+    var x=get();
+    if(x&&Date.now()-(x.t||0)>6e5)fetch('/api/me/'+encodeURIComponent(x.n)).then(function(r){
+      if(r.ok)return r.json().then(function(y){var now=get();if(now&&now.n===x.n)set(y);});
+      if(r.status===404)set(null);
+    }).catch(function(){});
+  })();`;
+
+/**
+ * Your row on a board: lit where it stands, and a copy at the top when it is far enough
+ * down that you would have to go looking. The copy goes in a body of its own, after the
+ * sort has taken hold of the real one, so sorting and searching never see it.
+ */
+export const MINE_JS = `(function(){
+    var x=window.me&&me.get(),table=document.querySelector('.slants table');
+    if(!x||!table)return;
+    var rows=[].slice.call(table.tBodies[0].rows),at=-1;
+    rows.forEach(function(tr,i){var a=tr.querySelector('.name a');if(a&&a.textContent.trim()===x.n)at=i;});
+    if(at<0)return;
+    rows[at].classList.add('mine');
+    if(at<6)return;
+    var pin=document.createElement('tbody'),copy=rows[at].cloneNode(true);
+    pin.className='pin';pin.setAttribute('aria-hidden','true');
+    [].forEach.call(copy.querySelectorAll('a'),function(a){a.tabIndex=-1;});
+    pin.appendChild(copy);table.insertBefore(pin,table.tBodies[0]);
+  })();`;
 
 /** The top of every board. `sub` is markup, built by the caller from numbers. */
 export const boardHead = (title, sub, { find = true } = {}) =>
@@ -3284,8 +3384,10 @@ ${motes()}
   <div class="topin">
     <a class="mark" href="/" aria-label="Platinum Intel home"><img src="/logo-mark.png" alt="" width="69" height="58"><img class="word" src="/logo-word.png" alt="" width="118" height="38"></a>
     <nav>${navLinks(NAV, here)}</nav>
+    <a class="mebox" id="mebox" hidden></a>
   </div>
 </header>
+<script>${ME_JS}</script>
 <div class="wrap">
   ${body}
   ${alive ? keepItAlive() : ''}

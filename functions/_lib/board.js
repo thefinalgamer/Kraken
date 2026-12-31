@@ -10,8 +10,16 @@
  */
 
 import {
-  esc, n, pct, flag, tierFor, TIER, ordinal, supporterStar, secureUrl, BOARDS,
+  esc, n, pct, flag, tierFor, TIER, ordinal, supporterStar, secureUrl, BOARDS, MINE_JS,
 } from './page.js';
+
+/** Name, picture, place and colour: the four things the header draws. */
+export const whoIs = (m, total) => ({
+  n: m.psn_online_id,
+  a: secureUrl(m.avatar_url) || '',
+  r: ordinal(m.rank),
+  c: TIER[tierFor(m.rank, total)].color,
+});
 
 /** ▲ 3 / ▼ 2 / a dot, since the last time ranks were recomputed. */
 function movement(rank, prev) {
@@ -112,4 +120,5 @@ export const boardTable = (rows, label = '') => `<div class="tablewrap slants">
     <tbody role="rowgroup">${rows.map((m) => row(m, rows.length)).join('')}</tbody>
   </table>
 </div>
-<script>${SORT_JS}</script>`;
+<script>${SORT_JS}
+${MINE_JS}</script>`;

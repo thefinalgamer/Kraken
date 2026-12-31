@@ -29,6 +29,18 @@ test('a wrong address gets a page, still says 404, and leads somewhere', async (
   assert.match(out, /action="\/leaderboard" role="search">\s*<input type="text" name="find"/);
 });
 
+test('the homepage is never the 404 page', async () => {
+  // Cloudflare sends "/" to the catch-all, not to index.js. It took the front page down once.
+  const st = { all: async () => ({ results: [] }), first: async () => null };
+  const res = await catchAll.onRequestGet({
+    request: new Request('https://x.test/?x=1'), next: async () => new Response('', { status: 404 }),
+    env: { DB: { prepare: () => ({ ...st, bind: () => st }) } }, params: {},
+  });
+  const out = await res.text();
+  assert.equal(res.status, 200);
+  assert.ok(out.includes('Where do <em>you</em> rank?') && !out.includes('Nothing here'));
+});
+
 test('a real file is handed over untouched', async () => {
   const file = new Response('PNG', { status: 200 });
   assert.equal((await visit('/new-picture.png', file)).out, 'PNG');

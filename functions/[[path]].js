@@ -13,8 +13,16 @@
  * neither is ever given a web page.
  */
 import { page, html, lost } from './_lib/page.js';
+import { onRequestGet as home } from './index.js';
 
-export async function onRequestGet({ request, next }) {
+export async function onRequestGet(context) {
+  const { request, next } = context;
+  /**
+   * THE FRONT DOOR COMES THROUGH HERE TOO. Cloudflare gives "/" to this file ahead of
+   * index.js, and next() does not go on to it. On 31 December that put the 404 page on
+   * the homepage. test/lost.test.mjs holds this.
+   */
+  if (new URL(request.url).pathname === '/') return home(context);
   const res = await next();
   if (res.status !== 404 || /^\/(?:api|overlay)(?:\/|$)/.test(new URL(request.url).pathname)) return res;
   return html(

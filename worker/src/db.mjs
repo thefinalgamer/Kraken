@@ -66,9 +66,9 @@ export const neighbours = (env, rank, spread = 2) =>
  * The stamp of somebody's saved picture (047), or null. It starts with the rank and points
  * that were drawn on it, which is how /rank knows whether it is still true.
  */
-export const linkCard = async (env, account) => {
+export const linkCard = async (env, account, kind = 'hunter') => {
   try {
-    return (await first(env, "SELECT stamp FROM link_cards WHERE key = 'hunter:' || ?", [account]))?.stamp ?? null;
+    return (await first(env, 'SELECT stamp FROM link_cards WHERE key = ?', [`${kind}:${account}`]))?.stamp ?? null;
   } catch {
     return null;
   }
@@ -226,6 +226,7 @@ export async function unlinkMember(env, discordId) {
   await optional('DELETE FROM member_consoles WHERE psn_account_id = ?');
   // The picture on a link to their page (047).
   await optional("DELETE FROM link_cards WHERE key = 'hunter:' || ?");
+  await optional("DELETE FROM link_cards WHERE key = 'profile:' || ?");
 
   await env.DB.batch([
     env.DB.prepare(
@@ -1221,7 +1222,7 @@ export const bestGame = (env, accountId) =>
 export const recentlyFinished = (env, accountId, limit = 3) =>
   all(
     env,
-    `SELECT g.title, mg.last_played_at
+    `SELECT g.title, g.platform, mg.last_played_at
        FROM member_games mg JOIN games g ON g.np_comm_id = mg.np_comm_id
       WHERE mg.psn_account_id = ? AND mg.progress = 100
       ORDER BY mg.last_played_at DESC LIMIT ?`,

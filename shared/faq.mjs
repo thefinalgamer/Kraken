@@ -178,7 +178,7 @@ export const FAQ = [
       'difficulty ranking every time.\n\n' +
       '**Commands**\n' +
       '`/rank` - where you are, and who you are chasing\n' +
-      '`/leaderboard` - the five either side of you\n' +
+      '`/leaderboard` - find yourself on the board\n' +
       '`/backlog` - what to play next, ranked by what finishing it is worth\n' +
       '`/game` - what any game is worth, and who here has played it\n' +
       '`/contested` - what we are all still stuck on, and paying the most for right now\n' +

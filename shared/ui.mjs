@@ -301,7 +301,8 @@ export const signed = (value, suffix = '') => {
  * own card. Always erring a hundredth low is the harmless direction: nobody
  * has ever complained about being under-credited by 0.01%.
  */
-export const pct = (value) => `${(Math.floor(Number(value ?? 0) * 100) / 100).toFixed(2)}%`;
+/* The tiny extra is because 71.21 * 100 is 7120.999, which read as 71.20. */
+export const pct = (value) => `${(Math.floor(Number(value ?? 0) * 100 + 1e-6) / 100).toFixed(2)}%`;
 
 /**
  * "-> 92% pays next", or nothing at all when there is nothing to reach.
@@ -527,6 +528,24 @@ export function rankPicture(m, { total = 0, above = null, below = null, stamp = 
     text(`${lines.join('\n')}${nextPayout(m)}\n-# ${pct(m.completion)} complete${seen ? ` · ${seen}` : ''}`),
   ];
 }
+
+/** Their own row on the website's leaderboard, lit up, with everybody near them around it. */
+export const nearButton = (name, label = "Who's near me") =>
+  linkButton(label, `https://platinumintel.co.uk/leaderboard?find=${encodeURIComponent(name)}`);
+
+/** View profile as a picture, while it still agrees with the board. See rankPicture(). */
+export function profilePicture(m, { total = 0, stamp = null } = {}) {
+  if (!m?.rank || !String(stamp ?? '').startsWith(`${m.rank}-${m.points}-`)) return null;
+  return picture(
+    `https://platinumintel.co.uk/card/profile/${encodeURIComponent(m.psn_online_id)}.jpg?v=${encodeURIComponent(stamp)}`,
+    `${m.psn_online_id}, ${ordinal(m.rank)} of ${n(total)} with ${n(m.points)} points. ${n(m.platinum)} platinums, ` +
+      `${pct(m.completion)} complete, ${n(m.completed)} of ${n(m.projects)} games finished` +
+      (m.rarest_name ? `. Rarest trophy ${m.rarest_name}, ${pct(m.rarest_rate)}` : ''),
+  );
+}
+
+/** The strip at the top of a private /update reply while it waits: now, first or queue. */
+export const waitingPicture = (kind, words) => picture(`https://platinumintel.co.uk/wait-${kind}.jpg`, words);
 
 /**
  * The leaderboard as a MONOSPACE TABLE rather than a stack of cards.

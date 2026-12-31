@@ -38,7 +38,7 @@ import {
 } from '../shared/on-stream.mjs';
 import { settleLocalRarity } from './lib/settle.mjs';
 import { settleConsoles } from './lib/consoles.mjs';
-import { drawCards, drawBoard, drawUpdate, drawGame } from './lib/cards.mjs';
+import { drawCards, drawProfiles, drawBoard, drawUpdate, drawGame } from './lib/cards.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { titleProgress } from './lib/progress.mjs';
 import { searchKey } from '../shared/search.mjs';
@@ -438,10 +438,12 @@ async function main() {
      * and up to a dozen people they moved past. Any more than that are caught up tonight.
      */
     try {
-      await drawCards(db, {
+      const who = {
         accountId: member.psn_account_id,
         moved: movements.slice(0, 12).map((mv) => mv.onlineId),
-      });
+      };
+      await drawCards(db, who);
+      await drawProfiles(db, who);
     } catch (err) {
       console.error('Could not draw their link picture (the scan is saved):', err?.message ?? err);
     }

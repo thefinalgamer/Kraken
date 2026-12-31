@@ -28,6 +28,7 @@ import {
   digestBlocks,
   selectMenu,
   linkButton,
+  button,
   separator,
   section,
   thumbnail,
@@ -281,7 +282,7 @@ export async function postUpdateResult({ member, result, interactionToken, draw 
   // Then a private nudge back to whoever ran it. Best-effort: the scan is
   // finished and saved, and a Discord hiccup here must not fail the job.
   if (interactionToken) {
-    await pointAtUpdates(interactionToken, member, result, msg).catch((err) =>
+    await pointAtUpdates(interactionToken, member, result, msg, pic).catch((err) =>
       console.error('Could not update the private reply:', err.message),
     );
   }
@@ -289,12 +290,13 @@ export async function postUpdateResult({ member, result, interactionToken, draw 
 }
 
 /**
- * Edit the member's own (private) /update reply into a short pointer.
+ * Turn the member's own (private) /update reply into their result: the same picture that
+ * went to #updates, and the way to the breakdown. Without a picture, a short pointer.
  *
  * A channel mention rather than a message link, because that needs no guild id
  * and Discord renders it as a proper clickable channel either way.
  */
-async function pointAtUpdates(interactionToken, member, result, msg) {
+async function pointAtUpdates(interactionToken, member, result, msg, pic = null) {
   const net = result.delta?.net ?? 0;
   const sign = net >= 0 ? '+' : '';
   const line =
@@ -304,10 +306,28 @@ async function pointAtUpdates(interactionToken, member, result, msg) {
     `.\n\nThe full card is in <#${env.DISCORD_UPDATES_CHANNEL_ID}>` +
     (msg?.id ? '. Click through for the breakdown and changelog.' : '.');
 
-  await rest(
-    `/webhooks/${env.DISCORD_APPLICATION_ID}/${interactionToken}/messages/@original`,
-    { method: 'PATCH', body: message([container([text(line)], COLOR.green)]), useBotToken: false },
-  );
+  const path = `/webhooks/${env.DISCORD_APPLICATION_ID}/${interactionToken}/messages/@original`;
+  if (pic?.jpg) {
+    try {
+      const breakdown = msg?.id && env.DISCORD_GUILD_ID
+        ? [linkButton('See the breakdown', `https://discord.com/channels/${env.DISCORD_GUILD_ID}/${env.DISCORD_UPDATES_CHANNEL_ID}/${msg.id}`)]
+        : [];
+      return await rest(path, {
+        method: 'PATCH',
+        body: message([
+          picture('attachment://card.jpg', pic.alt),
+          row(...breakdown, button('My rank', `rank:${member.discord_id}`)),
+        ]),
+        file: { name: 'card.jpg', bytes: pic.jpg },
+        useBotToken: false,
+      });
+    } catch (err) {
+      console.error(`The private picture was refused, sending the words: ${err.message}`);
+    }
+  }
+  return rest(path, {
+    method: 'PATCH', body: { ...message([container([text(line)], COLOR.green)]), attachments: [] }, useBotToken: false,
+  });
 }
 
 /**

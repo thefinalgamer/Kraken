@@ -21,7 +21,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { hunterCard, closingCard, updateCard, gameCard, contestedCard, boardCards, homeCard, weekCard, LOOK } from '../../shared/cards.mjs';
+import { hunterCard, closingCard, updateCard, gameCard, contestedCard, boardCards, homeCard, weekCard, profileCard, consolesOf, LOOK } from '../../shared/cards.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
 import { LIVE_CUPS_SQL } from '../../shared/on-stream.mjs';
 import { daysLeft } from '../../shared/closing.mjs';
@@ -91,9 +91,65 @@ export async function wantedCards(db, { accountId = null, moved = [], now = Date
   return cards;
 }
 
+const PLAYED_SQL = (which) => `
+  SELECT g.title, g.platform, g.icon_url, mg.points
+    FROM member_games mg JOIN games g ON g.np_comm_id = mg.np_comm_id
+   WHERE mg.psn_account_id = ? AND ${which}`;
+const BEST_SQL = PLAYED_SQL('mg.points > 0 ORDER BY mg.points DESC LIMIT 1');
+const LAST_SQL = PLAYED_SQL('mg.progress = 100 ORDER BY mg.last_played_at DESC LIMIT 12');
+const RAREST_SQL = PLAYED_SQL('g.title = ? LIMIT 1');
+
+/**
+ * The tall picture for View profile, one for every ranked hunter. Same rules as the ones
+ * above, and the same stamp, so the bot can tell whether it still agrees with the board.
+ *
+ * ONE COVER PER GAME. Somebody who finishes the PS5 and the PS4 version together was
+ * filling two of the three places with it.
+ */
+export async function wantedProfiles(db, { accountId = null, moved = [] } = {}) {
+  const hunters = await db.query(`
+    SELECT psn_account_id, psn_online_id, avatar_url, rank, points, platinum, gold, silver, bronze,
+           completion, completed, projects, rarest_name, rarest_rate, rarest_game
+      FROM members
+     WHERE rank IS NOT NULL AND last_update_at IS NOT NULL
+     ORDER BY rank`);
+  const cards = [];
+  for (const m of hunters) {
+    if (accountId && m.psn_account_id !== accountId && !moved.includes(m.psn_online_id)) continue;
+    const id = m.psn_account_id;
+    const best = await db.one(BEST_SQL, [id]);
+    const rarest = m.rarest_name ? await db.one(RAREST_SQL, [id, m.rarest_game]) : null;
+    const last = new Map();
+    for (const g of await db.query(LAST_SQL, [id])) {
+      const on = last.get(g.title) ?? { icon_url: g.icon_url, on: [] };
+      on.on.push(consolesOf(g.platform));
+      last.set(g.title, on);
+    }
+    const games = [...last.values()].slice(0, 3).map((g) => ({ icon_url: g.icon_url, console: [...new Set(g.on)].join(' + ') }));
+    cards.push({
+      key: `profile:${id}`,
+      name: `${m.psn_online_id}'s profile`,
+      picture: m.avatar_url,
+      also: [rarest?.icon_url, best?.icon_url, ...games.map((g) => g.icon_url)],
+      stamp: `${m.rank}-${m.points}-${stampOf([m, hunters.length, best, rarest?.icon_url, games])}`,
+      html: (assets, [rare, top, ...covers]) =>
+        profileCard({ ...m, art: assets.picture }, hunters.length, {
+          rarest: m.rarest_name ? { title: m.rarest_name, rate: m.rarest_rate, art: rare } : null,
+          best: best && { title: best.title, points: best.points, art: top },
+          last: games.map((g, i) => ({ ...g, art: covers[i] })),
+        }, assets),
+    });
+  }
+  return cards;
+}
+
+/** Draws whichever of those changed. */
+export const drawProfiles = (db, opts = {}) => drawCards(db, { ...opts, want: wantedProfiles, mine: PROFILES });
+const PROFILES = (key) => key.startsWith('profile:');
+
 const dataUrl = (bytes, type) => `data:${type};base64,${Buffer.from(bytes).toString('base64')}`;
 
-async function siteAssets() {
+export async function siteAssets() {
   const file = (name) => readFile(new URL(`../../public/${name}`, import.meta.url));
   return {
     font: dataUrl(await file('fonts/saira-semi-condensed-latin-800-normal.woff2'), 'font/woff2'),
@@ -152,11 +208,14 @@ const SAVE_SQL = `
  * @returns {Promise<{drawn: number, same: number, failed: number, removed: number}>}
  */
 export async function drawCards(db, opts = {}) {
-  const { accountId = null, log = console.log, shoot = photograph, getPicture = fetchPicture } = opts;
+  const {
+    accountId = null, log = console.log, shoot = photograph, getPicture = fetchPicture,
+    want = wantedCards, mine = (key) => !PROFILES(key),
+  } = opts;
   const out = { drawn: 0, same: 0, failed: 0, removed: 0 };
 
   const have = new Map((await db.query('SELECT key, stamp FROM link_cards')).map((r) => [r.key, r.stamp]));
-  const cards = await wantedCards(db, opts);
+  const cards = await want(db, opts);
   const assets = await siteAssets();
 
   for (const card of cards) {
@@ -168,14 +227,17 @@ export async function drawCards(db, opts = {}) {
       /* PlayStation's picture servers have bad minutes. Keep a good old picture over a new
          one with a hole in it, and mark a first one so that tomorrow has another go. */
       let picture = null;
+      let covers = [];
       let { stamp } = card;
       try {
         picture = await getPicture(card.picture);
+        covers = await Promise.all((card.also ?? []).map((url) => getPicture(url)));
       } catch (err) {
         if (have.has(card.key) && !have.get(card.key).endsWith('x')) throw err;
         stamp += 'x';
       }
-      const jpg = await shoot(card.html({ ...assets, picture }));
+      const page = card.html({ ...assets, picture }, covers);
+      const jpg = page.html ? await shoot(page.html, { width: page.width, height: page.height }) : await shoot(page);
       await db.run(SAVE_SQL, [card.key, stamp, Buffer.from(jpg).toString('base64'), Date.now()]);
       out.drawn += 1;
     } catch (err) {
@@ -190,7 +252,7 @@ export async function drawCards(db, opts = {}) {
   if (!accountId) {
     const wanted = new Set(cards.map((c) => c.key));
     for (const key of have.keys()) {
-      if (wanted.has(key)) continue;
+      if (wanted.has(key) || !mine(key)) continue;
       await db.run('DELETE FROM link_cards WHERE key = ?', [key]);
       out.removed += 1;
     }

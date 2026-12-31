@@ -17,7 +17,7 @@ import { checkLive, channelId, lookupChannels } from './twitch.mjs';
 import { pollMember } from './live.mjs';
 import {
   message, container, text, section, thumbnail, row, button, linkButton, separator,
-  memberCard, boardBlocks, rivalBlocks, contestedBlocks, configureEmoji, selectMenu, COLOR, STYLE, n, pct,
+  memberCard, nearButton, profilePicture, waitingPicture, rivalBlocks, contestedBlocks, configureEmoji, selectMenu, COLOR, STYLE, n, pct,
   ordinal, trophyLine, rankPicture, FALLBACK_AVATAR, TIERS, tierFor, md, clockMark,
 } from '../../shared/ui.mjs';
 import { supporterTier } from '../../shared/supporter.mjs';
@@ -182,7 +182,7 @@ async function handleCommand(interaction, env, ctx) {
     case 'faq':        return faq(env);
     case 'update':     return runUpdate(interaction, env, ctx, userId);
     case 'rank':       return rank(env, opt('member') ?? userId);
-    case 'leaderboard':return leaderboard(env, 'me', userId);
+    case 'leaderboard':return leaderboard(env, userId);
     case 'game':       return game(env, opt('title'), userId);
     case 'backlog':    return backlog(env, userId, opt('sort') ?? 'value');
     case 'contested':  return contested(env);
@@ -2206,12 +2206,11 @@ async function runUpdate(interaction, env, ctx, userId) {
     (s) => s.psn_online_id !== member.psn_online_id && Boolean(s.first_scan) === firstScan,
   );
 
+  let kind = firstScan ? 'first' : 'now';
   let body = firstScan
-    ? `## ${md(member.psn_online_id)} first scan queued\n\n` +
-      `This one reads your whole library, so it takes a while. Anything from a few ` +
-      `minutes to a couple of hours if you own thousands of games. Every update after ` +
-      `this is two or three minutes.\n\nYou can close Discord; it carries on without you.`
-    : `## ${md(member.psn_online_id)} update queued\n\nScanning PSN now. This message will fill itself in.`;
+    ? 'This one takes a while: a few minutes, or a couple of hours if you own thousands of games. ' +
+      'You can close Discord, it carries on without you.'
+    : 'Your results show up here when it is done.';
 
   if (active.length) {
     const ahead = active[0];
@@ -2226,26 +2225,23 @@ async function runUpdate(interaction, env, ctx, userId) {
     // First scans are the long ones; repeat updates are 2-4 minutes.
     const eta = position * (firstScan ? 25 : 3);
 
+    kind = 'queue';
     body =
-      `## ${md(member.psn_online_id)} update queued\n\n` +
-      `**${md(ahead.psn_online_id)}** is scanning right now - ${mins} minute${mins === 1 ? '' : 's'} in.\n\n` +
-      (position > 1
-        ? `You're **${ordinal(position)}** in the ${firstScan ? 'first-scan ' : ''}queue, so roughly ` +
-          `**${eta} minutes**${firstScan ? '. Big libraries take longer' : ''}.\n\n`
-        : `You're next.\n\n`) +
-      `This message will fill itself in when it's your turn. Nothing's broken. Scans run one ` +
-      `at a time so nobody trips PlayStation's rate limit. ` +
+      `You're **${ordinal(position)}** in line, roughly **${eta} minutes**.\n` +
+      `**${md(ahead.psn_online_id)}** is scanning now, ${mins} minute${mins === 1 ? '' : 's'} in.\n` +
       (firstScan
-        ? 'First scans have their own queue, so you are not stuck behind anyone doing a quick refresh.'
-        : 'Quick refreshes have their own queue, so you are never stuck behind somebody\'s first scan.');
+        ? '-# This is your first scan, so it is a long one. You can close Discord.'
+        : // Discord only lets a reply be changed for fifteen minutes.
+          eta > 10
+          ? '-# Your results will be in the updates channel.'
+          : '-# Your results show up here when it is your turn.');
   }
 
   // Private, wherever they ran it. The finished card goes to #updates instead —
   // so someone hammering /update in #general fills #updates, not the channel
   // people are trying to talk in.
-  return reply([container([text(body)], active.length ? COLOR.orange : COLOR.grey)], {
-    ephemeral: true,
-  });
+  const said = { now: 'Scanning your trophies', first: 'Your first scan', queue: 'You are in the queue' }[kind];
+  return reply([waitingPicture(kind, said), text(body)], { ephemeral: true });
 }
 
 /**
@@ -2315,7 +2311,7 @@ async function rank(env, target) {
   // it said "5 hunters" — and fed a wrong total into the tier boundaries.
   const total = await db.rankedCount(env);
   const buttons = [
-    button('Who\'s near me', 'lb:me'),
+    nearButton(member.psn_online_id),
     button('Refresh my stats', 'do:update', STYLE.PRIMARY),
     button('Share to channel', `share:rank:${target}`, STYLE.SECONDARY),
   ];
@@ -2374,51 +2370,33 @@ function faq(env) {
 }
 
 /**
- * Who is near you.
+ * Where you are on the board: a way to it, rather than a copy of part of it.
  *
- * NOT a copy of the board. The full ranking lives in #leaderboard, edits itself
- * in place and shows everybody — so repeating it here paginated was answering a
- * question nobody was asking. What you actually want mid-conversation is the
- * five people you are chasing and the five closing on you.
+ * This used to print the five either side. Martin took it out once the website could open
+ * on your own row, because every name wrapped and the site is always right. /rank still says
+ * who is just ahead and just behind.
  *
- * Ephemeral, like everything except the board itself, with a link to hand you
- * back to the real thing.
+ * Buttons on messages from before that still call it, whoever's they are.
  */
-async function leaderboard(env, mode, viewerId) {
+async function leaderboard(env, viewerId) {
   const total = await db.rankedCount(env);
   if (!total) return errorReply('Nobody is on the board yet.');
-
   const me = await db.memberByDiscordId(env, viewerId);
-  const myRank = me?.rank ?? null;
-
-  // Centre the window, then pull it back inside the board so you always get a
-  // full eleven where there are eleven to give — otherwise being 2nd or last
-  // shows you a stub.
-  const wanted = mode === 'top' || !myRank ? 6 : myRank;
-  const centre = Math.min(Math.max(6, wanted), Math.max(6, total - 5));
-  const rows = await db.neighbours(env, centre, 5);
-
-  const openBoard =
-    env.DISCORD_GUILD_ID && env.DISCORD_LEADERBOARD_CHANNEL_ID
-      ? [linkButton(
-          'Open #leaderboard',
-          `https://discord.com/channels/${env.DISCORD_GUILD_ID}/${env.DISCORD_LEADERBOARD_CHANNEL_ID}`,
-        )]
-      : [];
-
-  const heading =
-    mode === 'top' || !myRank
-      ? `# Top of the board\n-# ${n(total)} hunters · rarity points × completion`
-      : `# Around you\n-# ${ordinal(myRank)} of ${n(total)} · five either side`;
 
   return reply(
     [
-      text(heading),
-      ...boardBlocks(rows, { total, viewerId }),
+      text(me?.rank ? `You are **${ordinal(me.rank)}** of ${n(total)}.` : `**${n(total)}** hunters on the board.`),
       row(
-        button('Top of the board', 'lb:top', STYLE.SECONDARY),
-        ...(myRank ? [button('Around me', 'lb:me', STYLE.PRIMARY)] : []),
-        ...openBoard,
+        me?.rank
+          ? nearButton(me.psn_online_id, 'Find me')
+          : linkButton('Open the board', 'https://platinumintel.co.uk/leaderboard'),
+        ...(env.DISCORD_GUILD_ID && env.DISCORD_LEADERBOARD_CHANNEL_ID
+          ? [linkButton(
+              '#leaderboard',
+              `https://discord.com/channels/${env.DISCORD_GUILD_ID}/${env.DISCORD_LEADERBOARD_CHANNEL_ID}`,
+            )]
+          : []),
+        ...(me?.rank ? [button('My rank', `rank:${viewerId}`)] : []),
       ),
     ],
     { ephemeral: true },
@@ -2767,24 +2745,8 @@ async function backlog(env, userId, sort) {
   );
 }
 
-/**
- * A member's profile — the stuff that doesn't fit on a leaderboard row.
- *
- * Used to just re-render /rank, which was pointless when you had clicked it
- * FROM /rank. What people actually want to know about somebody is not their
- * position, which they can already see, but what they have done: the rarest
- * thing they own, their best game, what they have been finishing lately.
- *
- * And when you look at someone else, the most useful section is the last one —
- * games you BOTH own where they are further ahead. That turns "they are better
- * than me" into "here are four games where they know something I don't", which
- * is the seed of the co-op idea.
- */
-async function profile(env, targetId, viewerId) {
-  const m = await db.memberByDiscordId(env, targetId);
-  if (!m) return errorReply('That member is not on the board yet.');
-
-  const total = await db.rankedCount(env);
+/** The profile in words, for when there is no picture or it no longer agrees with the board. */
+async function profileWords(env, m, total) {
   const tier = TIERS[tierFor(m.rank, total)];
   const [best, finished] = await Promise.all([
     db.bestGame(env, m.psn_account_id),
@@ -2832,11 +2794,34 @@ async function profile(env, targetId, viewerId) {
   if (finished.length) {
     blocks.push(
       container(
-        [text(`### Recently finished\n${finished.map((f) => `✅ ${f.title}`).join('\n')}`)],
+        [text(`### Recently finished\n${finished.map((f) => `✅ ${f.title}${f.platform ? ` · ${f.platform.replace(/,/g, ' / ')}` : ''}`).join('\n')}`)],
         COLOR.green,
       ),
     );
   }
+  return blocks;
+}
+
+/**
+ * A member's profile — the stuff that doesn't fit on a leaderboard row.
+ *
+ * Used to just re-render /rank, which was pointless when you had clicked it
+ * FROM /rank. What people actually want to know about somebody is not their
+ * position, which they can already see, but what they have done: the rarest
+ * thing they own, their best game, what they have been finishing lately.
+ *
+ * And when you look at someone else, the most useful section is the last one —
+ * games you BOTH own where they are further ahead. That turns "they are better
+ * than me" into "here are four games where they know something I don't", which
+ * is the seed of the co-op idea.
+ */
+async function profile(env, targetId, viewerId) {
+  const m = await db.memberByDiscordId(env, targetId);
+  if (!m) return errorReply('That member is not on the board yet.');
+
+  const total = await db.rankedCount(env);
+  const pic = profilePicture(m, { total, stamp: await db.linkCard(env, m.psn_account_id, 'profile') });
+  const blocks = pic ? [pic] : await profileWords(env, m, total);
 
   // Only when looking at somebody else, and only if you actually overlap.
   if (viewerId && viewerId !== targetId) {
@@ -2862,7 +2847,11 @@ async function profile(env, targetId, viewerId) {
   }
 
   blocks.push(
-    row(button('Their rank', `rank:${targetId}`), button('Who\'s near me', 'lb:me')),
+    row(
+      button(viewerId === targetId ? 'My rank' : 'Their rank', `rank:${targetId}`),
+      nearButton(m.psn_online_id, viewerId === targetId ? "Who's near me" : "Who's near them"),
+      linkButton('Full page', `https://platinumintel.co.uk/hunter/${encodeURIComponent(m.psn_online_id)}`),
+    ),
   );
 
   return reply(blocks, { ephemeral: true });
@@ -2887,12 +2876,7 @@ async function handleComponent(interaction, env, ctx) {
       return reply([container([text(body)], COLOR.blurple)], { ephemeral: true });
     }
     case 'lb':
-      // 'top' or anything else means the head of the board; 'me' re-centres on
-      // the caller. Older buttons carried a page number, which now harmlessly
-      // falls through to the top.
-      return {
-        ...update((await leaderboard(env, arg === 'me' ? 'me' : 'top', userId)).data.components),
-      };
+      return leaderboard(env, userId);
     case 'bl':
       return { ...update((await backlog(env, userId, arg)).data.components) };
     case 'profile':

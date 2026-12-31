@@ -105,6 +105,7 @@ test('it is ONE batch, so a failure halfway cannot half-delete somebody', async 
     'DELETE FROM vote_backlog WHERE psn_account_id = ?',
     'DELETE FROM member_consoles WHERE psn_account_id = ?',
     "DELETE FROM link_cards WHERE key = 'hunter:' || ?",
+    "DELETE FROM link_cards WHERE key = 'profile:' || ?",
   ]);
 });
 

@@ -174,7 +174,7 @@ const gained = (by) => {
     .map((k) => `<span style="color:${METAL[k]}">${CUP}${signed(Number(by[k]))}</span>`)
     .join('')}</p>`;
 };
-const floorPct = (v) => `${(Math.floor(Number(v ?? 0) * 100) / 100).toFixed(2)}%`;
+const floorPct = (v) => `${(Math.floor(Number(v ?? 0) * 100 + 1e-6) / 100).toFixed(2)}%`;
 const RED = '#e5342c';
 const TEAL = '#20b899';
 
@@ -307,6 +307,30 @@ h1,h2,h3,p,ul{margin:0;padding:0;font:inherit;list-style:none}
   clip-path:polygon(39px 0,100% 0,calc(100% - 39px) 100%,0 100%)}
 .how b{flex:none;display:flex;align-items:center;justify-content:center;align-self:stretch;width:168px;background:var(--c);
   color:#0c1618;font-size:108px;clip-path:polygon(39px 0,100% 0,calc(100% - 39px) 100%,0 100%)}
+.cups4{display:flex;height:92px;margin-bottom:8px}
+.cups4 span{flex:1;display:flex;align-items:center;justify-content:center;margin-left:-15px;background:#16292e;font-size:46px;
+  clip-path:polygon(23px 0,100% 0,calc(100% - 23px) 100%,0 100%)}
+.cups4 span:first-child{margin-left:0;clip-path:polygon(0 0,100% 0,calc(100% - 23px) 100%,0 100%)}
+.cups4 span:last-child{clip-path:polygon(23px 0,100% 0,100% 100%,0 100%)}
+.cups4 svg{width:40px;height:40px;margin-right:10px;fill:currentColor}
+.done{position:relative;display:flex;align-items:center;justify-content:space-between;height:92px;margin-bottom:8px;padding:0 26px;
+  background:#16292e;font-size:46px}
+.done i{position:absolute;left:0;top:0;bottom:0;width:var(--w);background:#17806b;clip-path:polygon(0 0,100% 0,calc(100% - 23px) 100%,0 100%)}
+.done b,.done span{position:relative}.done span{font-size:38px;color:#dbe6e4}
+.last{display:flex;height:176px}
+.last div{position:relative;flex:1;margin-left:-34px;background:#1a4a43;overflow:hidden;clip-path:polygon(44px 0,100% 0,calc(100% - 44px) 100%,0 100%)}
+.last div:first-child{margin-left:0;clip-path:polygon(0 0,100% 0,calc(100% - 44px) 100%,0 100%)}
+.last div:last-child{clip-path:polygon(44px 0,100% 0,100% 100%,0 100%)}
+.last div:only-child{clip-path:none}
+.last img{width:100%;height:100%;object-fit:cover;display:block}
+.last b{position:absolute;left:0;bottom:0;padding:7px 34px 5px 20px;background:#0d181b;font-size:32px;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%)}
+.last .none{margin:auto}
+.lab{padding:14px 26px 12px;font-size:38px;color:#a9bcc0}
+.wait{position:relative;display:flex;align-items:center;height:240px;background:#16292e}
+.wait .cap{flex:none;display:flex;align-items:center;justify-content:center;align-self:stretch;width:286px;padding-right:44px;background:var(--c);
+  clip-path:polygon(0 0,100% 0,calc(100% - 60px) 100%,0 100%)}
+.wait .cap img{height:128px}
+.wait h1{font-size:84px;text-transform:uppercase}.wait p{margin-top:12px;font-size:42px;color:#a9bcc0}
 .how h3{font-size:47px;white-space:nowrap}.how p{margin-top:8px;font-size:37px;color:#b9cccd;white-space:nowrap}
 `;
 
@@ -494,3 +518,48 @@ ${star ? `<div class="hero" style="--c:${TEAL}">${art(star.art, assets, ' face')
     ),
   };
 };
+
+/** One hunter, tall: who they are, how finished they are, and what they are proud of. */
+export const profileCard = (m, total, { rarest = null, best = null, last = [] } = {}, assets) => {
+  const line = (x, label, value, c) =>
+    x
+      ? `<li>${art(x.art, assets)}<div class="tx"><p>${label}</p><h3>${esc(plain(x.title))}</h3></div><b class="end said" style="color:${c}">${value}</b></li>`
+      : '';
+  const rows = [
+    line(rarest, 'Rarest trophy', rarest && pct(rarest.rate), METAL.platinum),
+    line(best, 'Best game', n(best?.points), '#2ccbaa'),
+  ].filter(Boolean);
+  return {
+    width: 800,
+    height: 310 + 100 + 100 + rows.length * 120 + (last.length ? 240 : 0),
+    html: tall(
+      `<div class="hero" style="--c:${colour(m.rank, total)}">${art(m.art, assets, ' face')}
+<div class="tab dark">${ordinal(m.rank)}</div>
+<div class="in"><h2>${esc(m.psn_online_id)}</h2><p class="big up">${n(m.points)}</p><p class="sm">points</p></div></div>
+<div class="cups4">${Object.keys(METAL).map((k) => `<span style="color:${METAL[k]}">${CUP}${n(m[k])}</span>`).join('')}</div>
+<div class="done" style="--w:${Math.min(100, Number(m.completion) || 0)}%"><i></i><b>${pct(m.completion)}</b><span>${n(m.completed)} of ${n(m.projects)} games</span></div>
+<ul class="list">${rows.join('')}</ul>${last.length ? `<p class="lab">Just finished</p><div class="last">${last
+        .map((g) => `<div><img${g.art ? '' : ' class="none"'} src="${g.art || assets.mark}"><b>${esc(g.console)}</b></div>`)
+        .join('')}</div>` : ''}`,
+      assets,
+    ),
+  };
+};
+
+/**
+ * What an /update shows while it waits. The same three pictures for everybody, so they are
+ * drawn once by tools/wait-pictures.mjs and live in public/. Discord needs them at once.
+ */
+export const WAITING = {
+  now: { head: 'Scanning', line: 'Checking your trophies', c: TEAL },
+  first: { head: 'First scan', line: 'Reading all your games', c: '#3b6fa8' },
+  queue: { head: 'In the queue', line: 'Your turn is coming', c: '#a8741f' },
+};
+export const waitingCard = (kind, assets) => ({
+  width: 800,
+  height: 240,
+  html: tall(
+    `<div class="wait" style="--c:${WAITING[kind].c}"><div class="cap"><img src="${assets.mark}"></div><div><h1>${WAITING[kind].head}</h1><p>${WAITING[kind].line}</p></div></div>`,
+    assets,
+  ),
+});

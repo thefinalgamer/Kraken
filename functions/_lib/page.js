@@ -48,7 +48,7 @@ export const n = (v) => Number(v ?? 0).toLocaleString('en-GB');
  * the same member would see two different numbers for the same thing and would
  * be right to trust neither.
  */
-export const pct = (v) => `${(Math.floor(Number(v ?? 0) * 100) / 100).toFixed(2)}%`;
+export const pct = (v) => `${(Math.floor(Number(v ?? 0) * 100 + 1e-6) / 100).toFixed(2)}%`;
 
 /**
  * Numbered pages: « Previous  1 … 4 5 [6] 7 8 … 23  Next », plus a box to jump

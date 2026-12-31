@@ -1475,27 +1475,6 @@ details.numbers summary:hover{color:var(--kraken)}
   opacity:.7;
 }
 
-/* ---- the contested board ----
-   Same table language as the index, with three columns the index has no use
-   for: position, who is closest, and the multiplier. The multiplier is the only
-   number on this site that moves because of what OTHER people did, so it gets
-   the accent colour and everything else stays quiet around it. */
-table.contested .pos{
-  color:var(--faint);font-variant-numeric:tabular-nums;text-align:right;
-  width:2.6em;padding-right:2px;
-}
-table.contested .stuck{white-space:nowrap}
-table.contested .mult{color:var(--kraken);font-weight:650;white-space:nowrap}
-
-/* The name and the percentage stack on a phone and sit inline above it — a
-   name and a number on one line is two columns pretending to be one, and the
-   percentage is meaningless without the name beside it. */
-.closest{white-space:nowrap;font-size:13.5px}
-.closest a{color:var(--ink);text-decoration:none;font-weight:600}
-.closest a:hover{color:var(--kraken);text-decoration:underline}
-.cp{margin-left:7px;color:var(--soft);font-variant-numeric:tabular-nums}
-.cnone{color:var(--faint);font-style:italic}
-
 /* The lede sits between the hero and the table on this page only, so it needs
    the breathing room the front page gives it by being in a panel. */
 .hero.plain + .lede{margin:0 0 22px}
@@ -1832,6 +1811,94 @@ table.contested .mult{color:var(--kraken);font-weight:650;white-space:nowrap}
   .vskey{gap:8px;padding:8px 34px 8px 12px}
   .vskey .side b{font-size:14px}
   .vskey .side .c{display:none}
+}
+
+/* ---- contested ----
+   A card per game with its top three as bars. The cover is cut on the slant and
+   the bars start along that same line, which is what the margins on them are for:
+   a quarter of a pixel across for every pixel down. */
+.gtop.rtop{margin-bottom:26px}
+.nearest{display:inline-flex!important;align-items:center;gap:8px;margin-top:8px;font-size:15px;font-weight:600}
+.nearest:hover{color:var(--kraken)!important}
+.nearest .av{width:26px;height:26px}
+.race{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.race.end{margin-bottom:44px}
+.rcard{position:relative;min-width:0;min-height:186px;display:flex;background:#14252a;
+  --lane:#0e1b1f;--fill:#2b4d54;--lead:#3d7d87;--quiet:#a9bcc0}
+.rcard:hover{background:#1a3036}
+.rcard .pic{position:relative;flex:none;width:214px;overflow:hidden;background:#1b3136;
+  clip-path:polygon(0 0,100% 0,calc(100% - 46px) 100%,0 100%)}
+.rcard .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:35% 50%}
+.rbody{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px;
+  margin-left:-22px;padding:15px 20px 15px 0}
+.rhead{display:flex;align-items:flex-start;gap:14px;padding-left:28px}
+.rname{flex:1;min-width:0}
+.rgame{display:block;font-size:18px;line-height:1.25;font-weight:600;color:var(--ink);text-decoration:none;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rgame::after{content:"";position:absolute;inset:0}
+.rgame:focus-visible{outline:0}
+.rgame:focus-visible::after{outline:3px solid var(--kraken)}
+.rname p{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:7px 0 0;font-size:14px;line-height:1.5;color:var(--quiet)}
+.rname p b{color:var(--ink)}
+.rname p span{white-space:nowrap}
+.rcard .rdate{color:#e6c9c7}
+.rworth{margin:0;text-align:right;font-size:30px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.rworth small{font-family:Inter,system-ui,sans-serif}
+.rworth .est{border:0;padding:0;margin-right:7px;font-size:11px}
+.rworth .bonus{position:relative;display:block;margin-top:5px;font-size:13px;line-height:1.2;font-weight:600;white-space:nowrap;color:var(--quiet)}
+.rworth .bonus.max{color:#f0b93a}
+.lanes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.lanes li{position:relative;isolation:isolate;height:26px;display:flex;align-items:center;justify-content:space-between;
+  gap:10px;padding:0 12px 0 17px;font-size:14px;font-weight:600}
+.lanes li::before{content:"";position:absolute;z-index:-2;inset:0;background:var(--lane);transform:skewX(-14deg)}
+.lanes i{position:absolute;z-index:-1;left:0;top:0;bottom:0;background:var(--fill);transform:skewX(-14deg)}
+.lanes li:first-child i{background:var(--lead)}
+.lanes li:nth-child(1){margin-left:1px}
+.lanes li:nth-child(2){margin-left:-6px}
+.lanes li:nth-child(3){margin-left:-13px}
+.lanes a{position:relative;z-index:1;min-width:0;color:var(--ink);text-decoration:none;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lanes a:hover{text-decoration:underline}
+.lanes b{font-weight:700;font-variant-numeric:tabular-nums}
+/* The one closing soonest, right across the page. */
+.rcard.big{grid-column:1/-1;min-height:270px}
+.rcard.big .pic{width:500px;clip-path:polygon(0 0,100% 0,calc(100% - 67px) 100%,0 100%)}
+.rcard.big .left{height:72px;padding:0 30px 0 34px;font-size:42px}
+.rcard.big .rbody{margin-left:-38px;padding:24px 28px 24px 0}
+.rcard.big .rhead{padding-left:44px}
+.rcard.big .rgame{font-size:30px;font-weight:700;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.rcard.big .rname p{margin-top:10px;font-size:16px}
+.rcard.big .rworth{font-size:44px}
+.rcard.big .bonus{font-size:15px}
+.rcard.big .lanes li{height:36px;font-size:17px}
+.rcard.big .lanes li:nth-child(2){margin-left:-9px}
+.rcard.big .lanes li:nth-child(3){margin-left:-19px}
+/* THE LAST MONTH IS RED, bars and all. */
+.rcard.urgent{background:#481c1d;--lane:#2c1112;--fill:#7c3a3a;--lead:#b0453f;--quiet:#e6c9c7}
+.rcard.urgent:hover{background:#5a2425}
+.gfoot.rfoot{justify-content:flex-end}
+@media (max-width:960px){
+  .race{grid-template-columns:minmax(0,1fr)}
+  .rcard.big .pic{width:300px}
+}
+@media (max-width:640px){
+  .race.end{margin-bottom:34px}
+  .rcard,.rcard.big{flex-direction:column;min-height:0}
+  .rcard .pic,.rcard.big .pic{width:auto;height:112px;clip-path:polygon(0 0,100% 0,100% calc(100% - 26px),0 100%)}
+  .rcard.big .pic{height:190px}
+  .rcard .pic img{object-position:50% 50%}
+  .rcard .left{top:0;bottom:auto;box-shadow:3px 0 0 var(--ground),0 3px 0 var(--ground)}
+  .rcard.big .left{height:58px;font-size:34px}
+  .rbody,.rcard.big .rbody{margin:0;padding:10px 16px 16px}
+  .rhead,.rcard.big .rhead{gap:8px;padding:0}
+  .rgame{white-space:normal}
+  .rcard.big .rgame{display:block;font-size:20px}
+  .rcard.big .rname p{margin-top:7px;font-size:14px}
+  .rcard.big .rworth{font-size:34px}
+  .rcard.big .bonus{font-size:13px}
+  .rcard .lanes li:nth-child(n),.rcard.big .lanes li:nth-child(n){margin:0 5px}
+  .rcard.big .lanes li{height:32px;font-size:15px}
+  .gfoot.rfoot{justify-content:center}
 }
 
 /* The smallest phones: the short figures, so the name keeps some room. */
@@ -2378,7 +2445,7 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
    Three colours mean something and they mean it in both places: gold is "some
    of it is gone", red is "all of it is gone, or going this month", teal is
    "done". Everything starts with g so none of it can land on another page. */
-.gh1,.gh2,.gtab,.gopt,.gchip,.gbig,.gban .cap,.gsoon .left,.gcup,.gfacts b,.game .pts,.gname{
+.gh1,.gh2,.gtab,.gopt,.gchip,.gbig,.gban .cap,.gsoon .left,.rcard .left,.rworth,.gcup,.gfacts b,.game .pts,.gname{
   font-family:"Saira Semi Condensed",Inter,system-ui,sans-serif}
 .gh1{margin:0;font-size:64px;line-height:1;font-weight:800;text-transform:uppercase}
 .gh2{margin:0 0 14px;font-size:26px;line-height:1.1;font-weight:800;text-transform:uppercase}
@@ -2410,11 +2477,12 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
 .gsoon .im{position:relative;display:block;overflow:hidden;background:var(--panel)}
 .gsoon .im,.gsoon img{width:100%;aspect-ratio:16/9}
 .gsoon img{display:block;height:auto;object-fit:cover}
-.gsoon .left{position:absolute;left:-14px;bottom:0;height:44px;padding:0 20px 0 28px;display:flex;
+.gsoon .left,.rcard .left{position:absolute;left:-14px;bottom:0;height:44px;padding:0 20px 0 28px;display:flex;
   align-items:center;transform:skewX(-14deg);background:#8e3f3c;color:#fff;font-size:23px;line-height:1;
   font-weight:800;text-transform:uppercase;box-shadow:3px 0 0 var(--ground),0 -3px 0 var(--ground)}
-.gsoon .left.hot{background:#e5342c}
-.gsoon .left>span{transform:skewX(14deg)}
+.gsoon .left.hot,.rcard .left.hot{background:#e5342c}
+.gsoon .left.near{background:var(--ink);color:var(--ground)}
+.gsoon .left>span,.rcard .left>span{transform:skewX(14deg)}
 .gsoon .nm{display:flex;align-items:center;gap:9px;margin-top:10px;font-size:16px;font-weight:600}
 .gsoon .nm b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gsoon small{display:block;margin-top:3px;font-size:14px;color:#a9bcc0}
@@ -2836,48 +2904,6 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
   .viewbar .when{display:block;font-size:13px}
   .viewbar .when i,.viewbar .av{display:none}
 }
-
-/* The index stripe. A game on its own has no progress, only a clock.
-
-   TWO SHADES OF RED, and this used to be amber and TEAL. Teal is the accent
-   this whole site uses for done, earned, yours and good; putting it on the
-   stripe of a game with a deadline made people read the column as "do I have
-   this?" and then work out, row by row, that it meant something else entirely.
-   Martin hit exactly that and said so.
-
-   A clock is bad news at both ends, so both ends are red and only the urgency
-   changes: bright for inside a month, deep for further out. Nothing on the page
-   is now coloured like the thing it is not. */
-tr.st-dead  td.bar{background:#e5342c}
-tr.st-soon  td.bar{background:var(--down)}
-tr.st-clock td.bar{background:#8e3f3c}
-tr.st-none  td.bar{background:var(--rule)}
-@media (max-width:640px){
-  .games tr.st-dead  td.gi{border-left-color:#e5342c}
-  .games tr.st-soon  td.gi{border-left-color:var(--down)}
-  .games tr.st-clock td.gi{border-left-color:#8e3f3c}
-}
-
-/* The lit row, borrowed from the trophy cards.
-
-   A .got trophy card carries a wash that starts at its left edge and is gone by
-   the middle, so a list of them reads as lit or unlit at a glance without any
-   row shouting. The same treatment works on a table row and answers Martin's
-   "even if it's half" literally: the gradient fades out at 45%, so the right
-   half of the row stays plain and the numbers over there keep their contrast.
-
-   On the ROW, not the cells. A background on a <td> would tile once per column
-   and the gradient would restart at every cell boundary. */
-tr.st-soon{background-image:linear-gradient(90deg,rgba(224,100,95,.17),rgba(224,100,95,.05) 22%,transparent 45%)}
-tr.st-clock{background-image:linear-gradient(90deg,rgba(142,63,60,.19),rgba(142,63,60,.05) 22%,transparent 45%)}
-/* DEAD IS THE ONE THAT DOES NOT FADE OUT.
-   Martin: "dont half it full red so scrolling down i can see this is FUCKED".
-   Closing soon is a warning and gets the half wash like everything else; a game
-   whose trophies are already gone is not a warning, it is a verdict, and it
-   carries colour the whole way across so it is unmissable at scrolling speed.
-   Full width is what separates it from the two clock states, which are also red
-   now — the shade says how bad, the WIDTH says whether it is over. */
-tr.st-dead{background-image:linear-gradient(90deg,rgba(229,52,44,.22),rgba(229,52,44,.15) 55%,rgba(229,52,44,.11))}
 
 /* And it brightens as your eye passes, the same half-pixel promise the cards
    make: this is the row you are on, nothing here is clickable. */

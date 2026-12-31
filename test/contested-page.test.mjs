@@ -49,15 +49,35 @@ let lastBind = [];
 let lastNearBind = [];
 let lastNearSql = '';
 
-const fakeEnv = ({ games = GAMES, near = NEAR } = {}) => ({
+const sqls = { list: '', closing: '', close: '' };
+
+const CLOSING = [GAMES[2]];
+const LIST = GAMES.slice(0, 2);
+
+const fakeEnv = ({ games = LIST, near = NEAR, closing = CLOSING, close = [], broken = false } = {}) => ({
   DB: {
     prepare(sql) {
+      const answer = (rows) => ({
+        all: async () => {
+          if (broken) throw new Error('D1 fell over');
+          return { results: rows };
+        },
+      });
       return {
         bind: (...args) => {
-          if (sql.includes('FROM member_games')) {
+          if (args.length > 100) throw new Error('too many SQL variables');
+          if (sql.includes('ROW_NUMBER()')) {
             lastNearSql = sql;
             lastNearBind = args;
-            return { all: async () => ({ results: near }) };
+            return answer(near);
+          }
+          if (sql.includes('g.closes_at > ?')) {
+            sqls.closing = sql;
+            return answer(closing);
+          }
+          if (sql.includes('t.local_earned = 0')) {
+            sqls.close = sql;
+            return answer(close);
           }
           lastSql = sql;
           lastBind = args;
@@ -96,7 +116,6 @@ test('the definition matches shared/contested.mjs exactly', async () => {
   const canonSql = norm(canonical.slice(canonical.indexOf('SELECT g.np_comm_id')));
 
   await render();
-  const pageSql = norm(lastSql);
 
   for (const clause of [
     'g.local_started >= ?',
@@ -106,11 +125,14 @@ test('the definition matches shared/contested.mjs exactly', async () => {
     "t.np_comm_id = g.np_comm_id AND t.type = 'platinum'",
   ]) {
     assert.ok(canonSql.includes(clause), `canonical has: ${clause}`);
-    assert.ok(pageSql.includes(clause), `the page is missing: ${clause}`);
+    for (const [name, sql] of Object.entries({ ...sqls, list: lastSql })) {
+      assert.ok(norm(sql).includes(clause), `${name} is missing: ${clause}`);
+    }
   }
 
   const orderOf = (sql) => norm(sql.slice(sql.indexOf('ORDER BY'), sql.indexOf('LIMIT')));
-  assert.equal(orderOf(pageSql), orderOf(canonSql), 'the ORDER BY must be identical');
+  assert.equal(orderOf(norm(lastSql)), orderOf(canonSql), 'the ORDER BY must be identical');
+  assert.equal(orderOf(norm(sqls.closing)), orderOf(canonSql), 'and the deadlines run soonest first');
 });
 
 test('the minimum owner count comes from the shared module, not a literal', async () => {
@@ -120,23 +142,66 @@ test('the minimum owner count comes from the shared module, not a literal', asyn
   assert.equal(lastBind[0], CONTESTED_MIN_OWNERS);
 });
 
-test('the closing row reads as urgent before a single date is read', async () => {
+test('what is running out comes first, big and red in its last month', async () => {
   /**
-   * The ORDERING itself is pinned by the first test, against the canonical SQL
-   * — SQLite does the sorting and the fake returns rows verbatim, so asserting
-   * order here would only be testing the fixture. What IS this page's job is
-   * turning that order into something readable at a glance: the stripe.
+   * Martin, 31 December: "the most important thing is we are showing things that
+   * have a time limit that's about to pass to the red state".
    */
-  const { out } = await render({
-    // As the database would hand them over: deadline first.
-    games: [GAMES[2], GAMES[0], GAMES[1]],
-  });
+  const later = { ...GAMES[2], np_comm_id: 'NPWR_LATER', title: 'Later Game', closes_at: Date.now() + 70 * DAY };
+  const { out } = await render({ closing: [GAMES[2], later] });
   const body = bodyOf(out);
 
-  assert.ok(body.indexOf('Sea of Thieves') < body.indexOf('Elden Ring'), 'rendered in order');
-  assert.match(body, /<tr class="st-soon">[\s\S]{0,1400}Sea of Thieves/, 'six days is urgent');
-  assert.match(body, /<tr class="st-none">[\s\S]{0,1400}Elden Ring/, 'no deadline, no colour');
-  assert.match(body, /class="closes"/, 'and the deadline is spelled out, not only shaded');
+  assert.ok(body.indexOf('Running out of time') < body.indexOf('id="list"'), 'above the list');
+  assert.match(body, /<li class="rcard big urgent">[\s\S]{0,300}class="left hot"[^>]*><span>6 days<[\s\S]{0,400}Sea of Thieves/);
+  assert.match(body, /<li class="rcard">[\s\S]{0,300}class="left"[^>]*><span>70 days<[\s\S]{0,400}Later Game/, 'seventy days is not red yet');
+  assert.match(body, /<li class="rcard">[\s\S]{0,300}Elden Ring/, 'no deadline, no countdown');
+});
+
+test('two games in their last month are both big, and a far one still leads', async () => {
+  const two = [GAMES[2], { ...GAMES[2], np_comm_id: 'B', closes_at: Date.now() + 20 * DAY }];
+  assert.equal((bodyOf((await render({ closing: two })).out).match(/class="rcard big urgent"/g) || []).length, 2);
+  const far = [{ ...GAMES[2], closes_at: Date.now() + 90 * DAY }];
+  assert.match(bodyOf((await render({ closing: far })).out), /class="rcard big"/, 'big, not red');
+});
+
+test('no tab or sort moves the deadlines, and they are never listed twice', async () => {
+  const { out } = await render(undefined, '?sort=points&pl=ps3');
+  assert.ok(bodyOf(out).includes('Sea of Thieves'));
+  assert.ok(!sqls.closing.includes('g.platform LIKE'));
+  assert.match(lastSql, /g\.closes_at IS NULL/);
+  assert.match(lastSql, /g\.platform LIKE/);
+  assert.match(lastSql, /ORDER BY t\.points DESC/);
+  assert.equal(lastBind[1], 'PS3', 'bound, never pasted in');
+});
+
+test('nothing closing means no section, and page two is only the list', async () => {
+  assert.ok(!bodyOf((await render({ closing: [] })).out).includes('Running out of time'));
+  const two = bodyOf((await render({ close: [GAMES[1]] }, '?page=2')).out);
+  assert.ok(!two.includes('Running out of time') && !two.includes('So close'));
+});
+
+test('so close names who is nearest to a platinum nobody here has', async () => {
+  const near = [{ np_comm_id: 'NPWR_WALL', progress: 97, psn_online_id: 'OneCheesyBloke' }];
+  const body = bodyOf((await render({ close: [GAMES[1]], near })).out);
+  const strip = body.split('So close')[1].split('</ul>')[0];
+  assert.match(strip, /97%/);
+  assert.match(strip, /href="\/hunter\/OneCheesyBloke"/);
+  // Somebody has to be in front, or there is nothing to say.
+  assert.ok(!bodyOf((await render({ close: [GAMES[1]], near: [] })).out).includes('So close'));
+});
+
+test('the sort and the console are whitelists', async () => {
+  await render(undefined, '?sort=" OR 1=1--&pl=constructor');
+  assert.ok(!lastSql.includes('OR 1=1') && !lastSql.includes('g.platform LIKE'));
+  assert.match(lastSql, /ORDER BY CASE WHEN g\.closes_at/);
+  await render(undefined, '?sort=toString');
+  assert.match(lastSql, /ORDER BY CASE WHEN g\.closes_at/);
+});
+
+test('the extras can fail without taking the page down', async () => {
+  const { res, out } = await render({ broken: true });
+  assert.equal(res.status, 200);
+  assert.ok(out.includes('Elden Ring'));
 });
 
 test('the multiplier is the one the scoring applies, computed not reimplemented', async () => {
@@ -148,10 +213,10 @@ test('the multiplier is the one the scoring applies, computed not reimplemented'
 
   // Two decimals always. ×1.00 and ×1.40 are different situations, and rounding
   // both to "×1" would flatten the only figure here that moves week to week.
-  assert.ok(!/&times;\d+<\/td>/.test(body), 'never a bare integer multiplier');
+  assert.match(body, /&times;3 bonus/, 'the cap is the one that reads as a whole number');
 });
 
-test('who is closest is named, and their absence is said plainly', async () => {
+test('the race is named, and an empty one keeps its shape', async () => {
   const { out } = await render();
   const body = bodyOf(out);
 
@@ -159,12 +224,12 @@ test('who is closest is named, and their absence is said plainly', async () => {
   // is a race — that difference is the reason this page exists.
   assert.ok(body.includes('JFL__Leon'), 'the leader is named');
   assert.ok(body.includes('94%'), 'with how far along they are');
-  assert.ok(!body.includes('Snolib'), 'the runner-up is not — one name, not a list');
+  assert.ok(body.indexOf('JFL__Leon') < body.indexOf('Snolib'), 'and who is chasing them, in order');
   assert.ok(body.includes('href="/hunter/JFL__Leon"'), 'and it links through');
 
-  // "nobody has started" claimed more than the query knows — the empty branch
-  // means no ranked owner sits under 100%, not that nobody has touched it.
-  assert.ok(body.includes('no progress yet'), 'an empty game says so rather than going blank');
+  // Three lanes whoever is in them, so a game nobody has started keeps its shape.
+  const wall = body.split('<li class="rcard').find((c) => c.includes('Ghost Runner'));
+  assert.equal((wall.match(/<li><\/li>/g) || []).length, 3, 'empty lanes, not a gap');
 });
 
 test('the closest lookup is one query for the whole page, scoped to its rows', async () => {
@@ -190,42 +255,36 @@ test('the closest query excludes people who have finished, and the unranked', as
   await render();
   assert.match(lastNearSql, /mg\.progress < 100/, 'finishers are out');
   assert.match(lastNearSql, /m\.rank IS NOT NULL/, 'and so is anybody unranked');
-  assert.match(lastNearSql, /ORDER BY mg\.progress DESC/, 'the leader comes first');
+  assert.match(lastNearSql, /PARTITION BY mg\.np_comm_id\s+ORDER BY mg\.progress DESC/, 'the leader comes first');
+  assert.match(lastNearSql, /lane <= 3/, 'and three is a race');
 });
 
 test('the pager asks for one more row than it shows and never counts', async () => {
   await render();
   assert.ok(!lastSql.includes('COUNT('), 'no COUNT(*) — that reads the whole join');
-  assert.equal(lastBind[1], 26, 'twenty-five shown, twenty-six asked for');
+  assert.equal(lastBind[1], 25, 'twenty-four shown, twenty-five asked for');
   assert.equal(lastBind[2], 0, 'first page starts at zero');
 
   await render(undefined, '?page=3');
-  assert.equal(lastBind[2], 50, 'page 3 offsets by fifty');
+  assert.equal(lastBind[2], 48, 'page 3 offsets by forty-eight');
 });
 
 test('a full page plus one shows Next but claims no total', async () => {
-  const many = Array.from({ length: 26 }, (_, i) => ({ ...GAMES[0], np_comm_id: `N${i}` }));
+  const many = Array.from({ length: 25 }, (_, i) => ({ ...GAMES[0], np_comm_id: `N${i}` }));
   const { out } = await render({ games: many });
   const body = bodyOf(out);
-  assert.ok(body.includes('Next'), 'there is a next page');
+  assert.ok(body.includes('rel="next"'), 'there is a next page');
   assert.ok(!/Page 1 of/.test(body), 'but never "of N" — nothing counted it');
   assert.equal(
     (body.match(/href="\/game\/N\d+"/g) || []).length,
-    25,
-    'the twenty-sixth row proves Next exists and is never rendered',
+    24,
+    'the twenty-fifth row proves Next exists and is never rendered',
   );
 });
 
-test('positions continue across pages rather than restarting at one', async () => {
-  // A board where page 2 starts at "1" again is two boards.
-  const { out } = await render(undefined, '?page=2');
-  assert.match(bodyOf(out), /class="pos">26</, 'page 2 opens at 26');
-});
-
-test('an empty board explains itself instead of showing a bare table', async () => {
+test('an empty board says so', async () => {
   const { out } = await render({ games: [] });
   assert.ok(out.includes('Nothing is contested right now'));
-  assert.ok(!bodyOf(out).includes('<tbody>'), 'and draws no table at all');
 });
 
 test('a hostile game title cannot inject markup', async () => {
@@ -241,37 +300,13 @@ test('a hostile PSN id cannot break out of the closest link', async () => {
   assert.ok(!out.includes('<script>alert(1)'));
 });
 
-test('the clock stripe is two shades of red, never the teal accent', () => {
+test('a clock is red at both ends, never the teal accent', () => {
   /**
-   * It was amber and TEAL. Teal is what this site uses for done, earned, yours
-   * and good, so a teal stripe on a game with a deadline made the column read
-   * as "do I have this?" and every row had to be decoded. Martin hit exactly
-   * that. A clock is bad news at both ends, so both ends are red and only the
-   * urgency changes.
+   * It was amber and TEAL once. Teal is what this site uses for done, earned,
+   * yours and good, so a teal deadline made people read it as "do I have this?".
    */
-  const css = STYLE;
-  assert.match(css, /tr\.st-soon\s+td\.bar\{background:var\(--down\)\}/, 'urgent is the red');
-  assert.match(css, /tr\.st-clock td\.bar\{background:#8e3f3c\}/, 'further out is the deep red');
-  assert.ok(
-    !/tr\.st-(soon|clock)\s+td\.bar\{background:var\(--kraken\)\}/.test(css),
-    'the accent colour is off the clock entirely',
-  );
-});
-
-test('a dated row is washed like a lit trophy card, and only half of it', () => {
-  // "even if its half" — the gradient is gone by 45% so the numbers on the
-  // right keep their contrast, exactly like .tc.got.
-  const css = STYLE;
-  for (const cls of ['st-soon', 'st-clock']) {
-    assert.match(
-      css,
-      new RegExp(`tr\\.${cls}\\{background-image:linear-gradient\\(90deg`),
-      `${cls} carries a wash`,
-    );
-  }
-  assert.ok(css.includes('transparent 45%)'), 'and it fades out halfway across');
-  // On the row. A background on a <td> restarts the gradient at every column.
-  assert.ok(!/td\.(gt|pos)\{background-image:linear-gradient/.test(css), 'never per cell');
+  assert.match(STYLE, /\.rcard \.left\{[^}]*background:#8e3f3c/, 'further out is the deep red');
+  assert.match(STYLE, /\.rcard \.left\.hot\{background:#e5342c\}/, 'inside a month is the bright one');
 });
 
 test('no page copy uses an em dash', async () => {

@@ -1,62 +1,80 @@
 /**
  * What the server is collectively stuck on. GET /contested
  *
- * The last grey link in the header, and the only page on this site that is
- * about the SERVER rather than about a person or a game. The leaderboard says
- * who is winning; the index says what exists; this says what everybody is
- * currently banging their head against, which is the one question a trophy
- * Discord actually talks about out loud.
+ * The only page on this site that is about the SERVER rather than about a person
+ * or a game. The leaderboard says who is winning; the games list says what
+ * exists; this says what everybody is currently banging their head against.
  *
  * THE DEFINITION IS NOT INVENTED HERE. `shared/contested.mjs` is canonical and
- * the Discord `/contested` command uses it. The ordering below is copied from
- * it byte for byte — if the two ever disagree, members get one answer in the
- * channel and a different one on the site, and both look wrong.
+ * the Discord `/contested` command uses it. Every WHERE and the default ORDER BY
+ * below are copied from it, and test/contested-page.test.mjs compares them: if
+ * the two ever disagree, members get one answer in the channel and a different
+ * one on the site, and both look wrong.
  *
- * WHAT THIS PAGE ADDS over the Discord card, which is a ten-line list:
+ * THE RACE, redrawn 31 December. "Six of nine are stuck on Elden Ring" is a
+ * statistic; "Leon is on 94% and Snolib is catching him" is a race, so every game
+ * shows its top three as bars. Martin on the mock-up: "really visually pleasing".
  *
- *   the whole board, paged, rather than the top ten
- *   WHO IS CLOSEST — the unfinished owner furthest along, by name
- *   the multiplier the scoring is actually applying right now
- *   what the platinum pays at that multiplier
- *
- * "Who is closest" is the reason the page exists. "Six of nine are still stuck
- * on Elden Ring" is a statistic; "six of nine, and Leon is on 94%" is a race,
- * and the difference between those two sentences is the whole feature.
+ * WHAT IS RUNNING OUT COMES FIRST. Martin again: "the most important thing is we
+ * are showing things that have a time limit that's about to pass to the red
+ * state". So those games have a section of their own above everything, which no
+ * tab or sort can move them out of, and a game inside its last month turns red.
  */
 
 import {
-  page, html, esc, n, pct, crumb, gameHref,
-  closingState, closingLabel, isUrgent, secureUrl,
+  page, html, esc, n, gameHref, closingState, closingLabel, isUrgent, secureUrl,
+  numberedPager, DAY_MS, PLATFORMS, PLATFORM_SQL,
 } from './_lib/page.js';
 import { localMultiplier } from '../shared/scoring.mjs';
 import { CONTESTED_MIN_OWNERS } from '../shared/contested.mjs';
 
-/**
- * Twenty-five, not fifty.
- *
- * Each row costs a second lookup for its closest hunter, so the page size is
- * also the size of that second query. Fifty games at ten owners each would read
- * five hundred member_games rows to print fifty names.
- */
-const PER_PAGE = 25;
+/** Two across, so an even number. Each card also costs a lookup for its race. */
+const PER_PAGE = 24;
+
+/** How many hunters are drawn on a card. */
+const LANES = 3;
 
 /**
- * MIRRORED from shared/contested.mjs. Only the SELECT list differs — this page
- * needs the icon and the platinum's own price, which the Discord card does not
- * print. Every WHERE and every ORDER BY term is identical, deliberately.
+ * The hunter furthest along who has not finished.
  *
- * The ORDER BY omits the exponent and cap that localMultiplier() applies, for
- * the reason given in contested.mjs: both are monotonic, so they cannot change
- * the ordering, and leaving them out keeps this to arithmetic SQLite does
- * without complaint.
+ * `rank IS NOT NULL` matches every other list on the site: a member
+ * mid-first-scan is not somebody you are racing yet.
  */
-const LIST = `
-  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
-         g.max_points, g.estimated, g.local_started,
-         g.unobtainable, g.unobtainable_note, g.closes_at,
+const BEST = `(SELECT MAX(mg.progress) FROM member_games mg
+                 JOIN members m ON m.psn_account_id = mg.psn_account_id
+                WHERE mg.np_comm_id = g.np_comm_id AND mg.progress < 100
+                  AND m.rank IS NOT NULL)`;
+
+/** Copied from shared/contested.mjs, whole. A test holds the two together. */
+const CANON = `CASE WHEN g.closes_at IS NOT NULL THEN 0 ELSE 1 END,
+            g.closes_at ASC,
+            (g.local_started + 0.5) / (t.local_earned + 0.5) DESC,
+            g.local_started DESC,
+            g.max_points DESC`;
+
+/**
+ * A whitelist: the key from the URL picks a fragment and never reaches the SQL.
+ *
+ * Closest is the dear one, because it asks about every game rather than the
+ * twenty-four on the page. MEASURED 31 December: 49,000 rows and a quarter of a
+ * second, only when somebody picks it, and then cached for five minutes.
+ */
+const SORTS = {
+  stuck: { label: 'Most stuck', sql: CANON },
+  closest: { label: 'Closest', sql: `${BEST} DESC, ${CANON}` },
+  points: { label: 'Points', sql: `t.points DESC, ${CANON}` },
+};
+const DEFAULT_SORT = 'stuck';
+
+/**
+ * `extra` narrows the canonical list and never loosens it. All three uses are
+ * literals in this file.
+ */
+const listSql = (extra, order) => `
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url,
+         g.estimated, g.local_started, g.unobtainable, g.closes_at,
          t.local_earned AS platted_here,
-         t.points       AS plat_points,
-         t.earned_rate  AS plat_rate
+         t.points       AS plat_points
     FROM games g
     JOIN trophies t
       ON t.np_comm_id = g.np_comm_id AND t.type = 'platinum'
@@ -64,216 +82,223 @@ const LIST = `
      AND t.local_earned < g.local_started
      AND g.max_points > 0
      AND g.unobtainable = 0
-   ORDER BY CASE WHEN g.closes_at IS NOT NULL THEN 0 ELSE 1 END,
-            g.closes_at ASC,
-            (g.local_started + 0.5) / (t.local_earned + 0.5) DESC,
-            g.local_started DESC,
-            g.max_points DESC
+     ${extra}
+   ORDER BY ${order}
    LIMIT ? OFFSET ?`;
 
 /**
- * The nearest miss in each game on this page.
+ * The front of the race in each game.
  *
- * ONE QUERY FOR THE WHOLE PAGE, not one per row. Twenty-five round trips to
- * name twenty-five people would cost more in latency than the entire rest of
- * the page costs in rows.
- *
- * `progress < 100` is what makes somebody "still in it" — a member sitting at
- * 100% has finished and is not part of the contest, whatever the platinum row
- * says about them. `rank IS NOT NULL` matches every other list on the site: a
- * member mid-first-scan is not somebody you are racing yet.
+ * ONE QUERY FOR THE WHOLE PAGE, not one per card. `progress < 100` is what makes
+ * somebody still in it: a member on 100% has finished, whatever the platinum row
+ * says about them. Nobody on nought is drawn either, because an empty lane says
+ * the same thing without naming them.
  */
-const closestSql = (count) => `
-  SELECT mg.np_comm_id, mg.progress, m.psn_online_id
-    FROM member_games mg
-    JOIN members m ON m.psn_account_id = mg.psn_account_id
-   WHERE mg.np_comm_id IN (${Array.from({ length: count }, () => '?').join(',')})
-     AND mg.progress < 100
-     AND m.rank IS NOT NULL
-   ORDER BY mg.progress DESC`;
+const racersSql = (count) => `
+  SELECT np_comm_id, progress, psn_online_id, avatar_url FROM (
+    SELECT mg.np_comm_id, mg.progress, m.psn_online_id, m.avatar_url,
+           ROW_NUMBER() OVER (PARTITION BY mg.np_comm_id
+                              ORDER BY mg.progress DESC, mg.points DESC, m.rank ASC) AS lane
+      FROM member_games mg
+      JOIN members m ON m.psn_account_id = mg.psn_account_id
+     WHERE mg.np_comm_id IN (${Array.from({ length: count }, () => '?').join(',')})
+       AND mg.progress > 0 AND mg.progress < 100
+       AND m.rank IS NOT NULL)
+   WHERE lane <= ${LANES}
+   ORDER BY np_comm_id, lane`;
+
+const pctOf = (r) => Math.max(0, Math.min(99, Math.floor(Number(r.progress) || 0)));
+const hunterHref = (name) => `/hunter/${encodeURIComponent(name)}`;
+const consoleTag = (g) => (g.platform ? `<span class="gtag">${esc(g.platform)}</span>` : '');
+const cover = (g) =>
+  g.icon_url
+    ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="320" height="176">`
+    : '';
+
+const lane = (r) =>
+  r
+    ? `<li><i style="width:${pctOf(r)}%"></i><a href="${hunterHref(r.psn_online_id)}">${esc(
+        r.psn_online_id,
+      )}</a><b>${pctOf(r)}%</b></li>`
+    : '<li></li>';
 
 /**
- * The stripe down the side, same language as the index.
- *
- * A contested game has no deadline most of the time, so the default row is
- * unshaded and the coloured ones are exactly the urgent ones. That is the whole
- * job of this column: make the rows that are running out of time findable
- * without reading a single date.
+ * One game. A deadline puts a countdown on the cover; the last month turns the
+ * whole card red. `big` is for the top of the page.
  */
-const stripe = (g) => {
-  const state = closingState(g);
-  if (state === 'closing') return isUrgent(g.closes_at) ? 'st-soon' : 'st-clock';
-  return 'st-none';
-};
-
-function row(g, closest, position) {
+function card(g, racers = [], big = false) {
   const owners = Number(g.local_started) || 0;
   const done = Number(g.platted_here) || 0;
-  const stuck = Math.max(0, owners - done);
   const mult = localMultiplier(done, owners);
-  const soon = closingState(g) === 'closing';
+  const closing = closingState(g) === 'closing';
+  const urgent = closing && isUrgent(g.closes_at);
+  const days = Math.max(1, Math.ceil((Number(g.closes_at) - Date.now()) / DAY_MS));
 
   /**
-   * The multiplier is shown to two decimals and never rounded to a whole
-   * number. ×1.00 and ×1.4 are completely different situations and "×1" for
-   * both would flatten the only figure on this page that moves week to week.
+   * Two decimals, never rounded to a whole number unless it is one. 1.00 and
+   * 1.40 are completely different situations, and this is the only figure on the
+   * site that moves because of what OTHER people did.
    */
-  const multLabel = `&times;${mult.toFixed(2)}`;
+  const bonus = `&times;${mult.toFixed(2).replace(/\.00$/, mult >= 3 ? '' : '.00')}`;
 
-  return `<tr class="${stripe(g)}">
-    <td class="pos">${n(position)}</td>
-    <td class="gi">${
-      g.icon_url
-        ? `<img class="ico" src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="56" height="56">`
-        : '<span class="ico"></span>'
-    }</td>
-    <td class="gt">
-      ${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}<a
-        class="tname" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>${
-    soon
-      ? `<span class="mk clock${isUrgent(g.closes_at) ? ' soon' : ''}" title="${esc(
-          closingLabel(g.closes_at),
-        )}">${isUrgent(g.closes_at) ? '&#8987;' : '&#128338;'}</span>`
-      : ''
-  }
-      <span class="meta">${n(g.trophy_count)} ${
-    Number(g.trophy_count) === 1 ? 'trophy' : 'trophies'
-  }${
-    g.plat_rate != null && Number(g.plat_rate) > 0
-      ? ` &middot; ${pct(g.plat_rate)} of the world has the platinum`
-      : ''
-  }</span>${
-    soon
-      ? `<span class="closes${isUrgent(g.closes_at) ? '' : ' later'}">${esc(
-          closingLabel(g.closes_at),
-        )}</span>`
-      : ''
-  }
-    </td>
-    <td class="num stuck" data-v="${stuck}">${n(stuck)} <span class="of-max">of ${n(
-    owners,
-  )}</span></td>
-    <td class="closest">${
-      /**
-       * The name is the point. A row that says only "6 of 9" is a fact about a
-       * game; the same row with somebody's name on 94% is a fact about a person
-       * you talk to every day, and that is what gets read.
-       */
-      closest
-        ? `<a href="/hunter/${encodeURIComponent(closest.psn_online_id)}">${esc(
-            closest.psn_online_id,
-          )}</a><span class="cp">${n(Math.floor(Number(closest.progress) || 0))}%</span>`
-        : '<span class="cnone">no progress yet</span>'
-    }</td>
-    <td class="num mult" data-v="${mult.toFixed(4)}" title="Every trophy in this game is worth ${
-    multLabel
-  } while people here are still stuck on it">${multLabel}</td>
-    <td class="num pts" data-v="${Number(g.plat_points) || 0}">${n(g.plat_points)}${
-    Number(g.estimated) === 1 ? '<span class="est sm">est</span>' : ''
-  }</td>
-    <td class="bar"></td>
-  </tr>`;
+  return `<li class="rcard${big ? ' big' : ''}${urgent ? ' urgent' : ''}">
+    <div class="pic">${cover(g)}${
+      closing
+        ? `<span class="left${urgent ? ' hot' : ''}" title="${esc(
+            closingLabel(g.closes_at),
+          )}"><span>${n(days)} ${days === 1 ? 'day' : 'days'}</span></span>`
+        : ''
+    }</div>
+    <div class="rbody">
+      <div class="rhead">
+        <div class="rname"><a class="rgame" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
+          <p>${consoleTag(g)}<span><b>${n(done)}</b>/${n(owners)} got it</span>${
+            closing
+              ? `<span class="rdate">Closes ${esc(
+                  new Date(Number(g.closes_at)).toLocaleDateString('en-GB', {
+                    day: 'numeric', month: 'short',
+                    ...(days > 300 ? { year: 'numeric' } : {}),
+                  }),
+                )}</span>`
+              : ''
+          }</p></div>
+        <p class="rworth" title="What the platinum pays">${
+          Number(g.estimated) === 1 ? '<small class="est">est</small>' : ''
+        }${n(g.plat_points)}<small class="bonus${mult >= 3 ? ' max' : ''}"
+          title="Every trophy in this game is worth ${bonus} while people here are still stuck on it">${bonus} bonus</small></p>
+      </div>
+      <ol class="lanes">${Array.from({ length: LANES }, (_, i) => lane(racers[i])).join('')}</ol>
+    </div>
+  </li>`;
 }
 
-function pager(pageNo, hasNext) {
-  if (pageNo <= 1 && !hasNext) return '';
-  const bits = [];
-  if (pageNo > 1) bits.push(`<a href="/contested?page=${pageNo - 1}">&lsaquo; Previous</a>`);
-  bits.push(`<span class="of">Page ${n(pageNo)}</span>`);
-  if (hasNext) bits.push(`<a href="/contested?page=${pageNo + 1}">Next &rsaquo;</a>`);
-  return `<nav class="pager">${bits.join('')}</nav>`;
-}
+/** Nobody here has the platinum, and somebody very nearly does. */
+const closeCard = (g, r) => `<li><a class="gocover" href="${esc(gameHref(g.np_comm_id))}">
+    <span class="im">${cover(g)}<span class="left near"><span>${pctOf(r)}%</span></span></span>
+    <span class="nm">${consoleTag(g)}<b>${esc(g.title)}</b></span></a>
+    <a class="nearest" href="${hunterHref(r.psn_online_id)}">${
+      r.avatar_url
+        ? `<img class="av" src="${esc(secureUrl(r.avatar_url))}" alt="" loading="lazy" width="26" height="26">`
+        : '<span class="av"></span>'
+    }${esc(r.psn_online_id)}</a></li>`;
 
 export async function onRequestGet({ env, request }) {
   const url = new URL(request.url);
   const pageNo = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1));
-  const offset = (pageNo - 1) * PER_PAGE;
+  const sort = Object.hasOwn(SORTS, url.searchParams.get('sort') ?? '')
+    ? url.searchParams.get('sort')
+    : DEFAULT_SORT;
+  const platKey = Object.hasOwn(PLATFORMS, url.searchParams.get('pl') ?? '')
+    ? url.searchParams.get('pl')
+    : null;
+
+  const ask = (extra, order, ...rest) =>
+    env.DB.prepare(listSql(extra, order)).bind(CONTESTED_MIN_OWNERS, ...rest).all();
+  /** A section that fails costs itself, never the page. */
+  const optional = (query) => query.then((r) => r.results ?? [], () => []);
+
+  // The two sections at the top are for somebody arriving. Page nine is not.
+  const front = pageNo === 1;
 
   // One more than shown, so the existence of that row IS "is there a next
-  // page". No COUNT anywhere on this site, for the reason /games explains.
-  const { results: fetched = [] } = await env.DB.prepare(LIST)
-    .bind(CONTESTED_MIN_OWNERS, PER_PAGE + 1, offset)
-    .all();
+  // page". No COUNT, for the reason /games explains.
+  const [{ results: fetched = [] }, closing, near] = await Promise.all([
+    ask(
+      `AND g.closes_at IS NULL ${platKey ? PLATFORM_SQL : ''}`,
+      SORTS[sort].sql,
+      ...(platKey ? [PLATFORMS[platKey].match] : []),
+      PER_PAGE + 1,
+      (pageNo - 1) * PER_PAGE,
+    ),
+    front ? optional(ask('AND g.closes_at > ?', CANON, Date.now(), PER_PAGE, 0)) : [],
+    front
+      ? optional(ask('AND g.closes_at IS NULL AND t.local_earned = 0', SORTS.closest.sql, 4, 0))
+      : [],
+  ]);
 
   const hasNext = fetched.length > PER_PAGE;
   const games = fetched.slice(0, PER_PAGE);
 
-  /**
-   * The closest hunter per game, from one query over exactly the ids on this
-   * page. Sorted by progress descending, so the FIRST row seen for a game is
-   * its leader and every later one is discarded.
-   */
-  const closest = new Map();
-  if (games.length) {
-    const ids = games.map((g) => g.np_comm_id);
-    const { results: near = [] } = await env.DB.prepare(closestSql(ids.length))
-      .bind(...ids)
-      .all();
-    for (const r of near) if (!closest.has(r.np_comm_id)) closest.set(r.np_comm_id, r);
+  const racers = new Map();
+  const ids = [...new Set([...games, ...closing, ...near].map((g) => g.np_comm_id))];
+  if (ids.length) {
+    for (const r of await optional(env.DB.prepare(racersSql(ids.length)).bind(...ids).all())) {
+      if (!racers.has(r.np_comm_id)) racers.set(r.np_comm_id, []);
+      racers.get(r.np_comm_id).push(r);
+    }
   }
+  const inFront = near.filter((g) => racers.has(g.np_comm_id));
+
+  /** Every link keeps the sort and the console, and lands back on the list. */
+  const href = (over = {}) => {
+    const o = { sort, pl: platKey, page: 1, ...over };
+    const q = new URLSearchParams();
+    if (o.sort !== DEFAULT_SORT) q.set('sort', o.sort);
+    if (o.pl) q.set('pl', o.pl);
+    if (o.page > 1) q.set('page', o.page);
+    const s = q.toString();
+    return `/contested${s ? `?${s}` : ''}#list`;
+  };
+  const box = (kind, on, to, label) =>
+    `<a class="${kind}${on ? ' on' : ''}" href="${esc(to)}"${
+      on ? ' aria-current="true"' : ''
+    }><span>${esc(label)}</span></a>`;
+
+  const consoles = [[null, 'All'], ...Object.entries(PLATFORMS).map(([k, p]) => [k, p.label])]
+    .map(([key, label]) => box('gtab', key === platKey, href({ pl: key }), label))
+    .join('');
+  const sorts = Object.entries(SORTS)
+    .map(([key, s]) => box('gopt', key === sort, href({ sort: key }), s.label))
+    .join('');
 
   const body = `
-    ${crumb('/', 'Home')}
+    <section class="gtop rtop"><h1 class="gh1">Contested</h1></section>
 
-    <section class="hero plain">
-      <h1>Contested</h1>
-      <p class="sub">What we are all still stuck on, and what it is paying because of it.</p>
-    </section>
+    ${
+      closing.length
+        ? `<h2 class="gh2">Running out of time</h2>
+           <ul class="race end">${closing
+             // The soonest is always the big one. So is anything else in its last
+             // month, because two emergencies are two emergencies.
+             .map((g, i) => card(g, racers.get(g.np_comm_id), i === 0 || isUrgent(g.closes_at)))
+             .join('')}</ul>`
+        : ''
+    }
+    ${
+      inFront.length
+        ? `<h2 class="gh2">So close</h2>
+           <ul class="gsoon">${inFront
+             .map((g) => closeCard(g, racers.get(g.np_comm_id)[0]))
+             .join('')}</ul>`
+        : ''
+    }
 
-    <p class="lede">
-      A game gets <b>more valuable while people here are still stuck on it</b>, and settles back
-      down as they finish. These are the ones several of us own and nobody has closed out.
-      Every trophy in them is worth more right now than it will be once somebody does.
-    </p>
+    <div class="gstrip" id="list">
+      <nav class="ggrp" aria-label="Console">${consoles}</nav>
+      <div class="gopts"><nav class="ggrp" aria-label="Sort by">${sorts}</nav></div>
+    </div>
 
     ${
       games.length
-        ? `<div class="tablewrap">
-             <table class="games contested">
-               <thead><tr>
-                 <th class="pos"></th>
-                 <th class="gi"></th>
-                 <th>Game</th>
-                 <th class="num" title="Members here who own it and have not finished it">Stuck</th>
-                 <th title="The one furthest along who has not finished">Closest</th>
-                 <th class="num" title="What every trophy in it is multiplied by right now">Worth</th>
-                 <th class="num" title="What the platinum pays at that multiplier">Platinum</th>
-                 <th class="bar"></th>
-               </tr></thead>
-               <tbody>${games
-                 .map((g, i) => row(g, closest.get(g.np_comm_id), offset + i + 1))
-                 .join('')}</tbody>
-             </table>
-           </div>
-           ${pager(pageNo, hasNext)}
-           <p class="note">
-             Games with an announced closing date sort to the top, soonest first. A deadline
-             beats a difficulty ranking. Games whose trophies are already unearnable are left
-             off entirely: a board headed &ldquo;contested&rdquo; is a suggestion, and there is
-             no point suggesting a wall. They still pay their owners exactly what they always
-             did.
-           </p>`
-        : `<div class="tablewrap"><p class="empty">
-             Nothing is contested right now. That means every game ${n(CONTESTED_MIN_OWNERS)} or
-             more of us own has been finished by somebody here, which is either very impressive
-             or very quiet.
-           </p></div>`
+        ? `<ul class="race">${games.map((g) => card(g, racers.get(g.np_comm_id))).join('')}</ul>`
+        : `<p class="gnone">${
+            pageNo > 1
+              ? 'No games on this page.'
+              : `Nothing${platKey ? ` on ${esc(PLATFORMS[platKey].label)}` : ''} is contested right now.`
+          }</p>`
     }
-
-    <footer>
-      <a href="/games">The whole index</a> &middot;
-      <a href="/leaderboard">Back to the board</a>
-    </footer>`;
+    <div class="gfoot rfoot">${numberedPager({
+      pageNo, hasNext, href: (p) => href({ page: p }),
+    })}</div>`;
 
   return html(
     page({
       title: 'Contested \u00b7 Platinum Intel',
-      // `active` was the key here, and page() reads `here`, so the Contested
-      // link in the header never highlighted on its own page.
       here: 'contested',
       description:
         'What the Platinum Intel hunters are collectively stuck on, who is closest to ' +
-        'cracking each one, and what it pays extra while nobody has.',
+        'cracking each one, and which ones are about to close for good.',
+      alive: true,
       body,
     }),
     // Five minutes, like every other list. The underlying numbers only move

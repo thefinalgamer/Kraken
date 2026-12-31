@@ -1901,6 +1901,84 @@ details.numbers summary:hover{color:var(--kraken)}
   .gfoot.rfoot{justify-content:center}
 }
 
+/* ---- the FAQ ----
+   Topics down the side, a bar per question, the same bars as the DLC on a game
+   page. The answers are the one place on this site that is meant to be read
+   rather than scanned, so they get plain upright panels and bigger text. */
+.fgrid{display:grid;grid-template-columns:272px minmax(0,1fr);gap:0 44px;align-items:start}
+.ftopics{display:flex;flex-direction:column;gap:3px;padding:0 7px}
+.ftopics a{display:flex;align-items:center;min-height:50px;padding:0 18px;transform:skewX(-14deg);background:#16282c;color:#c3d2d4;
+  font:700 17px/1.1 "Saira Semi Condensed",Inter,sans-serif;letter-spacing:.03em;text-transform:uppercase;text-decoration:none}
+.ftopics a>span{transform:skewX(14deg)}
+.ftopics a:hover{background:#28484e;color:#fff}
+.ftopics a.on{background:var(--kraken);color:var(--deep)}
+.ftopics a:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.fsec{margin-bottom:34px;scroll-margin-top:14px}
+.faqjs .fsec:not(.on),.faqfind .flead{display:none}
+.fsec h2{margin:0 0 16px;font:800 32px/1.1 "Saira Semi Condensed",Inter,sans-serif;text-transform:uppercase}
+.flead p{margin:0 0 18px;max-width:70ch;font-size:16px;line-height:1.6;color:#a9bcc0}
+.fq{margin:0 0 5px}
+.fq[open]{margin-bottom:12px}
+.fq summary{position:relative;isolation:isolate;display:flex;align-items:center;gap:22px;min-height:58px;margin:0 8px;
+  padding-right:26px;cursor:pointer;list-style:none;font-size:18px;line-height:1.35;font-weight:600}
+.fq summary::-webkit-details-marker{display:none}
+.fq summary::before{content:"";position:absolute;z-index:-1;inset:0 0 0 55px;transform:skewX(-14deg);background:#14252a}
+.fq summary:hover::before{background:#1d353a}
+.fq[open]>summary::before{background:#223f45}
+.fq summary:focus-visible{outline:3px solid var(--kraken);outline-offset:2px}
+.fcap{align-self:stretch;flex:none;width:52px;display:flex;align-items:center;justify-content:center;
+  transform:skewX(-14deg);background:#223f45}
+.fcap svg{width:15px;height:15px;transform:skewX(14deg)}
+.fq[open] .fcap{background:var(--kraken);color:var(--deep)}
+.fq[open] .fcap svg{transform:skewX(14deg) rotate(90deg)}
+.fask{min-width:0;padding:12px 0;overflow-wrap:anywhere}
+.fask code{font:inherit;color:#8fe9d5}
+.fans{margin-top:3px;padding:22px 30px 24px 78px;background:#101d21;font-size:17px;line-height:1.65;color:#cfdadb;overflow-wrap:anywhere}
+.fans>p,.fans>.fbul{max-width:68ch}
+.fans>*{margin:0 0 14px}
+.fans>:last-child{margin-bottom:0}
+.fans ul{list-style:none;padding:0}
+.fans b{color:var(--ink)}
+.fans em{font-style:normal;font-weight:600;color:var(--ink)}
+.fans a{color:var(--kraken)}
+.fans code{padding:2px 8px;background:#223f45;color:#8fe9d5;font:600 15px/1.5 Inter,system-ui,sans-serif}
+.fans .fine{font-size:14px;color:#8fa5aa}
+.fans pre{overflow-x:auto;font-size:14px}
+.fbul li{position:relative;padding-left:26px}
+.fbul li+li{margin-top:10px}
+.fbul li::before{content:"";position:absolute;left:2px;top:.55em;width:11px;height:11px;transform:skewX(-14deg);background:var(--kraken)}
+.fcmd li{display:grid;grid-template-columns:150px minmax(0,1fr);gap:18px;align-items:center;margin-bottom:3px;
+  padding:9px 16px 9px 12px;background:#16282c;font-size:16px;line-height:1.45}
+.fcmd li>code{padding:0;background:none;color:var(--kraken);font-size:16px}
+.frole li{display:flex;align-items:center;gap:20px;margin:0 0 4px 5px}
+.frole .gcup{flex:none;width:124px;height:36px;padding:0;justify-content:center;font-size:18px;text-transform:uppercase}
+.fbars li{display:grid;grid-template-columns:230px minmax(0,1fr) auto;align-items:center;gap:16px;min-height:42px;font-size:16px;line-height:1.25}
+.fbars li>span small{display:block;font-size:13px;color:#8fa5aa}
+.fbars i{height:26px;margin-left:4px;transform:skewX(-14deg);background:var(--kraken)}
+.fbars b{min-width:104px;text-align:right;font:800 26px/1 "Saira Semi Condensed",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.fbars b small{font:400 13px/1 Inter,system-ui,sans-serif;color:#8fa5aa}
+.fstill{margin:8px 0 0;font-size:16px;color:#a9bcc0}
+.fstill a{color:var(--kraken);font-weight:600}
+@media (max-width:960px){
+  .fgrid{grid-template-columns:minmax(0,1fr)}
+  .ftopics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:34px}
+}
+@media (max-width:640px){
+  .ftopics{padding:0 6px}
+  .ftopics a{min-height:46px;padding:0 6px 0 12px;font-size:13px;letter-spacing:0}
+  .fsec h2{font-size:27px}
+  .fq summary{gap:14px;margin:0 9px;padding-right:16px;font-size:16px}
+  .fq summary::before{left:43px}
+  .fcap{width:40px}
+  .fans{padding:18px 18px 20px;font-size:16px}
+  .fcmd li{grid-template-columns:minmax(0,1fr);gap:2px}
+  .frole li{gap:14px}
+  .frole .gcup{width:100px;height:32px;font-size:16px}
+  .fbars li{grid-template-columns:118px minmax(0,1fr) 44px;gap:8px;font-size:14px}
+  .fbars b{min-width:0;font-size:21px}
+  .fbars b small{display:none}
+}
+
 /* The smallest phones: the short figures, so the name keeps some room. */
 @media (max-width:360px){
   html:not(.gcovers) .game{grid-template-columns:66px minmax(0,1fr) auto;column-gap:8px;padding-right:14px}
@@ -2376,44 +2454,6 @@ details.numbers summary:hover{color:var(--kraken)}
   .who-am-i .cut{padding:0 12px}
 }
 
-/* ---- the FAQ ----
-   Folders again, and for the same reason the trophy packs are: six sections of
-   prose is a wall, and a wall is what people scroll past looking for the one
-   paragraph they came for. The first is open so the page is never a list of
-   closed boxes. */
-.faq{margin:0 0 8px;border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
-.faqhead{
-  display:flex;align-items:baseline;gap:12px;padding:13px 16px;cursor:pointer;
-  list-style:none;user-select:none;font-weight:700;color:var(--ink);font-size:15.5px;
-}
-.faqhead::-webkit-details-marker{display:none}
-.faqhead:hover{color:var(--kraken)}
-.faqhead .caret{font-size:10px;color:var(--faint);transition:transform .16s ease;
-  align-self:center}
-.faq[open] > .faqhead .caret{transform:rotate(90deg)}
-.faqhead .fq{flex:0 0 auto}
-.faqhead .fd{color:var(--faint);font-weight:400;font-size:12.5px;min-width:0;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:560px){ .faqhead .fd{display:none} }
-
-.faqbody{padding:0 18px 18px;max-width:74ch;color:var(--soft);font-size:14.5px;
-  line-height:1.65}
-.faqbody h2{margin:0 0 10px;font-size:13px;letter-spacing:.09em;text-transform:uppercase;
-  color:var(--faint);font-weight:700}
-.faqbody p{margin:0 0 13px}
-.faqbody b{color:var(--ink)}
-.faqbody code{background:var(--ground);border:1px solid var(--edge);border-radius:5px;
-  padding:1px 6px;font-size:13px;color:var(--kraken)}
-.faqbody pre{background:var(--ground);border:1px solid var(--edge);border-radius:8px;
-  padding:12px 14px;overflow-x:auto;font-size:12.5px;line-height:1.7;margin:0 0 13px;
-  color:var(--soft)}
-.faqbody a{color:var(--kraken)}
-.faqbody .fine{color:var(--faint);font-size:12.5px}
-ul.faqlist{list-style:none;margin:0 0 13px;padding:0}
-ul.faqlist li{position:relative;padding-left:18px;margin:0 0 6px}
-ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;height:6px;
-  border-radius:2px;background:var(--edge)}
-@media (prefers-reduced-motion:reduce){ .faqhead .caret{transition:none} }
 
 /* ---- the game page ----
    The first page here whose subject is a game rather than a person, so it gets

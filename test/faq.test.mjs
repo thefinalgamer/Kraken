@@ -36,8 +36,10 @@ test('the scoring numbers are the live ones', async () => {
   // hand-written table would have been wrong within hours of the first tweak.
   const { out } = await render();
   const { trophyPoints } = await import('../shared/scoring.mjs');
-  assert.ok(out.includes(`${trophyPoints(1)} points`), '1% rarity pays what scoring says');
-  assert.ok(out.includes(`${trophyPoints(0.1)} points`), 'and so does 0.1%');
+  const bars = bodyOf(out).split('class="fbars"')[1].split('</ul>')[0];
+  assert.ok(bars.includes(`<b>${trophyPoints(1)}<small> points`), '1% rarity pays what scoring says');
+  assert.ok(bars.includes(`width:100.0%"></i><b>${trophyPoints(0.1)}<`), 'and 0.1% is the longest bar');
+  assert.ok(bars.includes('width:0%"></i><b>0<'), 'and a common one draws no bar at all');
 });
 
 test('Discord markdown becomes HTML, not literal asterisks', async () => {
@@ -47,18 +49,61 @@ test('Discord markdown becomes HTML, not literal asterisks', async () => {
   assert.ok(!body.includes('-# '), 'no raw small-text markers');
   assert.ok(!body.includes('```'), 'no raw fences');
   assert.match(body, /<code>\/register<\/code>/, 'commands render as code');
-  assert.match(body, /<pre>/, 'the scoring table keeps its spacing');
-  assert.match(body, /<ul class="faqlist">/, 'bullets become a list');
+  assert.match(body, /<ul class="fbul">/, 'bullets become a list');
   assert.match(body, /<em>now<\/em>/, 'single asterisks are italics, not literal stars');
   assert.ok(!/<em>\*/.test(body), 'and bold was consumed before italics ran');
 });
 
-test('a section does not repeat its own name inside itself', async () => {
-  // The summary already says "Getting on the board". A folder whose first line
-  // repeats its own label reads like a rendering bug.
-  const { out } = await render();
-  const body = bodyOf(out);
-  assert.equal((body.match(/Getting on the board/g) || []).length, 1);
+test('every question is a bar of its own, and none of the text goes missing', async () => {
+  const body = bodyOf((await render()).out);
+  const asked = FAQ.flatMap((f) => mod.questionsIn(faqSection(f.value, {})).questions);
+  assert.ok(asked.length > 50);
+  assert.equal((body.match(/<details class="fq"/g) || []).length, asked.length);
+  for (const { q, a } of asked) assert.ok(a.length > 10, `"${q}" has no answer under it`);
+
+  // Whatever is not a heading or a question has to be in an answer or the lead.
+  for (const f of FAQ) {
+    const md = faqSection(f.value, {});
+    const { lead, questions } = mod.questionsIn(md);
+    const kept = (lead + questions.map((x) => x.q + x.a).join('')).replace(/[\s*]/g, '');
+    assert.equal(kept, md.replace(/^##[^\n]*\n+/, '').replace(/[\s*]/g, ''), f.value);
+  }
+});
+
+test('the first answer is open, and one at a time after that', async () => {
+  const body = bodyOf((await render()).out);
+  assert.equal((body.match(/<details class="fq"[^>]* open>/g) || []).length, 1);
+  assert.match(body, /<details class="fq" name="faq-joining" open>[\s\S]{0,400}How do I join/);
+});
+
+test('it works with no script: every box goes to a section that exists', async () => {
+  const body = bodyOf((await render()).out);
+  const nav = body.split('class="ftopics"')[1].split('</nav>')[0];
+  const to = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(to, FAQ.map((f) => f.value));
+  for (const id of to) assert.ok(body.includes(`<section class="fsec${id === 'joining' ? ' on' : ''}" id="${id}">`), id);
+});
+
+test('commands are a list and roles wear their metals', async () => {
+  const body = bodyOf((await render()).out);
+  assert.match(body, /<ul class="fcmd"><li><code>\/rank<\/code><span>where you are/);
+  assert.match(body, /<ul class="frole"><li><span class="gcup p"><span>Platinum</);
+  assert.ok(!body.includes('🏆'), 'the metal says it');
+});
+
+test('a link in the text keeps its whole address', async () => {
+  const body = bodyOf((await render()).out);
+  assert.ok(body.includes('href="https://psnp-plus.huskycode.dev"'), 'subdomain and all');
+  assert.ok(body.includes('href="https://platinumintel.co.uk"'));
+});
+
+test('the answers match the site as it is now', () => {
+  // 31 December: the redesign made these wrong, and Discord reads the same words.
+  const site = faqSection('website');
+  assert.match(site, /PS5, PS4, PS3, Vita and streamers/);
+  assert.ok(!/Streamer and seasonal boards are coming/.test(site));
+  assert.match(site, /Hidden until you ask/);
+  assert.match(site, /or on a game page/, 'game pages have a compare box');
 });
 
 test('a Discord channel mention does not leak a raw id', async () => {
@@ -95,7 +140,7 @@ test('the supporting section says plainly that the star buys nothing', async () 
   // If this ever stops being true in the copy, it has probably stopped being
   // true in the code.
   const { out } = await render();
-  const i = out.indexOf('Supporting Platinum Intel');
+  const i = out.indexOf('id="supporting"');
   const section = out.slice(i, i + 4000);
   assert.match(section, /Not points, not rank, not tier/);
 });

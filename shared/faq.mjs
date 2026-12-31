@@ -159,7 +159,8 @@ export const FAQ = [
       '**What does the ⚠️ on a game mean?**\n' +
       'Some of its trophies cannot be earned any more. Usually the online servers ' +
       'were switched off, sometimes an event ended or a patch broke something. The ' +
-      'note tells you which.\n' +
+      'note tells you which. On the website it is a gold label saying how many are ' +
+      'gone, or a red one when nothing is left to earn.\n' +
       'PlayStation does not publish this, so it comes from **PSNP+**, a list ' +
       'crowd-sourced by trophy hunters who hit the wall and wrote it down: ' +
       'psnp-plus.huskycode.dev. Mods can add or clear a flag with `/flag`, and a mod ' +
@@ -168,7 +169,7 @@ export const FAQ = [
       'That game is still finishable, but not for ever. A mod has put a date on it ' +
       '(servers closing, a licence expiring) and the clock counts down to it.\n' +
       '⏳ means **under a month left**. 🕒 means further out. When the date passes it ' +
-      'becomes ⚠️ on its own, overnight.\n' +
+      'becomes ⚠️ on its own, overnight. On the website it is a red countdown.\n' +
       'The difference matters: ⚠️ is a closed door, ⏳ is an invitation with a deadline. ' +
       'Closing games sort to the top of `/contested`, because a deadline beats a ' +
       'difficulty ranking every time.\n\n' +
@@ -203,12 +204,13 @@ export const FAQ = [
       'No, and there is nothing to sign up for. If you are on the board you are already ' +
       'on the site. Nobody joins from there.\n\n' +
       '**What is on it?**\n' +
-      '▫️ **Leaderboards** - the whole board, sortable by any column. Streamer and ' +
-      'seasonal boards are coming\n' +
+      '▫️ **Leaderboards** - all-time, PS5, PS4, PS3, Vita and streamers. Seasonal is ' +
+      'coming\n' +
       '▫️ **Your page** - every game you own, what each is worth, and what finishing it ' +
       'would pay. Click any name on the board\n' +
       '▫️ **Game pages** - every trophy in a game, how rare it is worldwide AND how many ' +
-      'of us have it, split into the base game and each DLC pack\n' +
+      'of us have it, split into the main game and each DLC\n' +
+      '▫️ **Contested** - what we are all stuck on, and what is about to close for good\n' +
       '▫️ **The dice** - stuck for something to play? Three from your backlog, two from ' +
       'games you have never touched\n' +
       '▫️ **Head to head** - put your library next to anybody else\'s, down to the ' +
@@ -220,11 +222,11 @@ export const FAQ = [
       '*on this server* have earned it. "Four of us have this" is a different fact from ' +
       '"2% of the world has this", and it is usually the more interesting one.\n\n' +
       '**Secret trophies?**\n' +
-      'Blurred until you ask. One button at the top of the list reveals the lot, so you ' +
+      'Hidden until you ask. One button at the top of the list reveals the lot, so you ' +
       'cannot be spoiled by accident scrolling a game you have not played.\n\n' +
       '**Why is half the trophy list faded?**\n' +
       'Because you clicked through from somebody\'s page, so it is showing *their* ' +
-      'trophies, earned ones lit and the rest dimmed. The chip at the top says whose. ' +
+      'trophies, earned ones lit and the rest dimmed. The bar at the top says whose. ' +
       'Click the ✕ to see the plain list.\n\n' +
       '**What are rivals?**\n' +
       'Up to five hunters you want to keep an eye on. Set them in Discord with ' +
@@ -242,7 +244,8 @@ export const FAQ = [
       'actually adds to your score. Two people with the same trophies and different ' +
       'completions see different numbers, and that is the multiplier doing its job.\n\n' +
       '**How does head to head work?**\n' +
-      'Type a name into the compare box on anybody\'s page. You get the gap between the ' +
+      'Type a name into the compare box on anybody\'s page, or on a game page for just ' +
+      'that game. You get the gap between the ' +
       'two of you, the games you both own where they are further along, ordered by what ' +
       'is still on the table rather than by the size of the gap, and the games they play ' +
       'that you have never touched. Click any of those games and you get it trophy by ' +
@@ -371,7 +374,7 @@ export const FAQ = [
       'you cannot see, and no advantage anybody can buy.\n\n' +
       '**So why is there a link?**\n' +
       'Hosting costs real money every month and somebody pays it. If you want to chip ' +
-      'in there is a Ko-fi link in the footer of the site. If you do not, nothing about ' +
+      'in there is a Ko-fi link at the bottom of the site. If you do not, nothing about ' +
       'the board changes for you. That is the deal.\n\n' +
       '**What is the star next to some names?**\n' +
       'A thank-you. Bronze from the first month, silver at three, gold at six, platinum ' +

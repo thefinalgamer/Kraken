@@ -325,9 +325,12 @@ function clockBlock(g, trophies = []) {
 function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, completion = null, whole = false }) {
   const rate = worldRate(t.earned_rate);
   const metal = METALS[String(t.type)] || 'b';
-  const secret = Number(t.hidden) === 1;
   const here = Number(t.local_earned) || 0;
   const got = earned ? earned.has(Number(t.trophy_id)) : false;
+  // Theirs already, so there is nothing left to spoil and nothing to be warned about.
+  // Martin opened a game he had finished and 23 of his own trophies were question marks.
+  const held = got && !theirs;
+  const secret = Number(t.hidden) === 1 && !held;
 
   /**
    * HEAD TO HEAD, ONE ROW PER TROPHY.
@@ -360,7 +363,7 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
    * NOT WHEN THE WHOLE GAME IS GONE. The banner has said it once by then, and
    * the same sentence fifty times over is a wall.
    */
-  const dead = isGone(t) && !whole;
+  const dead = isGone(t) && !whole && !held;
 
   /**
    * EARNED IN FRONT OF AN AUDIENCE.
@@ -395,6 +398,7 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
            <span class="vshalf them${themHas ? ' on' : ''}" aria-hidden="true"></span>`
         : ''
     }
+    ${held ? `<span class="tick" title="Earned">${TICK}</span>` : ''}
     <span class="tic">${
       t.icon_url
         ? `<img src="${esc(secureUrl(t.icon_url))}" alt="" loading="lazy" width="56" height="56">`
@@ -535,6 +539,23 @@ const MINE_HERE_JS = `
         });
       }).catch(function(){});`;
 
+/**
+ * On somebody else's trophies, the one press that puts yours beside them. Martin asked whether
+ * a game opened from Leon's profile would show his own. It shows Leon's, because that is whose
+ * page it is, so this is the way to both. Only if you own the game too.
+ */
+const WITH_ME_JS = `
+      var x=window.me&&me.get(),bar=document.querySelector('.viewbar .who'),row=document.querySelector('.gsorts');
+      if(!x||!bar||!row||bar.textContent===x.n)return;
+      if(![].some.call(document.querySelectorAll('.owners .who'),function(a){return a.textContent===x.n;}))return;
+      var u=new URL(location.href),a=document.createElement('a'),s=document.createElement('span');
+      u.searchParams.set('vs',x.n);u.searchParams.delete('todo');u.searchParams.delete('got');u.hash='trophies';
+      a.className='gopt apart withme';a.href=u.pathname+u.search+u.hash;s.textContent='Compare with me';
+      a.appendChild(s);row.appendChild(a);`;
+
+const TICK =
+  '<svg viewBox="0 0 24 24" role="img" aria-label="Earned"><path fill="none" stroke="currentColor" stroke-width="4.5" d="M3.5 12.5l6 6L20.5 6"/></svg>';
+
 const ARROW =
   '<svg viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M5 1l9 8-9 8z"/></svg>';
 
@@ -555,6 +576,8 @@ export async function onRequestGet({ params, env, request }) {
   // Hide what this hunter already has. Meaningless without one, so it is only
   // read when there is an `as` to filter against.
   const todo = Boolean(as) && url.searchParams.has('todo');
+  // And the other way round: only what they have.
+  const have = Boolean(as) && !todo && url.searchParams.has('got');
 
   const g =
     (await env.DB.prepare(GAME).bind(id).first()) ||
@@ -682,7 +705,9 @@ export async function onRequestGet({ params, env, request }) {
     !!earned && !!theirs &&
     String(rival.psn_online_id).toLowerCase() !== String(viewer.psn_online_id).toLowerCase();
 
-  const secrets = trophies.filter((t) => Number(t.hidden) === 1).length;
+  const secrets = trophies.filter(
+    (t) => Number(t.hidden) === 1 && (comparing || !earned?.has(Number(t.trophy_id))),
+  ).length;
   const gone = trophies.filter(isGone).length;
   const whole = trophies.length > 0 && gone === trophies.length;
 
@@ -736,6 +761,7 @@ export async function onRequestGet({ params, env, request }) {
     // The filter rides along with the sort tabs, or picking a sort would
     // silently hand back the 286 trophies it was just asked to hide.
     if (extra.todo ?? todo) q.set('todo', '1');
+    if (extra.got ?? have) q.set('got', '1');
     const s = q.toString();
     return `/game/${encodeURIComponent(g.np_comm_id)}${s ? `?${s}` : ''}#trophies`;
   };
@@ -755,11 +781,16 @@ export async function onRequestGet({ params, env, request }) {
    * empties the page, so it disappears at 100%.
    */
   const undone = earned ? trophies.filter((t) => !earned.has(Number(t.trophy_id))).length : 0;
+  const chip = (label, count, want, active) =>
+    `<a class="gopt filter${want.first ? ' apart' : ''}${active ? ' on' : ''}" href="${esc(
+      href({ todo: Boolean(want.todo), got: Boolean(want.got) }),
+    )}"${active ? ' aria-current="true"' : ''}><span>${label} <i>${n(count)}</i></span></a>`;
+  // With everything earned, or nothing, there is only one list to show.
   const filterChip =
-    earned && !comparing && (undone > 0 || todo)
-      ? `<a class="gopt filter apart${todo ? ' on' : ''}" href="${esc(href({ todo: !todo }))}"><span>${
-          todo ? 'Show all' : `Left to earn &middot; ${n(undone)}`
-        }</span></a>`
+    earned && !comparing && ((undone > 0 && undone < trophies.length) || todo || have)
+      ? chip('All', trophies.length, { first: true }, !todo && !have) +
+        chip('Got', trophies.length - undone, { got: true }, have) +
+        chip('Left', undone, { todo: true }, todo)
       : '';
 
   /**
@@ -825,7 +856,9 @@ export async function onRequestGet({ params, env, request }) {
    * the bare catalogue is not about anybody. Same rule as the purple.
    */
   const leftToEarn = (rows) =>
-    todo && earned ? rows.filter((t) => !earned.has(Number(t.trophy_id))) : rows;
+    (todo || have) && earned
+      ? rows.filter((t) => earned.has(Number(t.trophy_id)) === have)
+      : rows;
 
   const list = (rows) =>
     `<ol class="tlist${earned ? ' viewing' : ''}${comparing ? ' vslist' : ''}${
@@ -874,7 +907,7 @@ export async function onRequestGet({ params, env, request }) {
             // Filtering, every pack opens: the point of the click was to see
             // what is left, and a row of shut folders is the scroll again.
             return `<details class="pack${complete ? ' done' : ''}"${
-              key === 'default' || todo ? ' open' : ''
+              key === 'default' || todo || have ? ' open' : ''
             }>
               <summary class="tgroup"><span class="caret" aria-hidden="true">${ARROW}</span>
                 <span class="gname"><b>${esc(labelOf(key))}</b>${
@@ -985,8 +1018,15 @@ export async function onRequestGet({ params, env, request }) {
              <span class="whom">${face(viewer)}<a class="who" href="/hunter/${encodeURIComponent(
                viewer.psn_online_id,
              )}">${esc(viewer.psn_online_id)}</a></span>
-             <span class="when">${
-               earned ? `${n(trophies.length - undone)} of ${n(trophies.length)}<i> earned</i>` : ''
+             <span class="mycups">${
+               earned
+                 ? cupsIn(trophies)
+                     .map(([type, count]) => {
+                       const mine = trophies.filter((t) => t.type === type && earned.has(Number(t.trophy_id))).length;
+                       return `<span class="${METALS[type]}" title="${METAL_NAMES[type]}">${trophyGlyph()}<b>${n(mine)}</b><small>/${n(count)}</small></span>`;
+                     })
+                     .join('')
+                 : ''
              }</span>
              <a class="x" href="${esc(href({ as: '' }))}"
                 aria-label="Stop showing ${esc(viewer.psn_online_id)}'s trophies"
@@ -1030,7 +1070,7 @@ export async function onRequestGet({ params, env, request }) {
       });
       }
       start();
-      ${as ? '' : MINE_HERE_JS}
+      ${as ? (viewer && !comparing ? WITH_ME_JS : '') : MINE_HERE_JS}
     })();
     </script>`;
 

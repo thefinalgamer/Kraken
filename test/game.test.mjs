@@ -318,7 +318,7 @@ test('?as= lights up that hunter\'s trophies and nobody else\'s', async () => {
   // what it turned off.
   assert.match(out, /class="owner viewbar on"[\s\S]{0,400}>JFL__Leon<\/a>/, 'the bar names them');
   assert.match(out, /class="x" href="\/game\/[^"]*"/, 'and carries a way to clear it');
-  assert.match(out, /2 of 4<i> earned</, 'and says how far they have got');
+  assert.match(out, /class="g" title="Gold">[\s\S]*?<b>1<\/b><small>\/2</, 'and says how many of each cup they have');
   assert.ok(!/class="x" href="[^"]*as=/.test(out), 'and the clear link really lets go of them');
   assert.ok(!bodyOf(out).includes('Turn off'), 'the unlabelled verb is gone');
   assert.match(out, /<ol class="tlist viewing"/, 'the list is in viewing mode');
@@ -940,15 +940,34 @@ test('a hunter can hide what they already have', async () => {
   assert.ok(!names.includes('Ill-Omened Nightmare'));
 });
 
-test('the chip counts what is left, and turns into a way back', async () => {
-  const off = await render({ viewer: VIEWER }, '?as=JFL__Leon');
-  assert.match(bodyOf(off.out), /class="gopt filter apart"[^>]*><span>Left to earn &middot; 2</);
-  assert.match(off.out, /href="[^"]*todo=1/, 'and the link switches it on');
+test('All, Got and Left count what is behind them, and each one leads back', async () => {
+  const chips = (out) => [...bodyOf(out).matchAll(/class="gopt filter([^"]*)" href="([^"]*)"[^>]*><span>(\w+) <i>(\d+)/g)]
+    .map(([, cls, href, label, count]) => [label, Number(count), cls.includes(' on'), /todo=1/.test(href), /got=1/.test(href)]);
+  assert.deepEqual(chips((await render({ viewer: VIEWER }, '?as=JFL__Leon')).out),
+    [['All', 4, true, false, false], ['Got', 2, false, false, true], ['Left', 2, false, true, false]]);
+  const got = (await render({ viewer: VIEWER }, '?as=JFL__Leon&got=1')).out;
+  assert.deepEqual(chips(got).map((c) => c[2]), [false, true, false]);
+  assert.deepEqual(NAMES_OF(got).sort(), ['Blood Rapture', 'Ill-Omened Nightmare']);
+  assert.deepEqual(chips((await render({ viewer: { ...VIEWER, earned_ids: '[0,1,2,3]' } }, '?as=JFL__Leon')).out), [], 'nothing to split at 100%');
+});
 
-  const on = await render({ viewer: VIEWER }, '?as=JFL__Leon&todo=1');
-  assert.match(bodyOf(on.out), /class="gopt filter apart on"[^>]*><span>Show all</);
-  assert.ok(!/href="[^"]*todo=1/.test(on.out.slice(on.out.indexOf('class="gopt filter')).split('</a>')[0]),
-    'and the way back drops it');
+test('an earned trophy is ticked, never hidden and never marked gone', async () => {
+  const trophies = TROPHIES.map((t) => ({ ...t, unobtainable: t.trophy_id === 1 || t.trophy_id === 3 ? 1 : 0, unobtainable_note: 'Servers shut' }));
+  const viewer = { ...VIEWER, earned_ids: '[1,2]' }; // 2 is the secret one
+  const { out } = await render({ trophies, viewer }, '?as=JFL__Leon');
+  const list = bodyOf(out).slice(bodyOf(out).indexOf('class="tlist'));
+  assert.equal((list.match(/class="tick"/g) ?? []).length, 2);
+  assert.ok(!list.includes('Hidden trophy'), 'he has it, so there is nothing to spoil');
+  assert.ok(!out.includes('id="spoilers"'));
+  assert.equal((list.match(/Servers shut/g) ?? []).length, 1, 'only on the one still to get');
+  // Without a hunter, everything is as it was.
+  const bare = (await render({ trophies })).out;
+  assert.ok(bare.includes('Hidden trophy') && !bodyOf(bare).includes('class="tick"'));
+});
+
+test('somebody else\'s trophies offer a way to put yours beside them', async () => {
+  assert.match((await render({ viewer: VIEWER }, '?as=JFL__Leon')).out, /Compare with me/);
+  assert.doesNotMatch((await render()).out, /Compare with me/);
 });
 
 test('the filter rides along with the sort tabs', async () => {
@@ -961,7 +980,7 @@ test('the filter rides along with the sort tabs', async () => {
 
 test('there is no filter on the bare catalogue, and todo alone does nothing', async () => {
   const { out } = await render({});
-  assert.ok(!bodyOf(out).includes('Left to earn'), 'nobody to filter against');
+  assert.ok(!bodyOf(out).includes('gopt filter'), 'nobody to filter against');
 
   // ?todo= without ?as= is somebody editing the URL. The page must not decide
   // to hide half of itself on the strength of it.
@@ -987,7 +1006,7 @@ test('a hunter with the lot is told so rather than shown an empty page', async (
   const body = bodyOf(out);
   assert.match(body, /JFL__Leon has every trophy in this game/);
   assert.match(body, /Show all 4/, 'with the way back');
-  assert.ok(!body.includes('Left to earn'), 'and no chip offering to hide nothing');
+  assert.ok(!body.includes('Left to earn'), 'and no old chip offering to hide nothing');
 });
 
 test('no filter while comparing two hunters', async () => {

@@ -2597,6 +2597,24 @@ a.dt:focus-visible{outline:none}
 .tc.got{--bar:#1a4a43}
 .tlist.viewing:not(.vslist) .tc:not(.got){opacity:.62}
 @media (hover:hover){ .tlist.viewing:not(.vslist) .tc:not(.got):hover{opacity:1} }
+/* GOT IT. The metal edge is wide enough for a tick, and empty for the ones still to get.
+   At 100% every row was the same green and nothing on it said so. */
+.viewing:not(.vslist) .tc{padding-left:76px}
+.viewing:not(.vslist) .tc::after{width:49px}
+.viewing:not(.vslist) .tc::before{left:52px}
+.viewing:not(.vslist) .tc:not(.got)::after{background:#1b2f34}
+.viewing:not(.vslist) .tc:not(.got) .tic img{filter:grayscale(1)}
+.tick{position:absolute;left:0;top:0;bottom:0;width:49px;display:flex;align-items:center;justify-content:center;color:#0c1618}
+.tick svg{width:26px;height:26px}
+.gopt.withme{background:var(--kraken);color:var(--deep)}
+.gopt.withme:hover{background:#2ccbaa;color:var(--deep)}
+.gopt i{margin-left:3px;font-style:normal;opacity:.72}
+.mycups{display:flex;align-items:center;gap:20px;font-size:18px;font-variant-numeric:tabular-nums}
+.mycups span{display:flex;align-items:center;color:#e07b39}
+.mycups .p{color:#5fc0f0}.mycups .g{color:#f0c419}.mycups .s{color:#b9bbbe}
+.mycups svg{width:20px;height:20px;margin-right:6px}
+.mycups b{font-weight:700}
+.mycups small{font-size:14px;color:#a9bcc0}
 
 /* EARNED LIVE ON STREAM. Purple is nowhere else on this site, and it only ever
    appears on a page that is about one person. */
@@ -2654,6 +2672,9 @@ a.dt:focus-visible{outline:none}
   .tc::before,.tc::after{transform:none;clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%)}
   .tc::before{left:19px}
   .tc::after{width:34px}
+  .viewing:not(.vslist) .tc{padding-left:70px}
+  .viewing:not(.vslist) .tc::after{width:64px}
+  .tick{width:64px}
 }
 @media (min-width:641px) and (max-width:960px){ .gcovers .games2{grid-template-columns:repeat(2,minmax(0,1fr))} .gcovers .game .dlc{display:block} .gcovers .game .dlc.zero{display:none} }
 @media (max-width:640px){
@@ -2746,6 +2767,11 @@ a.dt:focus-visible{outline:none}
   .tc{min-height:86px;column-gap:11px;padding:12px 22px 12px 32px;grid-template-columns:44px minmax(0,1fr) auto}
   .tc::before{left:13px}
   .tc::after{width:28px}
+  .viewing:not(.vslist) .tc{padding-left:57px}
+  .viewing:not(.vslist) .tc::before{left:36px}
+  .viewing:not(.vslist) .tc::after{width:51px}
+  .tick{width:51px}
+  .tick svg{width:19px;height:19px}
   .tic{width:44px;height:44px}
   .tic .veil{font-size:28px}
   .tname,.tcb .veil b{font-size:15px}
@@ -2762,8 +2788,13 @@ a.dt:focus-visible{outline:none}
   .owner .when,.owner .vchip{display:none}
   .owner .pts{font-size:20px}
   .viewbar{margin:0 8px 22px;padding:0;grid-template-columns:72px minmax(0,1fr) auto 44px}
-  .viewbar .when{display:block;font-size:13px}
-  .viewbar .when i,.viewbar .av{display:none}
+  .viewbar{grid-template-columns:72px minmax(0,1fr) 44px;grid-template-rows:auto auto;padding:8px 0}
+  .viewbar .cap{grid-row:1/3}
+  .viewbar .mycups{grid-area:2/2;gap:11px;font-size:14px}
+  .viewbar .mycups svg{width:14px;height:14px;margin-right:3px}
+  .viewbar .mycups small{font-size:12px}
+  .viewbar .x{grid-area:1/3/3/4}
+  .viewbar .av{display:none}
 }
 
 /* And it brightens as your eye passes, the same half-pixel promise the cards

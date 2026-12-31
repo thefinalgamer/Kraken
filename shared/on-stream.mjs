@@ -96,6 +96,16 @@ export const COUNT_WINDOW_SQL = `
      AND earned_at >= ?
      AND earned_at <= ?`;
 
+/** The same trophies by colour, for the picture that announces a stream. */
+export const LIVE_CUPS_SQL = `
+  SELECT t.type, COUNT(*) AS n
+    FROM member_trophies mt
+    JOIN trophies t ON t.np_comm_id = mt.np_comm_id AND t.trophy_id = mt.trophy_id
+   WHERE mt.psn_account_id = ?
+     AND mt.earned_at >= ?
+     AND mt.earned_at <= ?
+   GROUP BY t.type`;
+
 /**
  * How stale a live check has to be before `live_since` stops being believed.
  * The same fifteen minutes the home page shelf uses: `live_since` on its own is

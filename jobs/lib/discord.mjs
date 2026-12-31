@@ -12,11 +12,14 @@ import {
   tierFor,
   message,
   updateCard,
+  updateNotes,
+  picture,
   movementLines,
   container,
   text,
   boardBlocks,
   projectBlocks,
+  projectNotes,
   groupBlocks,
   contestedBlocks,
   selectMenu,
@@ -40,25 +43,66 @@ const env = process.env;
 // binding. Both must configure the emoji before rendering anything.
 configureEmoji(env);
 
-async function rest(path, { method = 'POST', body, useBotToken = true } = {}) {
+/**
+ * @param {{name: string, bytes: Buffer}} file  a picture to upload with the message, which the
+ *   body points at as attachment://name. It turns the request into a form, so the browser-style
+ *   FormData sets the content type and we must not.
+ */
+async function rest(path, { method = 'POST', body, file = null, useBotToken = true } = {}) {
+  let payload = body ? JSON.stringify(body) : undefined;
+  if (file) {
+    payload = new FormData();
+    payload.append('payload_json', JSON.stringify({ ...body, attachments: [{ id: 0, filename: file.name }] }));
+    payload.append('files[0]', new Blob([file.bytes], { type: 'image/jpeg' }), file.name);
+  }
   const res = await fetch(`${API}${path}`, {
     method,
     headers: {
-      'Content-Type': 'application/json',
+      ...(file ? {} : { 'Content-Type': 'application/json' }),
       ...(useBotToken ? { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: payload,
   });
 
   if (res.status === 429) {
     const retry = (await res.json().catch(() => ({}))).retry_after ?? 1;
     await new Promise((r) => setTimeout(r, (retry + 0.5) * 1000));
-    return rest(path, { method, body, useBotToken });
+    return rest(path, { method, body, file, useBotToken });
   }
   if (!res.ok) {
     throw new Error(`Discord ${method} ${path} failed (${res.status}): ${await res.text()}`);
   }
   return res.status === 204 ? null : res.json();
+}
+
+/**
+ * Post a picture with its words, or the old text card if that cannot be done.
+ *
+ * THE TEXT CARD IS THE SEATBELT. No Chrome, a bad picture or a bot that has not been given
+ * Attach Files must cost somebody a nice picture and never their update.
+ *
+ * @param {{jpg: Buffer, alt: string}|null} pic
+ * @param {Array} under    what goes beneath the picture
+ * @param {Array} instead  the whole message without one
+ */
+async function postPicture(channel, pic, under, instead) {
+  const path = `/channels/${channel}/messages`;
+  if (pic?.jpg) {
+    try {
+      return await rest(path, {
+        body: message([picture('attachment://card.jpg', pic.alt), ...under]),
+        file: { name: 'card.jpg', bytes: pic.jpg },
+      });
+    } catch (err) {
+      console.error(
+        `The picture was refused, posting the text card instead: ${err.message}` +
+          (/50013|403|Missing Permissions/.test(err.message)
+            ? '\n  Give the bot Attach Files on that channel.'
+            : ''),
+      );
+    }
+  }
+  return rest(path, { body: message(instead) });
 }
 
 /**
@@ -87,7 +131,7 @@ function streamLength(ms) {
  * reply. Posting to a real channel first means the thread always has somewhere
  * to live.
  */
-export async function postUpdateResult({ member, result, interactionToken }) {
+export async function postUpdateResult({ member, result, interactionToken, draw = null }) {
   /**
    * A SCAN THAT FOLLOWS A STREAM SAYS SO.
    *
@@ -146,23 +190,27 @@ export async function postUpdateResult({ member, result, interactionToken }) {
         `${count} earned live` + (spell ? ` over ${spell}` : '')
     : `## ${md(member.psn_online_id)} update finished!`;
 
-  const body = message([
-    container([text(heading)], live ? COLOR.blurple : COLOR.grey),
-    updateCard({
-      member,
-      updateNo: result.updateNo,
-      before: result.before,
-      after: result.after,
-      delta: result.delta,
-      gamesChanged: result.gamesChanged,
-      durationSeconds: result.durationSeconds,
-      repaired: result.repaired,
-      grew: result.grew,
-      since: result.since ?? null,
-    }),
-  ]);
+  const facts = {
+    member,
+    updateNo: result.updateNo,
+    before: result.before,
+    after: result.after,
+    delta: result.delta,
+    gamesChanged: result.gamesChanged,
+    durationSeconds: result.durationSeconds,
+    repaired: result.repaired,
+    grew: result.grew,
+    since: result.since ?? null,
+  };
 
-  const msg = await rest(`/channels/${env.DISCORD_UPDATES_CHANNEL_ID}/messages`, { body });
+  // The same test the heading uses, so the picture is never purple when the words are not.
+  const pic = draw ? await draw(live && fresh ? result.onStream : null).catch(() => null) : null;
+  const msg = await postPicture(
+    env.DISCORD_UPDATES_CHANNEL_ID,
+    pic,
+    pic ? updateNotes(facts) : [],
+    [container([text(heading)], live ? COLOR.blurple : COLOR.grey), updateCard(facts)],
+  );
 
   if (result.changelog?.length && msg?.id) {
     await postChangelogThread(msg, member, result);
@@ -854,7 +902,7 @@ export async function postGroupCompletions(db, member, result, { first = false }
   if (blocks) await rest(`/channels/${channel}/messages`, { body: message([blocks]) });
 }
 
-export async function postProjects(db, member, result, { first = false } = {}) {
+export async function postProjects(db, member, result, { first = false, draw = null } = {}) {
   if (first || !result?.changelog?.length) return;
 
   // Re-read completion rather than trusting the member object, which was loaded
@@ -882,7 +930,11 @@ export async function postProjects(db, member, result, { first = false } = {}) {
     try {
       const games = await enrichGames(db, who, entries);
       const blocks = projectBlocks(who, kind, games);
-      if (blocks) await rest(`/channels/${channel}/messages`, { body: message([blocks]) });
+      if (blocks) {
+        // The best one gets the picture. Anything else in the batch is listed under it.
+        const pic = draw ? await draw(kind, who, games[0]).catch(() => null) : null;
+        await postPicture(channel, pic, pic ? projectNotes(who, kind, games) : [], [blocks]);
+      }
     } catch (err) {
       console.error(`Could not post ${kind} projects:`, err.message);
     }
@@ -913,7 +965,7 @@ async function enrichGames(db, member, entries) {
     const rows = await db.query(
       `SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
               g.max_points, g.local_started, g.estimated,
-              g.unobtainable, g.unobtainable_note,
+              g.unobtainable, g.unobtainable_note, g.closes_at,
               mg.progress, mg.earned_total, mg.points AS member_points,
               mg.first_earned_at, mg.last_earned_at,
               (SELECT COUNT(*) FROM member_games x

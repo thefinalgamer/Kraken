@@ -18,7 +18,7 @@ import { pollMember } from './live.mjs';
 import {
   message, container, text, section, thumbnail, row, button, linkButton, separator,
   memberCard, boardBlocks, rivalBlocks, contestedBlocks, configureEmoji, selectMenu, COLOR, STYLE, n, pct,
-  ordinal, trophyLine, FALLBACK_AVATAR, TIERS, tierFor, md, clockMark,
+  ordinal, trophyLine, rankPicture, FALLBACK_AVATAR, TIERS, tierFor, md, clockMark,
 } from '../../shared/ui.mjs';
 import { supporterTier } from '../../shared/supporter.mjs';
 import {
@@ -2314,6 +2314,24 @@ async function rank(env, target) {
   // mid-first-scan, which made /rank say "4th of 6" while the board underneath
   // it said "5 hunters" — and fed a wrong total into the tier boundaries.
   const total = await db.rankedCount(env);
+  const buttons = [
+    button('Who\'s near me', 'lb:me'),
+    button('Refresh my stats', 'do:update', STYLE.PRIMARY),
+    button('Share to channel', `share:rank:${target}`, STYLE.SECONDARY),
+  ];
+
+  // The picture from their page, when it still says the same as the board.
+  const at = neighbours.findIndex((m) => m.discord_id === member.discord_id);
+  const pic = rankPicture(member, {
+    total,
+    above: neighbours[at - 1] ?? null,
+    below: neighbours[at + 1] ?? null,
+    stamp: await db.linkCard(env, member.psn_account_id),
+  });
+  if (pic) {
+    return reply([...pic, row(...buttons, button('View profile', `profile:${member.discord_id}`))], { ephemeral: true });
+  }
+
   const cards = neighbours.map((m, i) =>
     memberCard(m, {
       total,
@@ -2327,11 +2345,7 @@ async function rank(env, target) {
     [
       text(`**${md(member.psn_online_id)}** - ${ordinal(member.rank)} of ${n(total)}`),
       ...cards,
-      row(
-        button('Who\'s near me', 'lb:me'),
-        button('Refresh my stats', 'do:update', STYLE.PRIMARY),
-        button('Share to channel', `share:rank:${target}`, STYLE.SECONDARY),
-      ),
+      row(...buttons),
     ],
     { ephemeral: true },
   );

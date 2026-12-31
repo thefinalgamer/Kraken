@@ -14,7 +14,7 @@ import { tierFor, TIERS } from './ui.mjs';
 import { daysLeft, isUrgent } from './closing.mjs';
 
 /** Change this when the look changes and every picture is drawn again overnight. */
-export const LOOK = 1;
+export const LOOK = 2;
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -50,9 +50,9 @@ h1{font-size:86px;line-height:.98;max-width:100%}
 .pts{margin-top:12px;font-size:158px;color:#2ccbaa;white-space:nowrap;letter-spacing:-.01em}
 .small{font-size:44px;color:#a9bcc0;white-space:nowrap}
 .hot .pts{color:#fff}.hot .small{color:#e0b9b8}
-.cups{display:flex;gap:20px;margin-top:24px;font-size:41px;white-space:nowrap}
-.cups span{display:flex;align-items:center;gap:6px}
-.cups svg{width:33px;height:33px}
+.cups{display:flex;gap:.49em;margin-top:24px;font-size:41px;white-space:nowrap}
+.cups span{display:flex;align-items:center;gap:.15em}
+.cups svg{width:.8em;height:.8em}
 .cap{position:absolute;left:0;bottom:0;width:366px;height:196px;padding:6px 44px 0 0;background:#0d181b;
   clip-path:polygon(0 0,100% 0,317px 100%,0 100%);color:#0c1618;display:flex;align-items:center;
   justify-content:center;isolation:isolate;font-size:138px;letter-spacing:-.01em;white-space:nowrap}
@@ -69,6 +69,16 @@ h1{font-size:86px;line-height:.98;max-width:100%}
 .strip .word{width:290px;color:#fff;font-size:46px}
 .logo{position:absolute;right:28px;bottom:26px;display:flex;align-items:center;gap:12px}
 .logo img{height:67px}.logo .w{height:43px}
+/* What an update brought in: the cups big, then three figures. */
+.up{font-size:58px;gap:.38em;margin-top:26px}.up svg{width:.76em;height:.76em}
+.up.few{font-size:84px;gap:.4em}
+.facts{display:flex;gap:1.06em;max-width:100%;margin-top:38px;font-size:32px;color:#a9bcc0;white-space:nowrap}
+.facts b{display:block;font-size:1.94em;line-height:1.02;color:#fff}
+.strip .say{width:auto;padding:0 56px;color:#fff;font-size:46px;white-space:nowrap}
+.tags{display:flex;gap:10px;margin:0 0 16px}.tags .tag{margin:0}
+.cap b{font:inherit}
+/* Purple is only ever trophies earned live. */
+.q.air,.air .cap{background:#171226}.air .pic{background:#33264d}.air .facts{color:#b9aed0}
 .pic .none{width:300px;height:auto;margin:130px 0 0 110px;opacity:.22}
 `;
 
@@ -77,8 +87,10 @@ const FIT = `
 const b=document.querySelector('.body'),h=b.querySelector('h1');
 document.fonts.ready.then(()=>{
   const size=(e)=>parseFloat(getComputedStyle(e).fontSize);
-  const across=(e)=>{while(e.scrollWidth>b.clientWidth&&size(e)>30)e.style.fontSize=size(e)-2+'px';};
-  across(h);b.querySelectorAll('p').forEach(across);
+  const across=(e)=>{while(e.scrollWidth>b.clientWidth&&size(e)>18)e.style.fontSize=size(e)-1+'px';};
+  const cap=document.querySelector('.cap b');
+  while(cap&&cap.offsetWidth>272&&size(cap)>40)cap.style.fontSize=size(cap)-4+'px';
+  across(h);b.querySelectorAll('p,.facts').forEach(across);
   const tall=()=>[...b.children].reduce((t,e)=>t+e.offsetHeight+parseFloat(getComputedStyle(e).marginTop)+parseFloat(getComputedStyle(e).marginBottom),0);
   while(tall()>470&&size(h)>34)h.style.fontSize=size(h)-2+'px';
 });`;
@@ -124,7 +136,7 @@ export const closingCard = (g, assets, now = Date.now()) => {
   const hot = isUrgent(g.closes_at, now);
   return frame(
     `${picture(assets)}
-<div class="body"><span class="tag">${esc(consolesOf(g.platform))}</span><h1>${esc(g.title)}</h1><p class="pts" style="font-size:138px">${n(
+<div class="body"><span class="tag">${esc(consolesOf(g.platform))}</span><h1>${esc(plain(g.title))}</h1><p class="pts" style="font-size:138px">${n(
       g.max_points,
     )}</p><p class="small">points${
       left ? `, ${n(left)} of ${n(g.local_started)} still in it` : ''
@@ -136,6 +148,9 @@ export const closingCard = (g, assets, now = Date.now()) => {
   );
 };
 
+/** The little marks cost LEGO 2K Drive a second line and tell nobody anything. */
+const plain = (title) => String(title ?? '').replace(/[\u00ae\u2122\u00a9]/g, '').replace(/\s+/g, ' ').trim();
+
 /** "PS3,PSVITA,PS4" as a person would say it. */
 export const consolesOf = (platform) =>
   String(platform ?? '')
@@ -144,3 +159,87 @@ export const consolesOf = (platform) =>
     .filter(Boolean)
     .map((p) => (/vita/i.test(p) ? 'Vita' : p))
     .join(' / ');
+
+const signed = (v) => `${v < 0 ? '\u2212' : v > 0 ? '+' : ''}${n(Math.abs(v))}`;
+const facts = (list) =>
+  `<div class="facts">${list
+    .filter(Boolean)
+    .map(([value, word]) => `<span><b>${esc(value)}</b>${esc(word)}</span>`)
+    .join('')}</div>`;
+/** Only the kinds that moved. Two of them can be a lot bigger than four. */
+const gained = (by) => {
+  const moved = Object.keys(METAL).filter((k) => Number(by?.[k]));
+  if (!moved.length) return '';
+  return `<p class="cups up${moved.length < 4 ? ' few' : ''}">${moved
+    .map((k) => `<span style="color:${METAL[k]}">${CUP}${signed(Number(by[k]))}</span>`)
+    .join('')}</p>`;
+};
+const floorPct = (v) => `${(Math.floor(Number(v ?? 0) * 100) / 100).toFixed(2)}%`;
+const RED = '#e5342c';
+const TEAL = '#20b899';
+
+/**
+ * How an /update went. Teal up, red down, purple when it was a stream.
+ *
+ * @param {object} u  { name, rank, total, points, completion, net, cups, finished, started }
+ *                    and for a stream { live: { count, length, still, cups } }
+ */
+export const updateCard = (u, assets) => {
+  const { live } = u;
+  const down = u.net < 0;
+  const flat = !u.net;
+  const paint = live ? ['#b07dff', '#5a3e8c'] : down ? [RED, '#8e2f2c'] : flat ? ['#3b636c', '#27474d'] : [TEAL, '#1b4a43'];
+  const word = live ? (live.still ? 'live so far' : 'earned live') : 'points';
+  const did = u.finished > 0 ? [n(u.finished), 'finished'] : u.started > 0 ? [n(u.started), 'started'] : null;
+  return frame(
+    `${picture(assets, 'face')}
+<div class="body one"><h1>${esc(u.name)}</h1>${gained(live ? live.cups : u.cups)}${facts(
+      live
+        ? [live.length && [live.length, 'on stream'], [signed(u.net), 'points'], did]
+        : [[n(u.points), 'points'], [floorPct(u.completion), 'complete'], did],
+    )}</div>
+<div class="cap${!live && (down || flat) ? ' light' : ''}" style="--c:${paint[0]}"><b>${live ? n(live.count) : signed(u.net)}</b></div>
+<div class="strip"><span class="say" style="--c:${paint[1]}">${word}</span>${
+      u.rank
+        ? `<span style="--c:${colour(u.rank, u.total)}"><b${ordinal(u.rank).length > 4 ? ' class="long"' : ''}>${ordinal(u.rank)}</b>overall</span>`
+        : ''
+    }</div>`,
+    assets,
+    live ? 'air' : '',
+  );
+};
+
+/**
+ * Somebody finished a game, or started one.
+ *
+ * FINISHED SAYS WHAT WAS BANKED, with the full worth beside it. The two differ until
+ * they are at 100% overall, and the bigger one alone reads as a promise we did not keep.
+ *
+ * @param {'new'|'completed'} kind
+ * @param {object} g  { title, platform, points, worth, owners, done, closes_at }
+ */
+export const gameCard = (kind, name, g, assets, now = Date.now()) => {
+  const started = kind === 'new';
+  const days = Number(g.closes_at) > now && !g.dead ? daysLeft(g.closes_at, now) : 0;
+  const here = started
+    ? g.owners <= 1
+      ? 'first here to play it'
+      : g.done > 0
+        ? `${n(g.done)} of ${n(g.owners)} have finished it`
+        : `none of ${n(g.owners)} have finished it`
+    : g.done <= 1
+      ? 'first here to finish it'
+      : `${ordinal(g.done)} here to finish it`;
+  const money = !started && g.worth > g.points ? `of ${n(g.worth)} points` : 'points';
+  return frame(
+    `${picture(assets)}
+<div class="body"><p class="tags">${g.platform ? `<span class="tag">${esc(consolesOf(g.platform))}</span>` : ''}${
+      days ? `<span class="tag" style="background:#a53a36">${n(days)} ${days === 1 ? 'day' : 'days'} left</span>` : ''
+    }${g.dead ? '<span class="tag" style="background:#a53a36">Unobtainable</span>' : ''}</p><h1>${esc(plain(g.title))}</h1><p class="pts" style="font-size:138px">${
+      started ? n(g.points) : signed(g.points)
+    }</p><p class="small">${money}, ${here}</p></div>
+<div class="cap${started ? ' light' : ''}" style="--c:${started ? '#3b636c' : TEAL}"><b>${started ? 'NEW' : '100%'}</b></div>
+<div class="strip"><span class="say" style="--c:${started ? '#27474d' : '#1b4a43'}">${esc(name)}</span></div>`,
+    assets,
+  );
+};

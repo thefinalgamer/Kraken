@@ -21,7 +21,9 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { hunterCard, closingCard, LOOK } from '../../shared/cards.mjs';
+import { hunterCard, closingCard, updateCard, gameCard, LOOK } from '../../shared/cards.mjs';
+import { displayBanked } from '../../shared/scoring.mjs';
+import { LIVE_CUPS_SQL } from '../../shared/on-stream.mjs';
 import { daysLeft } from '../../shared/closing.mjs';
 import { CONSOLES } from './consoles.mjs';
 
@@ -50,14 +52,15 @@ const stampOf = (what) =>
  *
  * @param {object} db
  * @param {string} accountId  one hunter and no games, for the end of a scan
+ * @param {string[]} moved     names of anybody that scan pushed up or down, so theirs is not left behind
  */
-export async function wantedCards(db, { accountId = null, now = Date.now() } = {}) {
+export async function wantedCards(db, { accountId = null, moved = [], now = Date.now() } = {}) {
   const hunters = await db.query(HUNTERS_SQL);
   const boards = await db.query(BOARDS_SQL);
   const size = (c) => boards.filter((b) => b.console === c).length;
 
   const cards = hunters
-    .filter((m) => !accountId || m.psn_account_id === accountId)
+    .filter((m) => !accountId || m.psn_account_id === accountId || moved.includes(m.psn_online_id))
     .map((m) => {
       const places = CONSOLES.flatMap((c) => {
         const b = boards.find((x) => x.console === c && x.psn_account_id === m.psn_account_id);
@@ -67,7 +70,9 @@ export async function wantedCards(db, { accountId = null, now = Date.now() } = {
         key: `hunter:${m.psn_account_id}`,
         name: m.psn_online_id,
         picture: m.avatar_url,
-        stamp: stampOf([m, hunters.length, places]),
+        /* The rank and the points go in front, where the bot can read them. It only shows
+           this picture for My rank while it still agrees with the board. */
+        stamp: `${m.rank}-${m.points}-${stampOf([m, hunters.length, places])}`,
         html: (assets) => hunterCard(m, hunters.length, places, assets),
       };
     });
@@ -191,4 +196,106 @@ export async function drawCards(db, opts = {}) {
     }
   }
   return out;
+}
+
+/** How long somebody was on, "8h 18m". */
+const spell = (ms) => {
+  const mins = Math.round(Number(ms) / 60000);
+  if (!Number.isFinite(mins) || mins <= 0) return '';
+  return mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+};
+const CUPS = ['platinum', 'gold', 'silver', 'bronze'];
+const n = (v) => (Number(v) || 0).toLocaleString('en-GB');
+const listCups = (by) =>
+  CUPS.filter((k) => Number(by?.[k]) > 0).map((k) => `${n(by[k])} ${k}`).join(', ');
+
+/** Draw one picture for a message, or give back null and let the words do it. */
+async function drawFor(what, url, build, { log = console.log, shoot = photograph, getPicture = fetchPicture } = {}) {
+  try {
+    const picture = await getPicture(url).catch(() => null);
+    return await shoot(build({ ...(await siteAssets()), picture }));
+  } catch (err) {
+    log(`  no picture for ${what}, posting the words instead: ${err?.message ?? err}`);
+    return null;
+  }
+}
+
+/**
+ * The picture for a finished /update, and what it says for anybody who cannot see it.
+ *
+ * READ BACK FROM THE DATABASE, because the member the scan was given was loaded before it
+ * ran, and the ranks have been worked out again since.
+ *
+ * @param {object|null} stream  the stream to announce, or null for an ordinary update
+ * @returns {Promise<{jpg: Buffer, alt: string}|null>}
+ */
+export async function drawUpdate(db, member, result, stream, opts = {}) {
+  try {
+    const now = await db.one(
+      `SELECT rank, points, completion, avatar_url,
+              (SELECT COUNT(*) FROM members WHERE rank IS NOT NULL AND last_update_at IS NOT NULL) AS total
+         FROM members WHERE psn_account_id = ?`,
+      [member.psn_account_id],
+    );
+    const { before = {}, after = {} } = result;
+    const diff = (k) => (Number(after[k]) || 0) - (Number(before[k]) || 0);
+    let live = null;
+    if (stream) {
+      const rows = await db.query(LIVE_CUPS_SQL, [member.psn_account_id, stream.from, stream.to]);
+      live = {
+        count: stream.count,
+        length: spell(stream.durationMs),
+        still: stream.live === true,
+        cups: Object.fromEntries(rows.map((r) => [r.type, r.n])),
+      };
+    }
+    const u = {
+      name: member.psn_online_id,
+      rank: now?.rank,
+      total: now?.total,
+      points: now?.points ?? after.points,
+      completion: now?.completion ?? after.completion,
+      net: Number(result.delta?.net) || 0,
+      cups: Object.fromEntries(CUPS.map((k) => [k, diff(k)])),
+      finished: diff('completed'),
+      started: diff('projects'),
+      live,
+    };
+    const jpg = await drawFor(`update ${result.updateNo}`, now?.avatar_url ?? member.avatar_url, (a) => updateCard(u, a), opts);
+    if (!jpg) return null;
+    const cups = listCups(live ? live.cups : u.cups);
+    const alt = [
+      live
+        ? `${u.name} ${live.still ? 'is streaming' : 'finished streaming'}: ${n(live.count)} earned live${live.length ? ` in ${live.length}` : ''}`
+        : `${u.name}, update ${result.updateNo}`,
+      cups,
+      `${u.net >= 0 ? 'up' : 'down'} ${n(Math.abs(u.net))} points to ${n(u.points)}`,
+    ].filter(Boolean).join('. ');
+    return { jpg, alt };
+  } catch (err) {
+    (opts.log ?? console.log)(`  no picture for update ${result?.updateNo}: ${err?.message ?? err}`);
+    return null;
+  }
+}
+
+/** The picture for a game somebody finished or started. */
+export async function drawGame(kind, member, g, opts = {}) {
+  const started = kind === 'new';
+  const card = {
+    title: g.title,
+    platform: g.platform,
+    points: started ? Number(g.max_points) || 0 : displayBanked(g.member_points, member.completion),
+    worth: Number(g.max_points) || 0,
+    owners: Number(g.local_started) || 0,
+    done: Number(g.completed_here) || 0,
+    closes_at: g.closes_at,
+    dead: Number(g.unobtainable) === 1,
+  };
+  const jpg = await drawFor(g.title, g.icon_url, (a) => gameCard(kind, member.psn_online_id, card, a), opts);
+  return jpg && {
+    jpg,
+    alt: `${member.psn_online_id} ${started ? 'started' : 'finished'} ${g.title}. ${
+      started ? `Worth ${n(card.points)} points` : `${n(card.points)} points banked`
+    }`,
+  };
 }

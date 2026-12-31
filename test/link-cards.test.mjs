@@ -169,3 +169,128 @@ test('a page points at its picture, or at the ordinary one', async () => {
   const none = await linkCard(env(async () => { throw new Error('no such table'); }), 'k', 'p');
   assert.match(page({ title: 'x', body: '', card: none }), /og:image" content="[^"]*\/og\.png\?v=2"/);
 });
+
+/* ---- the bot's messages ---- */
+const { updateCard, gameCard } = await import('../shared/cards.mjs');
+const { drawUpdate, drawGame } = await import('../jobs/lib/cards.mjs');
+const { updateNotes, rankPicture, projectNotes } = await import('../shared/ui.mjs');
+const words = (blocks) => JSON.stringify(blocks);
+
+test('an update is teal going up, red going down and purple only for a stream', () => {
+  const u = { name: 'Ziune', rank: 49, total: 89, points: 71221, completion: 32.649, net: -30, cups: { silver: 1, bronze: 3 } };
+  const down = updateCard(u, ASSETS);
+  for (const x of ['\u221230', '#e5342c', '49th', '71,221', '32.64%', '+3']) assert.ok(down.includes(x), x);
+  assert.ok(!down.includes('#b07dff'));
+  assert.match(updateCard({ ...u, net: 1818 }, ASSETS), /--c:#20b899"><b>\+1,818</);
+  const live = updateCard({ ...u, net: 5, live: { count: 32, length: '8h 18m', cups: { gold: 10 } } }, ASSETS);
+  assert.ok(live.includes('class="q air"') && live.includes('<b>32</b>') && live.includes('earned live') && live.includes('+10'));
+  assert.ok(updateCard({ ...u, live: { count: 2, still: true, cups: {} } }, ASSETS).includes('live so far'), 'still on air');
+});
+
+test('a finished game says what was banked and what it is worth', () => {
+  const g = { title: 'Nioh 3', platform: 'PS5', points: 3698, worth: 4156, owners: 6, done: 3 };
+  const out = gameCard('completed', 'StinkyMinkie', g, ASSETS);
+  for (const x of ['100%', '+3,698', 'of 4,156 points, 3rd here to finish it', 'StinkyMinkie']) assert.ok(out.includes(x), x);
+  assert.ok(gameCard('completed', 'x', { ...g, points: 4156, done: 1 }, ASSETS).includes('>points, first here to finish it'));
+  const fresh = gameCard('new', 'Pig', { ...g, done: 0, closes_at: NOW + 151.5 * DAY }, ASSETS, NOW);
+  assert.ok(fresh.includes('NEW') && fresh.includes('152 days left') && fresh.includes('none of 6 have finished it'));
+  assert.ok(!gameCard('new', 'x', { ...g, closes_at: NOW - DAY }, ASSETS, NOW).includes('days left'), 'already closed');
+  assert.ok(!gameCard('new', '<script>x', g, ASSETS).includes('<script>x'));
+});
+
+const RESULT = {
+  updateNo: 4782, gamesChanged: 1, changelog: [], delta: { net: -30, earned: 10, drift: -41 },
+  before: { platinum: 0, gold: 0, silver: 1, bronze: 1, projects: 5, completed: 1, completion: 32.63 },
+  after: { platinum: 0, gold: 0, silver: 2, bronze: 4, projects: 5, completed: 2, completion: 32.64 },
+};
+const WHO = { psn_account_id: 'a', psn_online_id: 'Ziune', discord_id: '1' };
+
+test('the update picture is drawn from what the scan just saved', async () => {
+  let html = '';
+  const db = { one: async () => ({ rank: 49, points: 71221, completion: 32.64, total: 89 }), query: async () => [{ type: 'gold', n: 4 }] };
+  const opts = { getPicture: async () => null, shoot: async (h) => { html = h; return Buffer.from('J'); } };
+  const pic = await drawUpdate(db, WHO, RESULT, null, opts);
+  assert.ok(html.includes('71,221') && html.includes('+3') && html.includes('finished'));
+  assert.equal(pic.alt, 'Ziune, update 4782. 1 silver, 3 bronze. down 30 points to 71,221');
+  const live = await drawUpdate(db, WHO, RESULT, { count: 4, durationMs: 29891000, from: 1, to: 2 }, opts);
+  assert.match(live.alt, /finished streaming: 4 earned live in 8h 18m\. 4 gold/);
+});
+
+test('a picture that cannot be drawn is null, never an error', async () => {
+  const bad = { getPicture: async () => null, shoot: async () => { throw new Error('no Chrome'); }, log: () => {} };
+  assert.equal(await drawUpdate({ one: async () => ({}) }, WHO, RESULT, null, bad), null);
+  assert.equal(await drawUpdate({ one: async () => { throw new Error('D1'); } }, WHO, RESULT, null, bad), null);
+  assert.equal(await drawGame('new', WHO, { title: 'x' }, bad), null);
+});
+
+test('the words under an update say why, and never say it twice', () => {
+  const why = (o) => words(updateNotes({ member: WHO, ...RESULT, ...o }));
+  assert.match(why({}), /Why the drop\?.*Nothing was taken away/);
+  assert.match(why({}), /changelog:4782/);
+  assert.match(why({ delta: { net: 900, earned: 400, backlog: 500 } }), /Backlog payout: \+500/);
+  assert.match(why({ delta: { net: -9, earned: 0, backlog: -9 }, grew: [{ title: 'GTA V', added: 3 }] }), /GTA V got new DLC trophies/);
+  assert.match(why({ delta: { net: 5, earned: 0, drift: 5 } }), /too common to score/, 'they did earn something');
+  assert.doesNotMatch(why({ delta: { net: 5, earned: 0, drift: 5 }, after: RESULT.before }), /too common to score/);
+  assert.match(why({ gamesChanged: 0 }), /My rank/);
+  assert.doesNotMatch(why({ gamesChanged: 0 }), /View changelog/);
+});
+
+test('My rank only shows the picture while it is still true', () => {
+  const m = { psn_online_id: 'JFL__Leon', rank: 25, prev_rank: 24, points: 238188, completion: 89.24 };
+  const out = words(rankPicture(m, { total: 89, above: { points: 238208, psn_online_id: 'Fear' }, below: { points: 233309, psn_online_id: 'crus' }, stamp: '25-238188-abc' }));
+  assert.match(out, /card\/hunter\/JFL__Leon\.jpg\?v=25-238188-abc/);
+  assert.match(out, /\*\*20\*\* behind Fear/);
+  assert.match(out, /\*\*4,879\*\* ahead of crus/);
+  for (const stamp of ['26-238188-abc', '25-238187-abc', 'abc', null]) assert.equal(rankPicture(m, { stamp }), null, String(stamp));
+});
+
+test('Discord gets the picture as an upload, and the text card if it says no', async () => {
+  process.env.DISCORD_UPDATES_CHANNEL_ID = '123';
+  process.env.DISCORD_BOT_TOKEN = 'x';
+  process.env.DISCORD_COMPLETED_CHANNEL_ID = '456';
+  const { postUpdateResult, postProjects } = await import('../jobs/lib/discord.mjs');
+  const real = globalThis.fetch;
+  const sent = [];
+  let refuse = false;
+  globalThis.fetch = async (url, o) => {
+    const form = o.body instanceof FormData;
+    sent.push({ form, body: form ? JSON.parse(o.body.get('payload_json')) : JSON.parse(o.body), file: form && o.body.get('files[0]'), type: o.headers['Content-Type'] });
+    if (form && refuse) return { ok: false, status: 403, text: async () => '{"code":50013}' };
+    return { ok: true, status: 200, json: async () => ({ id: '1' }) };
+  };
+  try {
+    const draw = async () => ({ jpg: Buffer.from('JPG'), alt: 'what it says' });
+    await postUpdateResult({ member: WHO, result: RESULT, draw });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].type, undefined, 'the form sets its own, with the boundary in it');
+    assert.equal(sent[0].file.name, 'card.jpg');
+    assert.deepEqual(sent[0].body.attachments, [{ id: 0, filename: 'card.jpg' }]);
+    assert.deepEqual(sent[0].body.components[0], { type: 12, items: [{ media: { url: 'attachment://card.jpg' }, description: 'what it says' }] });
+    assert.doesNotMatch(words(sent[0].body), /Update No\. 4782[^·]*\\n\\n.*New projects/, 'not the old card as well');
+
+    sent.length = 0; refuse = true;
+    await postUpdateResult({ member: WHO, result: RESULT, draw });
+    assert.deepEqual(sent.map((s) => s.form), [true, false]);
+    assert.match(words(sent[1].body), /Ziune update finished/);
+
+    sent.length = 0; refuse = false;
+    await postUpdateResult({ member: WHO, result: RESULT, draw: async () => null });
+    assert.deepEqual(sent.map((s) => s.form), [false], 'nothing drawn, the words go out');
+
+    sent.length = 0;
+    const games = ['A', 'B'].map((id, i) => ({ np_comm_id: id, title: `Game ${id}`, max_points: 100 - i, member_points: 50, completed_here: 1, local_started: 2 }));
+    const db = { one: async () => ({ completion: 80 }), query: async () => games };
+    await postProjects(db, WHO, { changelog: games.map((g) => ({ np_comm_id: g.np_comm_id, kind: 'completed', progress_to: 100 })) }, { draw });
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].form);
+    assert.match(words(sent[0].body), /Also finished:.*Game B/);
+    assert.match(words(sent[0].body), /gamecard:A/);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('a mod warning goes under the picture', () => {
+  const out = words(projectNotes(WHO, 'new', [{ np_comm_id: 'A', title: 'x', unobtainable: 1, unobtainable_note: 'Servers are off.' }]));
+  assert.match(out, /cannot be earned.*Servers are off/);
+});

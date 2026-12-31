@@ -62,6 +62,18 @@ export const neighbours = (env, rank, spread = 2) =>
     [Math.max(1, rank - spread), rank + spread],
   );
 
+/**
+ * The stamp of somebody's saved picture (047), or null. It starts with the rank and points
+ * that were drawn on it, which is how /rank knows whether it is still true.
+ */
+export const linkCard = async (env, account) => {
+  try {
+    return (await first(env, "SELECT stamp FROM link_cards WHERE key = 'hunter:' || ?", [account]))?.stamp ?? null;
+  } catch {
+    return null;
+  }
+};
+
 export const rankForPoints = async (env, points) =>
   ((await first(env, 'SELECT COUNT(*) AS c FROM members WHERE points > ?', [points]))?.c ?? 0) + 1;
 

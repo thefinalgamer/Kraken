@@ -79,6 +79,15 @@ export const button = (label, customId, style = STYLE.SECONDARY, extra = {}) => 
   ...extra,
 });
 
+/**
+ * One picture, full width. `attachment://name` for one being uploaded with the message.
+ * The description is what a screen reader says, so it carries the point of the picture.
+ */
+export const picture = (url, description) => ({
+  type: T.MEDIA_GALLERY,
+  items: [{ media: { url }, ...(description ? { description: String(description).slice(0, 1000) } : {}) }],
+});
+
 export const linkButton = (label, url) => ({ type: T.BUTTON, style: STYLE.LINK, label, url });
 
 export const row = (...components) => ({ type: T.ACTION_ROW, components });
@@ -495,6 +504,31 @@ export function memberCard(m, { total = 0, highlight = false, above = null, show
 }
 
 /**
+ * /rank as the picture from their page, and the race either side of them in words.
+ *
+ * ONLY WHILE IT IS TRUE. The jobs draw the picture, and its stamp starts with the rank and
+ * points on it. Somebody else's update can move either one, so when they stop matching this
+ * gives back null and the ordinary cards say it until the picture is drawn again.
+ */
+export function rankPicture(m, { total = 0, above = null, below = null, stamp = null } = {}) {
+  if (!m?.rank || !String(stamp ?? '').startsWith(`${m.rank}-${m.points}-`)) return null;
+  const lead = below ? Number(m.points) - Number(below.points) : 0;
+  const lines = [
+    `**${ordinal(m.rank)} of ${n(total)}**${trend(m.rank, m.prev_rank)}`,
+    chaseLine(m, above),
+    lead > 0 ? `**${n(lead)}** ahead of ${md(below.psn_online_id)}` : '',
+  ].filter(Boolean);
+  const seen = lastSeen(m.last_update_at);
+  return [
+    picture(
+      `https://platinumintel.co.uk/card/hunter/${encodeURIComponent(m.psn_online_id)}.jpg?v=${encodeURIComponent(stamp)}`,
+      `${m.psn_online_id}, ${ordinal(m.rank)} of ${n(total)} with ${n(m.points)} points`,
+    ),
+    text(`${lines.join('\n')}${nextPayout(m)}\n-# ${pct(m.completion)} complete${seen ? ` · ${seen}` : ''}`),
+  ];
+}
+
+/**
  * The leaderboard as a MONOSPACE TABLE rather than a stack of cards.
  *
  * Not a style choice — a hard constraint. Discord allows 40 components in a
@@ -625,6 +659,75 @@ export function blockChars(blocks) {
 }
 
 
+
+/**
+ * What goes under the picture of an update: WHY the number moved, and the buttons.
+ *
+ * The same causes updateCard() explains, in a sentence each, because the figures are
+ * already in the picture. Words and not part of it, since at that size nobody could read
+ * them on a phone and "nothing was taken away" is the line that has to be read.
+ *
+ * The rules are updateCard()'s: name both causes of drift and claim neither, name the DLC
+ * when it was DLC, and never say "you earned nothing" to somebody who earned something.
+ */
+export function updateNotes({
+  member, updateNo, before = {}, after = {}, delta = {}, gamesChanged, repaired = 0, grew = [], since = null,
+}) {
+  const lines = [];
+  const backlog = delta.backlog ?? 0;
+  const drift = delta.drift ?? 0;
+  const got = ['platinum', 'gold', 'silver', 'bronze'].reduce((t, k) => t + ((after[k] ?? 0) - (before[k] ?? 0)), 0);
+  const moved = `${pct(before.completion)} → ${pct(after.completion)}`;
+
+  if (backlog > 0) {
+    lines.push(`**Backlog payout: ${signed(backlog)}.** Your completion went ${moved}, so every game you own pays a bit more.`);
+  } else if (backlog < 0) {
+    const names = (grew ?? []).filter((g) => g?.title);
+    const more = names.length > 2 ? ` and ${n(names.length - 2)} more` : '';
+    lines.push(
+      `**Completion dipped ${moved} (${signed(backlog)}).** ` +
+        (names.length
+          ? `${names.slice(0, 2).map((g) => md(g.title)).join(more ? ', ' : ' and ')}${more} got new DLC trophies. Earn them and you get this back.`
+          : 'Starting a game adds trophies you have not earned yet. Finish it and you get this back.'),
+    );
+  }
+
+  if (drift && !delta.earned) {
+    const why = got > 0 ? `What you earned is too common to score. ` : '';
+    lines.push(
+      drift > 0
+        ? `**Rarity: ${signed(drift)}.** ${why}Trophies you already had went up in value, here or across PlayStation.`
+        : `**Rarity: ${signed(drift)}.** ${why}Trophies you already had got more common, here or across PlayStation. Nothing was taken away.`,
+    );
+  } else if (delta.net < 0 && drift < 0 && backlog >= 0) {
+    lines.push(
+      `**Why the drop?** You earned ${signed(delta.earned)}, but trophies you already had got more common, ` +
+        `here or across PlayStation (${signed(drift)}). Nothing was taken away.`,
+    );
+  } else if (delta.earned && drift) {
+    lines.push(`-# ${signed(delta.earned)} from new trophies, ${signed(drift)} from rarity shifting.`);
+  }
+
+  if (repaired > 0) {
+    lines.push(
+      `**${n(repaired)} game${repaired === 1 ? '' : 's'} repaired.** ${repaired === 1 ? 'It was' : 'They were'} ` +
+        'missing rarity from an interrupted scan and scoring nothing, so part of this is points you were already owed.',
+    );
+  }
+  lines.push(`-# Update No. ${updateNo} · ${since ? `everything since your last one, ${ago(since)}` : 'your first one'}`);
+
+  return [text(lines.join('\n')), updateButtons(member, updateNo, gamesChanged)];
+}
+
+/**
+ * Only offer the changelog when there IS one. A button that opens an apology is worse
+ * than no button.
+ */
+const updateButtons = (member, updateNo, gamesChanged) =>
+  row(
+    ...(gamesChanged > 0 ? [button('View changelog', `changelog:${updateNo}`)] : []),
+    button('My rank', `rank:${member.discord_id}`),
+  );
 
 /** The `/update` result — same shape as the old embed, plus the explanation. */
 export function updateCard({
@@ -818,12 +921,7 @@ export function updateCard({
   return container(
     [
       text(lines.join('\n\n')),
-      // Only offer the changelog when there IS one. A button that opens an
-      // apology is worse than no button.
-      row(
-        ...(gamesChanged > 0 ? [button('View changelog', `changelog:${updateNo}`)] : []),
-        button('My rank', `rank:${member.discord_id}`),
-      ),
+      updateButtons(member, updateNo, gamesChanged),
     ],
     delta.net >= 0 ? COLOR.green : COLOR.red,
   );
@@ -1139,6 +1237,36 @@ export function groupBlocks(member, items) {
     ],
     COLOR.blurple,
   );
+}
+
+/**
+ * What goes under the picture of a finished or started game: only what the picture does
+ * not say. The rest of the batch when there were several, and a mod's warning.
+ */
+export function projectNotes(member, kind, games) {
+  const [g, ...others] = games;
+  const started = kind === 'new';
+  const out = [];
+  if (g.unobtainable) {
+    out.push(text(`**Some trophies here cannot be earned.** ${md(g.unobtainable_note || 'Ask a mod for the detail.')}`));
+  }
+  if (g.estimated) out.push(text('-# PlayStation has not published its rarity yet, so the points are an estimate.'));
+  if (others.length) {
+    const kept = [];
+    let used = 0;
+    for (const x of others) {
+      const line = `**${md(x.title)}**${clockMark(x)} - ${
+        started ? `${n(x.max_points)} points` : `+${n(displayBanked(x.member_points, member.completion))}, ${finisherLine(x)}`
+      }`;
+      if (used + line.length + 1 > 3000) break;
+      kept.push(line);
+      used += line.length + 1;
+    }
+    const hidden = others.length - kept.length;
+    out.push(text(`Also ${started ? 'started' : 'finished'}:\n${kept.join('\n')}${hidden > 0 ? `\n-# …and ${n(hidden)} more.` : ''}`));
+  }
+  out.push(row(button('Full breakdown', `gamecard:${g.np_comm_id}`)));
+  return out;
 }
 
 export function projectBlocks(member, kind, games) {

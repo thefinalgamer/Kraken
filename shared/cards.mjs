@@ -264,7 +264,7 @@ h1,h2,h3,p,ul{margin:0;padding:0;font:inherit;list-style:none}
 .hero .art img{width:400px;height:400px;margin-top:-30px;object-fit:cover;display:block}
 .hero .tab{position:absolute;left:0;bottom:0;padding:12px 52px 8px 24px;background:var(--c);color:#fff;font-size:72px;
   white-space:nowrap;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
-.hero .tab.dark{color:#0c1618;font-size:84px}.hero .face img{margin-top:0}.hero .up{color:#2ccbaa}
+.hero .tab.dark{color:#0c1618;font-size:84px}.hero .face img{margin-top:0}.hero .face~.in h2{white-space:nowrap}.hero .up{color:#2ccbaa}
 .hero .in{position:absolute;left:408px;right:14px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
 .hero h2{flex:none;font-size:58px;line-height:1.04;max-height:126px;overflow:hidden}
 .hero .big{margin-top:8px;font-size:92px}.hero .sm{margin-top:4px;font-size:38px;color:#a9bcc0}.hot .sm{color:#e8bdbb}

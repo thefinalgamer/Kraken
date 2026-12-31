@@ -388,6 +388,11 @@ test('everybody is on the board once, on pictures all the same size, ten at most
   assert.deepEqual(boardCards(crowd(182), ASSETS), [], 'too many for one message, so it is words again');
 });
 
+test('a name with dashes in it stays on one line', () => {
+  // th3finalgamer-- broke in two at the last dash.
+  assert.match(boardCards(crowd(3), ASSETS)[0].html, /\.hero \.face~\.in h2\{white-space:nowrap\}/);
+});
+
 test('the week leaves out what did not happen', () => {
   const quiet = weekCard({ since: NOW - 7 * DAY, until: NOW, completed: 0, points: 40, joined: 0 }, ASSETS);
   assert.doesNotMatch(quiet.html, /undefined|NaN|class="hero|<li>/);

@@ -10,7 +10,7 @@
  * Words are fitted by a few lines of script at the bottom: a name is made smaller until
  * it fits its space. Guessing from the number of letters gets W and l both wrong.
  */
-import { tierFor, TIERS } from './ui.mjs';
+import { tierFor, TIERS, pct } from './ui.mjs';
 import { daysLeft, isUrgent } from './closing.mjs';
 
 /** Change this when the look changes and every picture is drawn again overnight. */
@@ -264,6 +264,7 @@ h1,h2,h3,p,ul{margin:0;padding:0;font:inherit;list-style:none}
 .hero .art img{width:400px;height:400px;margin-top:-30px;object-fit:cover;display:block}
 .hero .tab{position:absolute;left:0;bottom:0;padding:12px 52px 8px 24px;background:var(--c);color:#fff;font-size:72px;
   white-space:nowrap;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+.hero .tab.dark{color:#0c1618;font-size:84px}.hero .face img{margin-top:0}.hero .up{color:#2ccbaa}
 .hero .in{position:absolute;left:408px;right:14px;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center}
 .hero h2{flex:none;font-size:58px;line-height:1.04;max-height:126px;overflow:hidden}
 .hero .big{margin-top:8px;font-size:92px}.hero .sm{margin-top:4px;font-size:38px;color:#a9bcc0}.hot .sm{color:#e8bdbb}
@@ -277,22 +278,49 @@ h1,h2,h3,p,ul{margin:0;padding:0;font:inherit;list-style:none}
 .art .none{width:auto!important;height:62%!important;margin:9% auto 0!important;object-fit:contain;opacity:.3}
 .list .tx{flex:1;min-width:0;padding-left:8px}
 .list h3{font-size:43px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.08}
-.list p{margin-top:4px;font-size:35px;line-height:42px;color:#a9bcc0;white-space:nowrap}
+.list p{margin-top:4px;overflow:hidden;text-overflow:ellipsis;font-size:35px;line-height:42px;color:#a9bcc0;white-space:nowrap}
 .list em{display:inline-block;padding:0 11px;margin-right:10px;background:#a53a36;color:#fff;font-style:normal}
 .list .end{flex:none;padding-left:12px;font-size:56px;white-space:nowrap}
+.list .end.said{font-size:46px}.end svg{width:20px;height:22px;margin:0 9px;fill:#73868a;vertical-align:5px}
+.rows{padding:0 10px}
+.rows li{display:flex;align-items:center;margin-bottom:7px;padding-right:38px;background:#16292e;
+  clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+.rows .rk{flex:none;display:flex;align-items:center;justify-content:center;align-self:stretch;width:136px;background:var(--c);
+  color:#0c1618;font-size:50px;clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+.rows .rk.long{font-size:42px}
+.rows img{flex:none;width:60px;height:60px;margin-left:6px;border-radius:50%;object-fit:cover}
+.rows .none{object-fit:contain;opacity:.3;border-radius:0}
+.rows .nm{flex:1;min-width:0;padding-left:12px;font-size:44px;line-height:1.2;white-space:nowrap;overflow:hidden}
+.rows .mv{flex:none;margin:0 14px 0 8px;font-size:30px}.mv svg{width:23px;height:20px;margin-right:3px;fill:currentColor}
+.rows .pt{flex:none;font-size:47px}
+.st{display:flex;height:122px}
+.st span{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-left:-20px;background:#1b4a43;
+  font-size:34px;color:#b9cccd;clip-path:polygon(28px 0,100% 0,calc(100% - 28px) 100%,0 100%)}
+.st span:first-child{margin-left:0;clip-path:polygon(0 0,100% 0,calc(100% - 28px) 100%,0 100%)}
+.st span:last-child{clip-path:polygon(28px 0,100% 0,100% 100%,0 100%)}
+.st span:only-child{clip-path:none}
+.st b{font-size:58px;line-height:.95;color:#fff}
+.top{display:flex;align-items:center;justify-content:center;gap:28px;height:200px;margin-bottom:12px;background:#1a4a43}
+.top img{height:138px}.top .w{height:92px}
+.how{padding:0 10px}
+.how li{display:flex;align-items:center;height:158px;margin-bottom:10px;background:#16292e;
+  clip-path:polygon(39px 0,100% 0,calc(100% - 39px) 100%,0 100%)}
+.how b{flex:none;display:flex;align-items:center;justify-content:center;align-self:stretch;width:168px;background:var(--c);
+  color:#0c1618;font-size:108px;clip-path:polygon(39px 0,100% 0,calc(100% - 39px) 100%,0 100%)}
+.how h3{font-size:47px;white-space:nowrap}.how p{margin-top:8px;font-size:37px;color:#b9cccd;white-space:nowrap}
 `;
 
 /** A long name gets smaller before it gets cut. */
 const TALL_FIT = `document.fonts.ready.then(()=>{
   const size=(e)=>parseFloat(getComputedStyle(e).fontSize);
-  document.querySelectorAll('.list h3').forEach((e)=>{while(e.scrollWidth>e.clientWidth&&size(e)>27)e.style.fontSize=size(e)-1+'px';});
+  document.querySelectorAll('.list h3,.rows .nm').forEach((e)=>{while(e.scrollWidth>e.clientWidth&&size(e)>27)e.style.fontSize=size(e)-1+'px';});
   document.querySelectorAll('.hero h2').forEach((e)=>{while((e.scrollHeight>e.clientHeight+16||e.scrollWidth>e.clientWidth)&&size(e)>30)e.style.fontSize=size(e)-2+'px';});
 });`;
 
 const tall = (inner, assets) => `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face{font-family:"Saira Semi Condensed";font-weight:800;src:url(${assets.font}) format("woff2")}
 ${TALL_CSS}</style></head><body>${inner}<script>${TALL_FIT}</script></body></html>`;
-const art = (src, assets) => `<div class="art">${src ? `<img src="${src}">` : `<img class="none" src="${assets.mark}">`}</div>`;
+const art = (src, assets, cls = '') => `<div class="art${cls}">${src ? `<img src="${src}">` : `<img class="none" src="${assets.mark}">`}</div>`;
 /** 3 and not 3.00, but 1.10 stays 1.10. */
 const times = (v) => `\u00d7${Number.isInteger(Number(v)) ? n(v) : Number(v).toFixed(2)}`;
 
@@ -325,6 +353,143 @@ export const contestedCard = (games, assets, now = Date.now()) => {
           }${n(g.stuck)} of ${n(g.owners)} stuck</p></div><b class="end">${times(g.multiplier)}</b></li>`;
         })
         .join('')}</ul>`,
+      assets,
+    ),
+  };
+};
+
+const ARROW = {
+  up: '<svg viewBox="0 0 23 20"><path d="M11.5 0L23 20H0z"/></svg>',
+  down: '<svg viewBox="0 0 23 20"><path d="M0 0h23L11.5 20z"/></svg>',
+  to: '<svg viewBox="0 0 20 22"><path d="M0 0l20 11L0 22z"/></svg>',
+};
+
+/** Every leaderboard picture is this tall, so Discord draws them all the same width. */
+const BOARD_HEIGHT = 1185;
+const TOP_TEN = 10;
+/* A message holds ten pictures. Rows get thinner after this many hunters rather than
+   needing an eleventh, and past the last number the board goes back to words. */
+const ROWS = 14;
+const MOST_ROWS = 19;
+
+const boardRow = (m, total, height, face) => {
+  const by = m.prev_rank ? m.prev_rank - m.rank : 0;
+  return `<li style="--c:${colour(m.rank, total)};height:${height}px"><b class="rk${m.rank > 99 ? ' long' : ''}">${ordinal(m.rank)}</b>${face}<span class="nm">${esc(
+    m.psn_online_id,
+  )}</span>${by ? `<span class="mv" style="color:${by > 0 ? '#43c57c' : '#ff6a5e'}">${by > 0 ? ARROW.up : ARROW.down}${Math.abs(by)}</span>` : ''}<span class="pt">${n(m.points)}</span></li>`;
+};
+
+/**
+ * The whole board: the top ten, then everybody else shared out evenly.
+ *
+ * @param {Array} members  in rank order. `art` is an avatar, wanted on the first ten only
+ * @returns {Array<{html, width, height, members}>}  empty if there are too many of us
+ */
+export const boardCards = (members, assets) => {
+  const total = members.length;
+  const [first, ...next] = members.slice(0, TOP_TEN);
+  const rest = members.slice(TOP_TEN);
+  const pages = Math.min(9, Math.ceil(rest.length / ROWS));
+  if (!first || rest.length > pages * MOST_ROWS) return [];
+  const size = { width: 800, height: BOARD_HEIGHT };
+  const face = (m) => `<img${m.art ? '' : ' class="none"'} src="${m.art || assets.mark}">`;
+
+  const cards = [
+    {
+      ...size,
+      members: members.slice(0, TOP_TEN),
+      html: tall(
+        `<div class="hd"><h1>Leaderboard</h1><span>${n(total)} hunters</span></div>
+<div class="hero" style="--c:${colour(first.rank, total)}">${art(first.art, assets, ' face')}
+<div class="tab dark">${ordinal(first.rank)}</div>
+<div class="in"><h2>${esc(first.psn_online_id)}</h2><p class="big up">${n(first.points)}</p><p class="sm">points</p></div></div>
+<ul class="rows">${next.map((m) => boardRow(m, total, 78, face(m))).join('')}</ul>`,
+        assets,
+      ),
+    },
+  ];
+  for (let page = 0, from = 0; page < pages; page += 1) {
+    const some = rest.slice(from, from + Math.ceil((rest.length - from) / (pages - page)));
+    from += some.length;
+    const height = Math.min(84, Math.floor((BOARD_HEIGHT - 13) / some.length) - 7);
+    cards.push({
+      ...size,
+      members: some,
+      html: tall(
+        `<ul class="rows" style="padding-top:10px">${some.map((m) => boardRow(m, total, height, '')).join('')}</ul>`,
+        assets,
+      ),
+    });
+  }
+  return cards;
+};
+
+const totals = (list) =>
+  list.length ? `<div class="st">${list.map(([v, what]) => `<span><b>${v}</b>${what}</span>`).join('')}</div>` : '';
+
+/** The first thing anybody sees: how it works, in three. */
+export const homeCard = (stats, assets) => {
+  const step = (i, head, line, c) => `<li style="--c:${c}"><b>${i}</b><div><h3>${head}</h3><p>${line}</p></div></li>`;
+  return {
+    width: 800,
+    height: 212 + 3 * 168 + 122,
+    html: tall(
+      `<div class="top"><img src="${assets.mark}"><img class="w" src="${assets.word}"></div>
+<ul class="how">${step(1, 'Rare trophies pay big', 'Easy ones pay nothing', METAL.platinum)}${step(
+        2, 'Finish your old games', 'Better completion, bigger payout', METAL.gold,
+      )}${step(3, 'Stuck together? Worth more', 'Until the last of us finishes it', TEAL)}</ul>
+${totals([[n(stats.members), 'hunters'], [n(stats.games), 'games'], [n(stats.platinums), 'platinums']])}`,
+      assets,
+    ),
+  };
+};
+
+const day = (ms, month) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month });
+
+/** "21 to 28 December", or "28 Dec to 4 Jan" when it crosses into another. */
+const week = (from, to) =>
+  new Date(from).getMonth() === new Date(to).getMonth()
+    ? `${new Date(from).getDate()} to ${day(to, 'long')}`
+    : `${day(from, 'short')} to ${day(to, 'short')}`;
+
+/**
+ * The week. Whatever did not happen is left out rather than drawn empty, as it is in words.
+ *
+ * @param {object} d  gatherWeek()'s, with `art` on whatever has a picture
+ */
+export const weekCard = (d, assets) => {
+  // Somebody who climbed furthest and earned most is told once in words. Here they get both.
+  const star = d.earner ?? (d.climber?.topEarner ? d.climber : null);
+  // The same place both weeks is still a move, when somebody new landed above. See digestBlocks().
+  const moved = (m) =>
+    m.from === m.to
+      ? `${m.moved > 0 ? 'up' : 'down'} ${Math.abs(m.moved)}`
+      : `${ordinal(m.from)}${ARROW.to}${ordinal(m.to)}`;
+  const line = (x, label, name, value, c) =>
+    x
+      ? `<li>${art(x.art, assets)}<div class="tx"><p>${esc(label)}</p><h3>${esc(plain(name))}</h3></div><b class="end said" style="color:${c}">${value}</b></li>`
+      : '';
+  const rows = [
+    line(d.climber, 'Biggest climber', d.climber?.onlineId, d.climber && moved(d.climber), '#2ccbaa'),
+    line(d.faller, 'Biggest fall', d.faller?.onlineId, d.faller && moved(d.faller), '#ff6a5e'),
+    line(d.rarestPlat, `Rarest platinum, ${d.rarestPlat?.onlineId}`, d.rarestPlat?.title, d.rarestPlat && pct(d.rarestPlat.rate), METAL.platinum),
+    line(d.toughest, `Biggest finish, ${d.toughest?.onlineId}`, d.toughest?.title, n(d.toughest?.points), '#2ccbaa'),
+    line(d.contested, 'Most contested', d.contested?.title, `${n(d.contested?.stuck)} stuck`, METAL.gold),
+  ].filter(Boolean);
+  const sums = [
+    d.completed > 0 && [n(d.completed), 'finished'],
+    d.points > 0 && [signed(d.points), 'points'],
+    d.joined > 0 && [n(d.joined), d.joined === 1 ? 'new face' : 'new faces'],
+  ].filter(Boolean);
+  return {
+    width: 800,
+    height: 102 + (star ? 310 : 0) + rows.length * 120 + (sums.length ? 122 : 0),
+    html: tall(
+      `<div class="hd"><h1>The week</h1><span>${week(d.since, d.until)}</span></div>
+${star ? `<div class="hero" style="--c:${TEAL}">${art(star.art, assets, ' face')}
+<div class="tab dark">${signed(star.points)}</div>
+<div class="in"><h2>${esc(star.onlineId)}</h2><p class="sm">Biggest earner</p></div></div>` : ''}
+<ul class="list">${rows.join('')}</ul>${totals(sums)}`,
       assets,
     ),
   };

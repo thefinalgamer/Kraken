@@ -322,7 +322,7 @@ test('contested leads with what closes next, and counts a game and a person once
   assert.match(list, /×3</, 'not 3.00');
   assert.deepEqual(size, { width: 800, height: 102 + 310 + 8 * 120 + 8 });
   assert.match(pic.alt, /^Contested\. New World, 4 of 10 stuck\. LEGO/);
-  assert.ok(!/\bborder(?:-\w+)?:/.test(html));
+  assert.ok(!/\bborder(?!-radius)(?:-\w+)?:/.test(html));
 });
 
 test('with nothing closing it leads with what we are most stuck on', () => {
@@ -364,6 +364,98 @@ test('the contested message is edited, falls back to words, and is only reposted
     assert.deepEqual(await go('old'), { calls: ['PATCH picture', 'POST picture'], saved: ['new'] });
     answer = () => 200;
     assert.deepEqual(await go(null), { calls: ['POST picture'], saved: ['new'] });
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+/* ---- the leaderboard, the welcome and the week ---- */
+const { drawBoard, drawHome, drawWeek } = await import('../jobs/lib/cards.mjs');
+const { boardCards, weekCard } = await import('../shared/cards.mjs');
+const crowd = (count) =>
+  Array.from({ length: count }, (_, i) => ({ psn_online_id: `Hunter_${i + 1}`, points: 9000 - i, rank: i + 1, prev_rank: i + 1 }));
+const still = { getPicture: async () => null, shoot: async () => Buffer.from('J') };
+
+test('everybody is on the board once, on pictures all the same size, ten at most', () => {
+  for (const count of [1, 4, 10, 11, 89, 136, 137, 181]) {
+    const cards = boardCards(crowd(count), ASSETS);
+    assert.ok(cards.length >= 1 && cards.length <= 10, `${count}: ${cards.length}`);
+    assert.deepEqual(cards.flatMap((c) => c.members.map((m) => m.rank)), crowd(count).map((m) => m.rank));
+    assert.equal(new Set(cards.map((c) => `${c.width}x${c.height}`)).size, 1);
+    for (const m of cards.at(-1).members) assert.ok(cards.at(-1).html.includes(m.psn_online_id));
+  }
+  assert.equal(boardCards(crowd(89), ASSETS).length, 7);
+  assert.deepEqual(boardCards(crowd(182), ASSETS), [], 'too many for one message, so it is words again');
+});
+
+test('the week leaves out what did not happen', () => {
+  const quiet = weekCard({ since: NOW - 7 * DAY, until: NOW, completed: 0, points: 40, joined: 0 }, ASSETS);
+  assert.doesNotMatch(quiet.html, /undefined|NaN|class="hero|<li>/);
+  assert.equal(quiet.height, 102 + 122);
+  const both = weekCard({
+    since: NOW - 7 * DAY, until: NOW, completed: 1, points: 40, joined: 1,
+    climber: { onlineId: 'Leon', from: 3, to: 3, moved: 1, points: 40, topEarner: true },
+  }, ASSETS);
+  assert.match(both.html, /class="tab dark">\+40<[\s\S]*Leon[\s\S]*Biggest earner[\s\S]*Biggest climber[\s\S]*up 1</);
+  assert.match(both.html, /<b>1<\/b>new face</);
+});
+
+test('the board becomes one message, stays pictures, and never leaves a second copy', async () => {
+  Object.assign(process.env, { DISCORD_LEADERBOARD_CHANNEL_ID: '7', DISCORD_FAQ_CHANNEL_ID: '8', DISCORD_DIGEST_CHANNEL_ID: '6' });
+  const { publishLeaderboard, publishHome, postWeeklyDigest } = await import('../jobs/lib/discord.mjs');
+  const real = globalThis.fetch;
+  let sent = [];
+  let answer = () => 200;
+  globalThis.fetch = async (url, o) => {
+    const form = o.body instanceof FormData;
+    const call = `${o.method} ${form ? 'picture' : 'words'} ${String(url).split('/messages')[1]}`;
+    sent.push({ call, form, body: o.body ? JSON.parse(form ? o.body.get('payload_json') : o.body) : null, files: form ? [...o.body.keys()].length - 1 : 0 });
+    const status = answer(call);
+    return { ok: status < 300, status, text: async () => 'no', json: async () => ({ id: 'new' }) };
+  };
+  const kv = { board_message_ids: ['a', 'b', 'c', 'd'] };
+  const store = { get: async (k, d) => kv[k] ?? d, set: async (k, v) => { kv[k] = v; } };
+  const go = async (draw) => { sent = []; await publishLeaderboard(crowd(89), store, { draw }); return sent.map((s) => s.call); };
+  const draw = (m) => drawBoard(m, still);
+  try {
+    // Refused before it ever worked: the four messages of words carry on.
+    answer = (c) => (c.includes('picture') ? 403 : 200);
+    assert.deepEqual(await go(draw), ['PATCH picture /a', 'PATCH words /a', 'PATCH words /b', 'PATCH words /c', 'PATCH words /d']);
+
+    answer = () => 200;
+    assert.deepEqual(await go(draw), ['PATCH picture /a', 'DELETE words /b', 'DELETE words /c', 'DELETE words /d']);
+    assert.deepEqual(kv.board_message_ids, ['a']);
+    const { body, files } = sent[0];
+    assert.equal(files, 7);
+    const shown = body.components.filter((c) => c.type === 12).map((c) => c.items[0].media.url.replace('attachment://', ''));
+    assert.deepEqual(shown, body.attachments.map((a) => a.filename));
+    assert.match(words(body), /Updated <t:\d+:R>/);
+
+    // Already pictures: a night without Chrome, or a refusal, leaves them be.
+    assert.deepEqual(await go(async () => null), []);
+    answer = () => 500;
+    assert.deepEqual(await go(draw), ['PATCH picture /a']);
+    answer = (c) => (c.startsWith('PATCH') ? 404 : 200);
+    assert.deepEqual(await go(draw), ['PATCH picture /a', 'POST picture ']);
+    assert.deepEqual(kv.board_message_ids, ['new']);
+
+    // The welcome keeps its dropdown either way.
+    answer = () => 200;
+    kv.home_message_id = 'h';
+    for (const d of [(s) => drawHome(s, still), async () => null]) {
+      sent = [];
+      await publishHome({ members: 89, games: 1, trophies: 1, platinums: 1 }, store, { draw: d });
+      assert.equal(sent.length, 1);
+      assert.match(JSON.stringify(sent[0].body), /"custom_id":"faq/);
+      assert.match(JSON.stringify(sent[0].body), /platinumintel\.co\.uk"/);
+    }
+
+    // A new week is a new message.
+    const week = { range: 'x', since: NOW - 7 * DAY, until: NOW, completed: 1, points: 4, members: 1, joined: 0 };
+    sent = [];
+    await postWeeklyDigest(week, { draw: (d) => drawWeek(d, still) });
+    await postWeeklyDigest(week, { draw: async () => null });
+    assert.deepEqual(sent.map((s) => s.call), ['POST picture ', 'POST words ']);
   } finally {
     globalThis.fetch = real;
   }

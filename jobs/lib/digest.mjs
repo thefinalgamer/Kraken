@@ -26,11 +26,18 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const fmt = (ms) =>
   new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 
+/** The week as a card of words. */
+export async function buildWeeklyDigest(db, opts) {
+  const d = await gatherWeek(db, opts);
+  return d && digestBlocks(d);
+}
+
 /**
- * Gather the week and hand back the card, or null when there is nothing at all
- * to say. Pure reads apart from the rank snapshot it leaves for next time.
+ * Gather the week, or null when there is nothing at all to say. Pure reads apart
+ * from the rank snapshot it leaves for next time, so CALL IT ONCE a week: a second
+ * call would measure the movement against a minute ago.
  */
-export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
+export async function gatherWeek(db, { now = Date.now() } = {}) {
   const since = now - WEEK_MS;
 
   const totals = await db.one(
@@ -46,7 +53,7 @@ export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
   // completion worth printing: what its platinum is worth worldwide, and what
   // the game paid.
   const completions = await db.query(
-    `SELECT c.title, m.psn_online_id, g.max_points,
+    `SELECT c.title, m.psn_online_id, g.max_points, g.icon_url,
             (SELECT t.earned_rate FROM trophies t
               WHERE t.np_comm_id = c.np_comm_id AND t.type = 'platinum' LIMIT 1) AS plat_rate
        FROM update_changelog c
@@ -82,7 +89,7 @@ export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
 
   // -- movement, against the snapshot this job left last week ---------------
   const board = await db.query(
-    `SELECT discord_id, psn_online_id, rank, points
+    `SELECT discord_id, psn_online_id, avatar_url, rank, points
        FROM members
       WHERE rank IS NOT NULL AND last_update_at IS NOT NULL`,
   );
@@ -133,13 +140,14 @@ export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
       climber = {
         moved,
         onlineId: m.psn_online_id,
+        picture: m.avatar_url,
         from: before.rank,
         to: m.rank,
         points: (m.points ?? 0) - (before.points ?? 0),
       };
     }
     if (moved < 0 && (!faller || moved < faller.moved)) {
-      faller = { moved, onlineId: m.psn_online_id, from: before.rank, to: m.rank };
+      faller = { moved, onlineId: m.psn_online_id, picture: m.avatar_url, from: before.rank, to: m.rank };
     }
   }
 
@@ -160,7 +168,7 @@ export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
   for (const m of shared) {
     const gained = (Number(m.points) || 0) - (Number(was.get(m.discord_id).points) || 0);
     if (gained > 0 && (!earner || gained > earner.points)) {
-      earner = { onlineId: m.psn_online_id, points: gained, discordId: m.discord_id };
+      earner = { onlineId: m.psn_online_id, picture: m.avatar_url, points: gained, discordId: m.discord_id };
     }
   }
   // Somebody who climbed furthest AND earned most is one story, not two lines.
@@ -181,20 +189,23 @@ export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
     !climber && !faller && !earner && !completions.length && !(totals?.points > 0) && !(joined?.c > 0);
   if (nothingHappened) return null;
 
-  return digestBlocks({
+  return {
+    since,
+    until: now,
     range: `${fmt(since)} – ${fmt(now)}`,
     climber,
     faller,
-    earner: earner ? { onlineId: earner.onlineId, points: earner.points } : null,
+    earner: earner ? { onlineId: earner.onlineId, points: earner.points, picture: earner.picture } : null,
     rarestPlat: rarest
-      ? { title: rarest.title, rate: rarest.plat_rate, onlineId: rarest.psn_online_id }
+      ? { title: rarest.title, rate: rarest.plat_rate, onlineId: rarest.psn_online_id, picture: rarest.icon_url }
       : null,
     toughest: toughest
-      ? { title: toughest.title, points: toughest.max_points, onlineId: toughest.psn_online_id }
+      ? { title: toughest.title, points: toughest.max_points, onlineId: toughest.psn_online_id, picture: toughest.icon_url }
       : null,
     contested: stuck.length
       ? {
           title: stuck[0].title,
+          picture: stuck[0].icon_url,
           stuck: Math.max(0, (stuck[0].local_started ?? 0) - (stuck[0].platted_here ?? 0)),
         }
       : null,
@@ -202,5 +213,5 @@ export async function buildWeeklyDigest(db, { now = Date.now() } = {}) {
     points: Number(totals?.points ?? 0),
     members: Number(totals?.members ?? 0),
     joined: Number(joined?.c ?? 0),
-  });
+  };
 }

@@ -23,6 +23,9 @@ import {
   groupBlocks,
   contestedBlocks,
   contestedNotes,
+  boardNotes,
+  weekNotes,
+  digestBlocks,
   selectMenu,
   linkButton,
   separator,
@@ -46,16 +49,20 @@ const env = process.env;
 configureEmoji(env);
 
 /**
- * @param {{name: string, bytes: Buffer}} file  a picture to upload with the message, which the
- *   body points at as attachment://name. It turns the request into a form, so the browser-style
+ * @param {Array<{name: string, bytes: Buffer}>} file  pictures to upload with the message (one
+ *   may be passed on its own), which the body points at as attachment://name. It turns the request into a form, so the browser-style
  *   FormData sets the content type and we must not.
  */
 async function rest(path, { method = 'POST', body, file = null, useBotToken = true } = {}) {
   let payload = body ? JSON.stringify(body) : undefined;
   if (file) {
+    const files = [file].flat();
     payload = new FormData();
-    payload.append('payload_json', JSON.stringify({ ...body, attachments: [{ id: 0, filename: file.name }] }));
-    payload.append('files[0]', new Blob([file.bytes], { type: 'image/jpeg' }), file.name);
+    payload.append(
+      'payload_json',
+      JSON.stringify({ ...body, attachments: files.map((f, id) => ({ id, filename: f.name })) }),
+    );
+    files.forEach((f, i) => payload.append(`files[${i}]`, new Blob([f.bytes], { type: 'image/jpeg' }), f.name));
   }
   const res = await fetch(`${API}${path}`, {
     method,
@@ -110,46 +117,54 @@ async function postPicture(channel, pic, under, instead) {
 /**
  * A message that stays where it is and is edited for ever, as a picture or as words.
  *
- * Tried in this order: edit it to the picture, edit it to the words, post it again. Only a
- * message that is GONE goes straight to posting. One that refused the picture is still there,
- * and a second copy under it would be worse than the old look.
+ * Tried in this order: edit it to the picture, edit it to the words, post it again. It is
+ * only posted again when the old one is GONE. One that refused the edit is still there, and
+ * a second copy under it would be worse than an old one.
  *
  * `attachments` is always sent. An edit that does not mention them keeps the old ones, so
  * going back to words would leave last night's picture hanging underneath.
  *
+ * @param {object|Array|null} pic  one picture or several, each { jpg, alt }
+ * @param {Array|null} instead     the words, or null to throw rather than fall back
  * @returns {Promise<string>} the id of the message, which is new if it had to be posted
  */
 async function standing(channel, known, pic, under, instead) {
   const path = `/channels/${channel}/messages`;
+  const pics = [pic ?? []].flat();
   const ways = [];
-  if (pic?.jpg) {
+  if (pics.length) {
+    const name = (i) => (i ? `card-${i + 1}.jpg` : 'card.jpg');
     ways.push({
-      body: message([picture('attachment://card.jpg', pic.alt), ...under]),
-      file: { name: 'card.jpg', bytes: pic.jpg },
+      // One gallery each. Several in one gallery become a grid of thumbnails.
+      body: message([...pics.map((p, i) => picture(`attachment://${name(i)}`, p.alt)), ...under]),
+      file: pics.map((p, i) => ({ name: name(i), bytes: p.jpg })),
     });
   }
-  ways.push({ body: { ...message(instead), attachments: [] } });
+  if (instead) ways.push({ body: { ...message(instead), attachments: [] } });
 
-  let id = known;
-  for (const way of id ? ways : []) {
+  const attempt = async (send) => {
+    let last;
+    for (const way of ways) {
+      try {
+        return await send(way);
+      } catch (err) {
+        last = err;
+        console.log(`  Discord would not take the ${way.file ? 'picture' : 'words'}: ${err.message}`);
+        if (/\(404\)|10008/.test(err.message)) break;
+      }
+    }
+    throw last;
+  };
+
+  if (known) {
     try {
-      await rest(`${path}/${id}`, { method: 'PATCH', ...way });
-      return id;
+      await attempt((way) => rest(`${path}/${known}`, { method: 'PATCH', ...way }));
+      return known;
     } catch (err) {
-      console.log(`  message ${id} would not take the ${way.file ? 'picture' : 'words'}: ${err.message}`);
-      if (/\(404\)|10008/.test(err.message)) break;
+      if (!/\(404\)|10008/.test(err.message)) throw err;
     }
   }
-  for (const [i, way] of ways.entries()) {
-    try {
-      id = (await rest(path, way)).id;
-      return id;
-    } catch (err) {
-      if (i === ways.length - 1) throw err;
-      console.error(`The picture was refused, posting the words instead: ${err.message}`);
-    }
-  }
-  return id;
+  return (await attempt((way) => rest(path, way))).id;
 }
 
 /**
@@ -444,6 +459,15 @@ export async function warnTokenExpiry(daysLeft) {
 
 // ------------------------------------------------------- the living board --
 
+/** Take down messages the board no longer needs. */
+async function clearOut(channel, ids) {
+  for (const id of ids) {
+    await rest(`/channels/${channel}/messages/${id}`, { method: 'DELETE' }).catch(() => {
+      /* already gone; nothing to do */
+    });
+  }
+}
+
 /**
  * The #leaderboard channel: EVERY member, always current, edited in place.
  *
@@ -461,15 +485,43 @@ export async function warnTokenExpiry(daysLeft) {
  * fails, and we post a fresh one and remember that instead — so the board
  * repairs itself rather than going quiet forever.
  */
-export async function publishLeaderboard(members, store) {
+export async function publishLeaderboard(members, store, { draw = null } = {}) {
   const channel = env.DISCORD_LEADERBOARD_CHANNEL_ID;
   if (!channel) {
     console.log('No DISCORD_LEADERBOARD_CHANNEL_ID set. Skipping the board.');
     return;
   }
 
-  const chunks = chunkBoard(members);
   const known = (await store.get('board_message_ids', [])) || [];
+
+  /**
+   * AS PICTURES: one message with all of them, where the words needed four.
+   *
+   * Once it is pictures it stays pictures. A run that cannot draw leaves the last ones up,
+   * with their time underneath, because going back would mean posting three new messages
+   * and deleting them again an hour later.
+   */
+  if (draw) {
+    const pics = await draw(members);
+    if (pics) {
+      try {
+        const id = await standing(channel, known[0], pics, boardNotes(), null);
+        await store.set('board_message_ids', [id]);
+        await store.set('board_as_pictures', true);
+        await clearOut(channel, known.slice(1));
+        console.log(`Board published: ${members.length} hunters in ${pics.length} picture(s).`);
+        return;
+      } catch (err) {
+        console.error(`The board pictures were refused: ${err.message}`);
+      }
+    }
+    if (await store.get('board_as_pictures', false)) {
+      console.log('Leaving the last board pictures up.');
+      return;
+    }
+  }
+
+  const chunks = chunkBoard(members);
   const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
   const ids = [];
 
@@ -502,13 +554,7 @@ export async function publishLeaderboard(members, store) {
 
   // The board shrank — delete the leftovers rather than leaving stale ranks
   // sitting underneath the real ones.
-  for (const stale of known.slice(chunks.length)) {
-    try {
-      await rest(`/channels/${channel}/messages/${stale}`, { method: 'DELETE' });
-    } catch {
-      /* already gone; nothing to do */
-    }
-  }
+  await clearOut(channel, known.slice(chunks.length));
 
   await store.set('board_message_ids', ids);
   console.log(`Board published: ${members.length} hunters across ${ids.length} message(s).`);
@@ -743,11 +789,25 @@ export async function syncTierRoles(ranked, only = null) {
  * maintaining them. Self-healing in the same way as the leaderboard: if the
  * message is deleted, it posts a new one and remembers the new id.
  */
-export async function publishHome(stats, store) {
+export async function publishHome(stats, store, { draw = null } = {}) {
   const channel = env.DISCORD_FAQ_CHANNEL_ID;
   if (!channel) return;
 
-  const body = message([
+  const questions = [
+    text('### Questions\nPick a topic. The answer comes back just to you.'),
+    selectMenu('faq', 'Choose a topic…', faqOptions()),
+  ];
+  const links = [
+    linkButton('The website', 'https://platinumintel.co.uk'),
+    ...(env.DISCORD_GUILD_ID && env.DISCORD_LEADERBOARD_CHANNEL_ID
+      ? [linkButton(
+          'Open the leaderboard',
+          `https://discord.com/channels/${env.DISCORD_GUILD_ID}/${env.DISCORD_LEADERBOARD_CHANNEL_ID}`,
+        )]
+      : []),
+  ];
+
+  const words = [
     container(
       [
         section(
@@ -768,32 +828,17 @@ export async function publishHome(stats, store) {
             `**${n(stats.trophies)}** trophies priced · **${n(stats.platinums)}** platinums between us`,
         ),
         separator(),
-        text('### Questions\nPick a topic. The answer comes back just to you.'),
-        selectMenu('faq', 'Choose a topic…', faqOptions()),
-        ...(env.DISCORD_GUILD_ID && env.DISCORD_LEADERBOARD_CHANNEL_ID
-          ? [row(
-              linkButton(
-                'Open the leaderboard',
-                `https://discord.com/channels/${env.DISCORD_GUILD_ID}/${env.DISCORD_LEADERBOARD_CHANNEL_ID}`,
-              ),
-            )]
-          : []),
+        ...questions,
+        row(...links),
       ],
       COLOR.blurple,
     ),
-  ]);
+  ];
 
   const known = await store.get('home_message_id', null);
-  if (known) {
-    try {
-      await rest(`/channels/${channel}/messages/${known}`, { method: 'PATCH', body });
-      return;
-    } catch (err) {
-      console.log(`Home message could not be edited (${err.message}) - reposting.`);
-    }
-  }
-  const posted = await rest(`/channels/${channel}/messages`, { body });
-  await store.set('home_message_id', posted.id);
+  const pic = draw ? await draw(stats) : null;
+  const id = await standing(channel, known, pic, [...questions, row(...links)], words);
+  if (id !== known) await store.set('home_message_id', id);
 }
 
 
@@ -806,7 +851,7 @@ export async function publishHome(stats, store) {
  * board and the contested page — a digest IS the archive. Scrolling back
  * through Mondays is the point of it.
  */
-export async function postWeeklyDigest(blocks) {
+export async function postWeeklyDigest(week, { draw = null } = {}) {
   /**
    * ITS OWN CHANNEL IF THERE IS ONE, #updates if there is not.
    *
@@ -825,8 +870,8 @@ export async function postWeeklyDigest(blocks) {
    * changes. No deploy can break by half.
    */
   const channel = env.DISCORD_DIGEST_CHANNEL_ID || env.DISCORD_UPDATES_CHANNEL_ID;
-  if (!channel || !blocks) return null;
-  return rest(`/channels/${channel}/messages`, { body: message([blocks]) });
+  if (!channel || !week) return null;
+  return postPicture(channel, draw ? await draw(week) : null, weekNotes(), [digestBlocks(week)]);
 }
 
 // ----------------------------------------------------------- contested -----

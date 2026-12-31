@@ -21,7 +21,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { hunterCard, closingCard, updateCard, gameCard, contestedCard, LOOK } from '../../shared/cards.mjs';
+import { hunterCard, closingCard, updateCard, gameCard, contestedCard, boardCards, homeCard, weekCard, LOOK } from '../../shared/cards.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
 import { LIVE_CUPS_SQL } from '../../shared/on-stream.mjs';
 import { daysLeft } from '../../shared/closing.mjs';
@@ -353,3 +353,68 @@ export async function drawContested(db, rows, opts = {}) {
     return null;
   }
 }
+
+/** Null, and a line in the log, if it cannot be drawn. The words go out instead. */
+async function orWords(what, log, build) {
+  try {
+    return await build();
+  } catch (err) {
+    log(`  no ${what} picture: ${err?.message ?? err}`);
+    return null;
+  }
+}
+
+/** #leaderboard: the top ten with their avatars, then everybody else. All of them or none. */
+export const drawBoard = (members, { log = console.log, shoot = photograph, getPicture = fetchPicture } = {}) =>
+  orWords('leaderboard', log, async () => {
+    const faces = await Promise.all(members.slice(0, 10).map((m) => getPicture(m.avatar_url).catch(() => null)));
+    const cards = boardCards(members.map((m, i) => ({ ...m, art: faces[i] })), await siteAssets());
+    const drawn = [];
+    for (const { html, width, height, members: on } of cards) {
+      drawn.push({
+        jpg: await shoot(html, { width, height }),
+        alt: on.map((m) => `${m.rank}. ${m.psn_online_id} ${n(m.points)}`).join(', '),
+      });
+    }
+    return drawn.length ? drawn : null;
+  });
+
+/** The welcome in the FAQ channel. */
+export const drawHome = (stats, { log = console.log, shoot = photograph } = {}) =>
+  orWords('welcome', log, async () => {
+    const { html, width, height } = homeCard(stats, await siteAssets());
+    return {
+      jpg: await shoot(html, { width, height }),
+      alt:
+        'Platinum Intel. 1, rare trophies pay big, easy ones pay nothing. 2, finish your old games, better ' +
+        'completion, bigger payout. 3, stuck together? Worth more until the last of us finishes it. ' +
+        `${n(stats.members)} hunters, ${n(stats.games)} games, ${n(stats.platinums)} platinums.`,
+    };
+  });
+
+/** The week, from gatherWeek(). `alt` is everything on it, for anybody who cannot see it. */
+export const drawWeek = (d, { log = console.log, shoot = photograph, getPicture = fetchPicture } = {}) =>
+  orWords('week', log, async () => {
+    const lines = ['climber', 'faller', 'earner', 'rarestPlat', 'toughest', 'contested'];
+    const withArt = { ...d };
+    await Promise.all(
+      lines.filter((k) => d[k]).map(async (k) => {
+        withArt[k] = { ...d[k], art: await getPicture(d[k].picture).catch(() => null) };
+      }),
+    );
+    const { html, width, height } = weekCard(withArt, await siteAssets());
+    const star = d.earner ?? (d.climber?.topEarner ? d.climber : null);
+    return {
+      jpg: await shoot(html, { width, height }),
+      alt: [
+        'The week on Platinum Intel',
+        star && `Biggest earner ${star.onlineId}, ${n(star.points)} points`,
+        d.climber && `Biggest climber ${d.climber.onlineId}, now ${d.climber.to}`,
+        d.faller && `Biggest fall ${d.faller.onlineId}, now ${d.faller.to}`,
+        d.rarestPlat && `Rarest platinum ${d.rarestPlat.title}, ${d.rarestPlat.onlineId}`,
+        d.toughest && `Biggest finish ${d.toughest.title}, ${d.toughest.onlineId}`,
+        d.contested && `Most contested ${d.contested.title}, ${n(d.contested.stuck)} stuck`,
+        `${n(d.completed)} finished, ${n(d.points)} points, ${n(d.joined)} joined`,
+      ].filter(Boolean).join('. '),
+    };
+  });

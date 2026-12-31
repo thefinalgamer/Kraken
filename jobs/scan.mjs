@@ -38,7 +38,7 @@ import {
 } from '../shared/on-stream.mjs';
 import { settleLocalRarity } from './lib/settle.mjs';
 import { settleConsoles } from './lib/consoles.mjs';
-import { drawCards, drawUpdate, drawGame } from './lib/cards.mjs';
+import { drawCards, drawBoard, drawUpdate, drawGame } from './lib/cards.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { titleProgress } from './lib/progress.mjs';
 import { searchKey } from '../shared/search.mjs';
@@ -402,7 +402,7 @@ async function main() {
     // as many messages as it takes, each edited in place rather than reposted.
     await announce('the leaderboard', async () => {
       const board = await db.query(
-        `SELECT discord_id, psn_online_id, points, completion, rank, prev_rank
+        `SELECT discord_id, psn_online_id, avatar_url, points, completion, rank, prev_rank
            FROM members
           WHERE rank IS NOT NULL AND last_update_at IS NOT NULL
           ORDER BY rank ASC`,
@@ -430,7 +430,7 @@ async function main() {
       await publishLeaderboard(board, {
         get: (k, fallback) => db.getState(k, fallback),
         set: (k, v) => db.setState(k, v),
-      });
+      }, { draw: drawBoard });
     });
 
     /**

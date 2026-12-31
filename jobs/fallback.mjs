@@ -20,7 +20,8 @@
 
 import { spawn } from 'node:child_process';
 import { D1 } from './lib/d1.mjs';
-import { buildWeeklyDigest } from './lib/digest.mjs';
+import { gatherWeek } from './lib/digest.mjs';
+import { drawWeek } from './lib/cards.mjs';
 import { postWeeklyDigest } from './lib/discord.mjs';
 
 const env = process.env;
@@ -78,9 +79,9 @@ console.log(`Refreshed ${done}, failed ${failed}, in ${Math.round((Date.now() - 
 // has already succeeded by the time we get here; a Discord problem must not
 // turn a completed five-hour sweep red.
 try {
-  const blocks = await buildWeeklyDigest(db);
-  if (blocks) {
-    await postWeeklyDigest(blocks);
+  const week = await gatherWeek(db);
+  if (week) {
+    await postWeeklyDigest(week, { draw: drawWeek });
     console.log('Weekly digest posted.');
   } else {
     console.log('Nothing happened this week — no digest posted.');

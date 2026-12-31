@@ -1065,6 +1065,31 @@ export function digestBlocks(d) {
 
 // ----------------------------------------------------------- contested -----
 
+/** What goes under the #contested picture: the one thing on it that needs saying. */
+export const contestedNotes = () => [
+  text('-# \u00d7 is how much more the platinum pays while we are stuck on it. Updated every night.'),
+  row(linkButton('See them all', 'https://platinumintel.co.uk/contested')),
+];
+
+/** Under the #leaderboard pictures. Discord turns the time into the reader's own. */
+export const boardNotes = (now = Date.now()) => [
+  text(`-# Updated <t:${Math.floor(now / 1000)}:R>`),
+  row(
+    linkButton('Find yourself', 'https://platinumintel.co.uk/leaderboard'),
+    linkButton('PS5', 'https://platinumintel.co.uk/leaderboard/ps5'),
+    linkButton('PS4', 'https://platinumintel.co.uk/leaderboard/ps4'),
+    linkButton('PS3', 'https://platinumintel.co.uk/leaderboard/ps3'),
+  ),
+];
+
+/** Under the picture of the week. */
+export const weekNotes = () => [
+  row(
+    linkButton('Leaderboard', 'https://platinumintel.co.uk/leaderboard'),
+    linkButton('Contested', 'https://platinumintel.co.uk/contested'),
+  ),
+];
+
 /**
  * The games the server is collectively stuck on, and what they are paying.
  *
@@ -1081,12 +1106,6 @@ export function digestBlocks(d) {
  *
  * @param {Array} rows - {title, local_started, platted_here, multiplier, unobtainable}
  */
-/** What goes under the #contested picture: the one thing on it that needs saying. */
-export const contestedNotes = () => [
-  text('-# \u00d7 is how much more the platinum pays while we are stuck on it. Updated every night.'),
-  row(linkButton('See them all', 'https://platinumintel.co.uk/contested')),
-];
-
 export function contestedBlocks(rows, { standing = true } = {}) {
   if (!rows?.length) {
     return container(

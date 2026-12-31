@@ -31,7 +31,7 @@ import {
 } from './lib/discord.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
-import { drawCards, drawContested } from './lib/cards.mjs';
+import { drawCards, drawBoard, drawHome, drawContested } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
   CONTESTED_MIN_OWNERS,
@@ -638,7 +638,7 @@ async function main() {
   // completed rescore look like a failure — the numbers are already saved.
   try {
     const board = await db.query(
-      `SELECT discord_id, psn_online_id, points, completion, rank, prev_rank
+      `SELECT discord_id, psn_online_id, avatar_url, points, completion, rank, prev_rank
          FROM members
         WHERE rank IS NOT NULL AND last_update_at IS NOT NULL
         ORDER BY rank ASC`,
@@ -646,7 +646,7 @@ async function main() {
     await publishLeaderboard(board, {
       get: (k, fallback) => db.getState(k, fallback),
       set: (k, v) => db.setState(k, v),
-    });
+    }, { draw: drawBoard });
     console.log('\n#leaderboard updated.');
 
     // A full pass here, unlike the scan's incremental one. A rescore re-prices
@@ -666,7 +666,7 @@ async function main() {
     await publishHome(stats, {
       get: (k, fallback) => db.getState(k, fallback),
       set: (k, v) => db.setState(k, v),
-    });
+    }, { draw: drawHome });
     console.log('Home page updated.');
 
     // The contested board, published here because this is the moment local

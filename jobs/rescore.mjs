@@ -30,6 +30,7 @@ import {
   publishLeaderboard, syncTierRoles, publishHome, publishContested, postGoalsReached,
 } from './lib/discord.mjs';
 import { settleGoals } from './lib/goals.mjs';
+import { settleRarest } from './lib/rarest.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
 import { drawCards, drawProfiles, drawBoard, drawHome, drawContested } from './lib/cards.mjs';
 import {
@@ -611,6 +612,12 @@ async function main() {
     await db.setState('games_listed_paid', Number(paid?.c) || 0);
   } catch (err) {
     console.error('Could not count the games index (harmless):', err.message);
+  }
+
+  try {
+    console.log(`${await settleRarest(db)} hunter(s) in the running for rarest this week.`);
+  } catch (err) {
+    console.error('Could not work out the rarest this week (harmless):', err.message);
   }
 
   /**

@@ -81,7 +81,7 @@ const fakeEnv = (o = {}) => ({
         return o.top ?? TOP;
       };
       const answer = (kind) => ({
-        first: async () => o.totals ?? TOTALS,
+        first: async () => (sql.includes('FROM kv') ? { value: o.rarest } : (o.totals ?? TOTALS)),
         all: async () => ({ results: rows(kind) ?? [] }),
       });
       return { ...answer(), bind: (kind) => answer(kind) };
@@ -629,4 +629,55 @@ test('the odometer is one label to a screen reader, not ten digits ten times', a
   const one = body.slice(body.indexOf('<span class="odo"'));
   assert.match(one.slice(0, 200), /role="img" aria-label="/, 'labelled as one thing');
   assert.match(one.slice(0, 400), /class="od" aria-hidden="true"/, 'and the strips are hidden');
+});
+
+
+/* ---- rarest this week ---- */
+const RARE = (over = {}) => ({
+  hunter: 'Brucemaan', avatar: 'http://img/b.png', game_id: 'NPWR1', trophy_id: 4, earned_at: Date.now() - 1000,
+  on_stream: null, name: 'Hell & Back', detail: 'Pass the 4th set', type: 'silver', icon: 'http://img/i.png',
+  rate: 0.1, points: 773, game: 'Halo', cover: 'http://img/c.png', ...over,
+});
+const rareSection = (out) => out.match(/<h2>Rarest this week<\/h2>[\s\S]*?<\/section>/)?.[0] ?? '';
+
+test('rarest this week shows the first big and the rest as rows, and shares a trophy', async () => {
+  const rows = [
+    RARE(),
+    RARE({ hunter: 'Ray', trophy_id: 5, name: 'Shared', points: 606, on_stream: 1 }),
+    RARE({ hunter: 'Pelz', trophy_id: 5, name: 'Shared', points: 606 }),
+    RARE({ hunter: 'Leon', trophy_id: 6, name: 'On camera', on_stream: 1 }),
+    RARE({ hunter: 'Old', trophy_id: 7, name: 'Last week', earned_at: Date.now() - 8 * 86400000 }),
+    RARE({ hunter: 'Hush', trophy_id: 8, secret: 1, name: null, icon: null, detail: null, type: 'platinum' }),
+  ];
+  const out = rareSection((await render({ rarest: JSON.stringify(rows) })).out);
+  assert.equal((out.match(/class="rcup big/g) ?? []).length, 1);
+  assert.equal((out.match(/<li class="rcup/g) ?? []).length, 3);
+  assert.match(out, /Hell &amp; Back[\s\S]*Pass the 4th set[\s\S]*Halo, 0\.10%/);
+  assert.equal((out.match(/0\.10%/g) ?? []).length, 1, 'only on the big one');
+  assert.match(out, /Ray<\/a> and <a[^>]*>Pelz/);
+  assert.doesNotMatch(out, /Last week/, 'eight days old');
+  assert.equal((out.match(/rcup aired/g) ?? []).length, 1, 'purple needs everybody on it to have been live');
+  assert.match(out, /Hidden trophy/);
+  assert.match(out, /\/trophy\/plat\.png/);
+});
+
+test('with nothing saved, or something broken, the section is simply not there', async () => {
+  for (const rarest of [undefined, '[]', 'not json', '{}', JSON.stringify([RARE({ earned_at: 1 })])]) {
+    const { res, out } = await render({ rarest });
+    assert.equal(res.status, 200);
+    assert.ok(!out.includes('Rarest this week'), String(rarest));
+  }
+  const one = rareSection((await render({ rarest: JSON.stringify([RARE({ name: '<script>x' })]) })).out);
+  assert.match(one, /class="rarest solo"/);
+  assert.ok(!one.includes('<script>x'));
+});
+
+test('its style names belong to nothing else on the site', async () => {
+  // It was .rare for an hour, which is the rarity column on every trophy card.
+  const css = await (await import('node:fs/promises')).readFile(new URL('../functions/_lib/page.js', import.meta.url), 'utf8');
+  const own = css.slice(css.indexOf('RAREST THIS WEEK.'), css.indexOf('/* What people just finished'));
+  const rest = css.replace(own, '');
+  for (const name of new Set([...own.matchAll(/^\s*\.([a-z]\w*)/gm)].map((m) => m[1]))) {
+    assert.ok(!new RegExp(`\\.${name}\\b`).test(rest), name);
+  }
 });

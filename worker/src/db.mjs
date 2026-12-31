@@ -227,6 +227,10 @@ export async function unlinkMember(env, discordId) {
   // The picture on a link to their page (047).
   await optional("DELETE FROM link_cards WHERE key = 'hunter:' || ?");
   await optional("DELETE FROM link_cards WHERE key = 'profile:' || ?");
+  // Rarest this week, if they are in it. The next scan works it out again without them.
+  await optional(
+    "DELETE FROM kv WHERE key = 'rarest_week' AND instr(value, (SELECT psn_online_id FROM members WHERE psn_account_id = ?)) > 0",
+  );
 
   await env.DB.batch([
     env.DB.prepare(

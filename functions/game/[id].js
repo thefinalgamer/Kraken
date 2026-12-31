@@ -505,6 +505,36 @@ function ownerRow(o, id, viewing) {
   </li>`;
 }
 
+/**
+ * YOUR OWN TROPHIES, when That's me is set and you own the game. Martin: "if im logged in
+ * show what ive earned".
+ *
+ * It asks for this same page the way a link from your profile would (?as=) and swaps the
+ * list in, so there is one drawing of a hunter's trophies and it cannot disagree with
+ * itself. THE ADDRESS IS LEFT ALONE: a page like that gets pasted into Discord, and whoever
+ * opens it should see their own trophies rather than yours.
+ *
+ * Only on the bare page. Somebody who came from another hunter's library asked for theirs.
+ */
+const MINE_HERE_JS = `
+      var x=window.me&&me.get(),box=document.getElementById('tview');
+      if(!x||![].some.call(box.querySelectorAll('.owners .who'),function(a){return a.textContent===x.n;}))return;
+      var u=new URL(location.href),plain=box.innerHTML;
+      u.searchParams.set('as',x.n);u.hash='';
+      fetch(u).then(function(r){return r.ok?r.text():'';}).then(function(t){
+        var got=t&&new DOMParser().parseFromString(t,'text/html').getElementById('tview');
+        if(!got||!got.querySelector('.viewbar'))return;
+        // Sorting or filtering stays on the plain address too, and lands back here.
+        [].forEach.call(got.querySelectorAll('.ggrp a,.gnone a'),function(a){
+          var to=new URL(a.getAttribute('href'),location.href);
+          to.searchParams.delete('as');a.setAttribute('href',to.pathname+to.search+to.hash);
+        });
+        box.innerHTML=got.innerHTML;start();
+        [].forEach.call(box.querySelectorAll('.viewbar .x,.owner.on .vchip'),function(a){
+          a.addEventListener('click',function(e){e.preventDefault();box.innerHTML=plain;start();});
+        });
+      }).catch(function(){});`;
+
 const ARROW =
   '<svg viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M5 1l9 8-9 8z"/></svg>';
 
@@ -917,6 +947,7 @@ export async function onRequestGet({ params, env, request }) {
       <div><span><b><em>${n(finished)}</em><span class="of-all">/${n(here)}</span></b>finished it</span></div>
     </div>
 
+    <div id="tview">
     <h2 class="gh2">Trophies</h2>
 
     ${
@@ -985,9 +1016,11 @@ export async function onRequestGet({ params, env, request }) {
              .join('')}</ul>`
         : '<p class="gnone">Nobody on the board owns this one yet.</p>'
     }
+    </div>
     <script>
     (function(){
       ${FILL_IN_JS}
+      function start(){
       var q=document.getElementById('cmpname'),gone=document.getElementById('goneonly');
       if(q)fillIn(q,function(){
         return Array.prototype.map.call(document.querySelectorAll('.owners .who'),function(a){return a.textContent;});
@@ -995,6 +1028,9 @@ export async function onRequestGet({ params, env, request }) {
       if(gone)gone.addEventListener('change',function(){
         if(gone.checked)document.querySelectorAll('.pack').forEach(function(p){if(p.querySelector('.tc.dead'))p.open=true;});
       });
+      }
+      start();
+      ${as ? '' : MINE_HERE_JS}
     })();
     </script>`;
 

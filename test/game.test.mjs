@@ -996,3 +996,13 @@ test('no filter while comparing two hunters', async () => {
   const { out } = await versus();
   assert.ok(!bodyOf(out).includes('Left to earn'));
 });
+
+
+test('the bare page looks for your own trophies, and a page about somebody does not', async () => {
+  const bare = await render();
+  assert.match(bare.out, /<div id="tview">[\s\S]*class="owners"[\s\S]*<\/div>\s*<script>/, 'the part that is swapped holds the list and the owners');
+  assert.match(bare.out, /searchParams\.set\('as',x\.n\)/);
+  const theirs = await render({ viewer: VIEWER }, '?as=JFL__Leon');
+  assert.doesNotMatch(theirs.out, /searchParams\.set\('as'/, 'or it would ask for itself for ever');
+  assert.match(theirs.out.slice(theirs.out.indexOf('id="tview"')), /viewbar/, 'and this is what comes back');
+});

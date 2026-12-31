@@ -65,12 +65,12 @@ const keys = await webcrypto.subtle.generateKey('Ed25519', true, ['sign', 'verif
 const hex = (b) => Buffer.from(b).toString('hex');
 const PUBLIC = hex(await webcrypto.subtle.exportKey('raw', keys.publicKey));
 
-async function press(db, data, who = 'd2') {
+async function press(db, data, who = 'd2', busy = '') {
   const body = JSON.stringify({ type: data.name ? 2 : 3, token: 't', member: { user: { id: who }, roles: [], permissions: '0' }, data });
   const stamp = String(Math.floor(Date.now() / 1000));
   const signature = hex(await webcrypto.subtle.sign('Ed25519', keys.privateKey, Buffer.from(stamp + body)));
   const real = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ workflow_runs: [] }));
+  globalThis.fetch = async (url) => new Response(JSON.stringify({ workflow_runs: busy && String(url).includes(busy) ? [{ status: 'in_progress' }] : [] }));
   try {
     const res = await worker.fetch(
       new Request('https://bot/', { method: 'POST', body, headers: { 'X-Signature-Ed25519': signature, 'X-Signature-Timestamp': stamp } }),
@@ -135,6 +135,7 @@ test('who is near me goes to the website, from the command and from old buttons'
 test('/update waits with a picture: scanning, or in the queue', needsSqlite, async () => {
   const db = await open();
   assert.match(await press(db, { name: 'update' }), /wait-now\.jpg/);
+  assert.match(await press(db, { name: 'update' }, 'd2', 'nightly.yml'), /wait-queue\.jpg[\s\S]*straight after/, 'behind the nightly job is not scanning');
   db.d.prepare("INSERT INTO updates (psn_account_id, status, started_at) VALUES ('a1','running',?)").run(Date.now());
   const queued = await press(db, { name: 'update' });
   assert.match(queued, /wait-queue\.jpg/);
@@ -181,4 +182,23 @@ test('a finished /update shows its picture to whoever ran it, or the words if Di
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('the rarest this week: one each, ties by points, secrets without a name', needsSqlite, async () => {
+  const { settleRarest } = await import('../jobs/lib/rarest.mjs');
+  const db = await open();
+  db.setState = (k, v) => db.run('INSERT OR REPLACE INTO kv (key, value, updated_at) VALUES (?,?,1)', [k, JSON.stringify(v)]);
+  const now = Date.now();
+  const trophy = (id, rate, points, hidden = 0) => db.run(
+    "INSERT INTO trophies (np_comm_id, trophy_id, name, type, icon_url, hidden, earned_rate, points) VALUES ('S',?,?,'gold','i',?,?,?)",
+    [id, `T${id}`, hidden, rate, points]);
+  const got = (who, id, at = now - 1000) => db.run(
+    "INSERT INTO member_trophies (psn_account_id, np_comm_id, trophy_id, earned_at) VALUES (?,'S',?,?)", [who, id, at]);
+  await trophy(1, 0.1, 500); await trophy(2, 0.1, 700); await trophy(3, 0.1, 600, 1); await trophy(4, 5, 900); await trophy(5, 0, 999);
+  await got('a1', 1); await got('a1', 2); await got('a1', 4); await got('a2', 3); await got('a2', 5);
+  await got('a3', 2, now - 9 * 86400000); await got('a3', 4);
+  assert.equal(await settleRarest(db, { now }), 3);
+  const saved = JSON.parse((await db.one("SELECT value FROM kv WHERE key = 'rarest_week'")).value);
+  assert.deepEqual(saved.map((r) => [r.hunter, r.trophy_id, r.name]), [['Leon', 2, 'T2'], ['th3finalgamer--', 3, null], ['Ziune', 4, 'T4']]);
+  assert.ok(!JSON.stringify(saved).includes('T3'), 'not even in the saved copy');
 });

@@ -2044,6 +2044,83 @@ a.dt:focus-visible{outline:none}
 .sub a{color:inherit;text-decoration:none}
 .sub a:hover{color:var(--kraken)}
 
+/* RAREST THIS WEEK. The two columns of the lists above it, so the edges line up. The
+   trophy's metal shows as the edge of its picture, and purple is earned live. */
+.rarest{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+.rarest.solo{grid-template-columns:minmax(0,1fr)}
+.rarest ul{list-style:none;min-width:0;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:4px}
+.rarest h3,.rarest p{margin:0}
+.rcup{position:relative;min-width:0;display:flex;background:#14252a}
+.rcup:hover{background:#1a3036}
+.rcup.aired{background:#35235a}
+.rcup.aired:hover{background:#412c6d}
+.rcup:not(.big){min-height:84px;clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+.rcup .ic{position:relative;flex:none;width:112px;background:var(--c);clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+.rcup .ic img{position:absolute;left:0;top:0;width:106px;height:100%;object-fit:cover;background:#1b3136;
+  clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+/* The cups are strips of a spinning trophy. This is the first picture on the strip. */
+.rcup .cup{position:absolute;inset:0 6px 0 0;background:#1b3136 28px 50%/auto 52px no-repeat;clip-path:polygon(20px 0,100% 0,calc(100% - 20px) 100%,0 100%)}
+.rcup .cup::after{content:"";position:absolute;left:80px;right:0;top:0;bottom:0;background:#1b3136}
+.rcup .bd{flex:1;min-width:0;display:flex;align-items:center;gap:14px;padding:8px 27px 8px 14px}
+.rcup .tx{flex:1;min-width:0}
+.rcup h3{font-size:18px;line-height:1.25;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcup .to{color:var(--ink);text-decoration:none}
+.rcup .to::after{content:"";position:absolute;inset:0}
+.rcup .to:focus-visible{outline:0}
+.rcup .to:focus-visible::after{outline:3px solid var(--kraken);outline-offset:-3px}
+.rcup .by{display:flex;align-items:center;gap:4px 10px;margin-top:5px;font-size:14px;line-height:1.5;color:#a9bcc0}
+.rcup.aired .by,.rcup.aired .dt,.rcup.aired small{color:#cdbcf0}
+.rcup .wh{display:inline-flex;align-items:center;gap:6px;min-width:0;color:var(--ink)}
+.rcup .wh b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcup .wh a{position:relative;z-index:1;color:inherit;text-decoration:none}
+.rcup .wh a:hover{color:var(--kraken)}
+.rcup .av{width:24px;height:24px;flex:0 0 24px}
+.rcup .av+.av{margin-left:-14px}
+.rcup .gm{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rcup .pt{flex:none;text-align:right}
+.rcup .pt b{display:block;font:800 30px/1 "Saira Semi Condensed",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.rcup .pt small{display:block;margin-top:5px;font-size:13px;line-height:1.2;color:#a9bcc0}
+.rcup.big{flex-direction:column}
+.rcup.big .cvr{position:relative;flex:1;min-height:240px;overflow:hidden;background:#1b3136}
+.rcup.big .cvr>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%}
+.rcup.big .ic{position:absolute;left:0;bottom:0;width:172px;height:140px;clip-path:polygon(0 0,100% 0,calc(100% - 35px) 100%,0 100%)}
+.rcup.big .ic img{top:6px;width:166px;height:134px;clip-path:polygon(0 0,100% 0,calc(100% - 33px) 100%,0 100%)}
+.rcup.big .cup{inset:6px 6px 0 0;background-position:34px 50%;background-size:auto 80px;clip-path:polygon(0 0,100% 0,calc(100% - 33px) 100%,0 100%)}
+.rcup.big .cup::after{left:114px}
+.rcup.big .bd{flex:none;gap:18px;padding:16px 22px 18px}
+.rcup.big h3{font:800 34px/1.05 "Saira Semi Condensed",Inter,sans-serif;white-space:normal}
+.rcup .dt{font-size:15px;line-height:1.4;color:#a9bcc0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rcup.big .dt{margin:6px 0 0}
+.rcup.big .by{margin-top:11px}
+.rcup.big .pt b{font-size:58px;color:#2ccbaa}
+.rcup.big .pt small{font-size:15px}
+@media (max-width:960px){ .rarest{grid-template-columns:minmax(0,1fr);gap:4px} }
+@media (max-width:640px){
+  .rcup:not(.big){min-height:86px}
+  .rcup .ic{width:88px}
+  .rcup .ic img{width:83px}
+  .rcup .cup{background-position:20px 50%;background-size:auto 44px}
+  .rcup .cup::after{left:64px}
+  .rcup.big .cup{background-position:22px 50%;background-size:auto 64px}
+  .rcup.big .cup::after{left:86px}
+  .rcup .bd{gap:10px;padding:9px 23px 9px 10px}
+  .rcup h3{font-size:16px;white-space:normal}
+  .rcup .by{flex-direction:column;align-items:flex-start;gap:1px;margin-top:2px;font-size:13px}
+  .rcup .wh,.rcup .gm{max-width:100%}
+  .rcup .wh b{white-space:normal;line-height:1.3}
+  .rcup .av{width:19px;height:19px;flex-basis:19px}
+  .rcup .pt b{font-size:24px}
+  .rcup .pt small{font-size:12px}
+  .rcup.big .cvr{min-height:190px}
+  .rcup.big .ic{width:132px;height:106px;clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%)}
+  .rcup.big .ic img{top:4px;width:128px;height:102px;clip-path:polygon(0 0,100% 0,calc(100% - 25px) 100%,0 100%)}
+  .rcup.big .bd{padding:12px 14px 14px}
+  .rcup.big h3{font-size:26px}
+  .rcup.big .dt{font-size:14px;margin-top:4px}
+  .rcup.big .by{margin-top:8px}
+  .rcup.big .pt b{font-size:40px}
+}
+
 /* What people just finished and just picked up, as covers. */
 .tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
 .tiles li{min-width:0;display:flex;flex-direction:column;gap:2px}

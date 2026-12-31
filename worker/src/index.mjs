@@ -2237,6 +2237,15 @@ async function runUpdate(interaction, env, ctx, userId) {
           : '-# Your results show up here when it is your turn.');
   }
 
+  /*
+   * The nightly rescore shares this queue, so an update asked for while it runs waits for it
+   * and nothing in the database says so. Martin sat looking at "Scanning" for four minutes.
+   */
+  if (!active.length && !firstScan && (await runsInWorkflow(env, 'nightly.yml'))) {
+    kind = 'queue';
+    body = 'Every score is being worked out again right now. Yours goes straight after, usually within five minutes.';
+  }
+
   // Private, wherever they ran it. The finished card goes to #updates instead —
   // so someone hammering /update in #general fills #updates, not the channel
   // people are trying to talk in.

@@ -106,6 +106,7 @@ test('it is ONE batch, so a failure halfway cannot half-delete somebody', async 
     'DELETE FROM member_consoles WHERE psn_account_id = ?',
     "DELETE FROM link_cards WHERE key = 'hunter:' || ?",
     "DELETE FROM link_cards WHERE key = 'profile:' || ?",
+    "DELETE FROM kv WHERE key = 'rarest_week' AND instr(value, (SELECT psn_online_id FROM members WHERE psn_account_id = ?)) > 0",
   ]);
 });
 

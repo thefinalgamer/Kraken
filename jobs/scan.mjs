@@ -40,6 +40,7 @@ import { settleLocalRarity } from './lib/settle.mjs';
 import { settleConsoles } from './lib/consoles.mjs';
 import { drawCards, drawProfiles, drawBoard, drawUpdate, drawGame } from './lib/cards.mjs';
 import { settleGoals } from './lib/goals.mjs';
+import { settleRarest } from './lib/rarest.mjs';
 import { titleProgress } from './lib/progress.mjs';
 import { searchKey } from '../shared/search.mjs';
 import {
@@ -346,6 +347,13 @@ async function main() {
       await settleConsoles(db, { accountId: member.psn_account_id });
     } catch (err) {
       console.error('Could not update the console boards (the scan is saved):', err?.message ?? err);
+    }
+
+    // Rarest this week on the front page. Decoration, so it can only ever cost a log line.
+    try {
+      await settleRarest(db);
+    } catch (err) {
+      console.error('Could not work out the rarest this week (the scan is saved):', err?.message ?? err);
     }
 
     // Everything past this point is ANNOUNCING the result, not producing it.

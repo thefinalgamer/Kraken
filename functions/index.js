@@ -20,7 +20,7 @@
  */
 
 import {
-  page, html, esc, n, flag, ordinal, NAV, tierFor,
+  page, html, esc, n, pct, flag, ordinal, NAV, tierFor,
   closingState, closingLabel, isUrgent, DAY_MS, supporterStar,
   gameHref, chevron, odometer, secureUrl, TIER, FILL_IN_JS,
 } from './_lib/page.js';
@@ -288,6 +288,68 @@ function endCard(g, i, { crowd, racers }) {
     }</div>
   </li>`;
 }
+
+/** One big one and five rows. */
+const RAREST_SHOWN = 6;
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * What jobs/lib/rarest.mjs saved after the last scan, as cards. Anything that has turned
+ * seven days old since is dropped, and hunters with the same trophy share one.
+ */
+export function rarest(saved, now = Date.now()) {
+  let rows = [];
+  try {
+    rows = JSON.parse(saved ?? '[]');
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(rows)) return [];
+  const cards = new Map();
+  for (const r of rows) {
+    if (!(Number(r.earned_at) > now - WEEK_MS)) continue;
+    const key = `${r.game_id}|${r.trophy_id}`;
+    const card = cards.get(key) ?? { ...r, hunters: [], live: true };
+    card.hunters.push({ name: r.hunter, avatar: r.avatar });
+    // Purple only when everybody named on it earned it live.
+    card.live = card.live && Number(r.on_stream) === 1;
+    cards.set(key, card);
+  }
+  return [...cards.values()].slice(0, RAREST_SHOWN);
+}
+
+const METALS = { platinum: 'plat', gold: 'gold', silver: 'silver', bronze: 'bronze' };
+
+function rareCard(t, big = false) {
+  const metal = METALS[t.type] ?? 'bronze';
+  const icon = t.secret || !t.icon
+    ? `<span class="cup" style="background-image:url(/trophy/${metal}.png)"></span>`
+    : `<img src="${esc(secureUrl(t.icon))}" alt="" loading="lazy" width="150" height="150">`;
+  const faces = t.hunters.slice(0, 3).map((h) => avatar(h.avatar, 24)).join('');
+  const names = t.hunters.slice(0, 2).map((h) => `<a href="${esc(hunterLink(h.name))}">${esc(h.name)}</a>`).join(' and ');
+  const more = t.hunters.length > 2 ? ` and ${n(t.hunters.length - 2)} more` : '';
+  const pic = `<span class="ic">${icon}</span>`;
+  return `<${big ? 'div' : 'li'} class="rcup${big ? ' big' : ''}${t.live ? ' aired' : ''}" style="--c:${(TIER[t.type] ?? TIER.bronze).color}"${t.live ? ' title="Earned live on stream"' : ''}>
+    ${big ? `<div class="cvr">${t.cover ? `<img src="${esc(secureUrl(t.cover))}" alt="" loading="lazy" width="600" height="338">` : ''}${pic}</div>` : pic}
+    <div class="bd"><div class="tx">
+      <h3><a class="to" href="${esc(gameHref(t.game_id))}">${t.secret ? 'Hidden trophy' : esc(t.name)}</a></h3>
+      ${big && t.detail ? `<p class="dt">${esc(t.detail)}</p>` : ''}
+      <p class="by"><span class="wh">${faces}<b>${names}${more}</b></span><span class="gm">${esc(t.game)}${
+        big ? `, ${pct(t.rate)}` : ''
+      }</span></p>
+    </div><p class="pt"><b>${n(t.points)}</b><small>points</small></p></div>
+  </${big ? 'div' : 'li'}>`;
+}
+
+const rarestWeek = ([first, ...rest]) =>
+  first
+    ? `<section>
+      <div class="hd"><h2>Rarest this week</h2></div>
+      <div class="rarest${rest.length ? '' : ' solo'}">${rareCard(first, true)}${
+        rest.length ? `<ul>${rest.map((t) => rareCard(t)).join('')}</ul>` : ''
+      }</div>
+    </section>`
+    : '';
 
 const DISCORD = NAV.find((i) => i.key === 'discord').href;
 
@@ -634,7 +696,7 @@ const tiles = (rows) =>
     .join('')}</ul>`;
 
 export async function onRequestGet({ env }) {
-  const [totals, top, contested, finishedRows, startedRows, liveRows, channelRows, consoleRows] = await Promise.all([
+  const [totals, top, contested, finishedRows, startedRows, liveRows, channelRows, consoleRows, rarestRow] = await Promise.all([
     env.DB.prepare(TOTALS).first(),
     env.DB.prepare(TOP).all(),
     env.DB.prepare(CONTESTED).all(),
@@ -648,6 +710,7 @@ export async function onRequestGet({ env }) {
     env.DB.prepare(LIVE).bind(Date.now() - LIVE_STALE_MS).all().catch(() => ({ results: [] })),
     env.DB.prepare(CHANNELS).all().catch(() => ({ results: [] })),
     env.DB.prepare(CONSOLES).all().catch(() => ({ results: [] })),
+    env.DB.prepare("SELECT value FROM kv WHERE key = 'rarest_week'").first().catch(() => null),
   ]);
 
   /**
@@ -757,6 +820,8 @@ export async function onRequestGet({ env }) {
         }
       </section>
     </div>
+
+    ${rarestWeek(rarest(rarestRow?.value))}
 
     <section>
       <div class="hd"><h2>Just completed</h2></div>

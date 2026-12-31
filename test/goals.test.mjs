@@ -416,46 +416,47 @@ const render = async (goals, path = '/hunter/PrimalxFear') => {
   return { status: res.status, body: bodyOf(await res.text()) };
 };
 
-test('the goals panel sits beside rivals, with a card per goal', async () => {
+test('goals are a tab beside rivals, with a row per goal', async () => {
   const { status, body } = await render([
     goal({ id: 1, created_at: Date.now() - 20 * DAY, deadline_at: Date.now() + 9 * DAY }),
     goal({ id: 2, kind: 'platinum', target: 700, start_value: 655, reached_at: Date.now() - 5 * DAY, final_value: 700 }),
   ]);
   assert.equal(status, 200);
-  assert.match(body, /<details class="numbers rivals goals">/);
-  assert.match(body, /<summary>Goals<span class="soon-tag">1 running<\/span>/);
-  assert.match(body, /200,000 points/);
-  assert.match(body, /Current <b>197,760<\/b>/);
-  assert.match(body, /class="goal reached"/);
-  assert.match(body, />Finished</, 'finished goals get their own heading');
-  const toolrow = body.slice(body.indexOf('<div class="toolrow">'));
-  assert.ok(toolrow.indexOf('Rivals') < toolrow.indexOf('Goals'), 'right next to rivals');
+  assert.match(body, /data-tab="goals"[^>]*><span>Goals <em>1</, 'counts the ones still running');
+  assert.ok(body.indexOf('data-tab="rivals"') < body.indexOf('data-tab="goals"'), 'right next to rivals');
+  assert.match(body, /class="gl1 active"[\s\S]*<h3>200,000 points<\/h3>/);
+  assert.match(body, /now <b>197,760<\/b>/);
+  assert.match(body, /<b>9<\/b> days left/, 'how long is left');
+  assert.match(body, /class="gtime"/, 'and a second bar for the time');
+  assert.ok(body.indexOf('gl1 active') < body.indexOf('gl1 reached'), 'running ones first');
+  assert.match(body, /gl1 reached"><div class="cap"><span>Done</);
 });
 
-test('an empty panel teaches the command, the way the rivals one does', async () => {
+test('an empty tab teaches the command, the way the rivals one does', async () => {
   const { body } = await render([]);
-  assert.match(body, /none yet/);
+  assert.match(body, /has no goals yet/);
   assert.match(body, /<code>\/goal<\/code> in Discord/);
 });
 
 test('no goals table costs the panel, never the page', async () => {
   const { status, body } = await render(null);
   assert.equal(status, 200);
-  assert.ok(!/class="numbers rivals goals"/.test(body));
+  assert.ok(!body.includes('data-tab="goals"'));
 });
 
 test('goals show on every page, not just the first', async () => {
   // Shinlight, 22 September: they vanished on page 2.
   const { body } = await render([goal({ created_at: Date.now() - DAY, deadline_at: Date.now() + 9 * DAY })],
     '/hunter/PrimalxFear?page=2');
-  assert.match(body, /<details class="numbers rivals goals">/);
-  assert.match(body, /1 running/);
+  assert.match(body, /Goals <em>1</);
+  assert.match(body, /class="gl1 active"/);
 });
 
 test('goal titles are escaped like everything else from the database', async () => {
   // Kinds come from a fixed list, so an unknown one renders nothing at all.
-  const { body } = await render([goal({ kind: '<script>' })]);
-  assert.ok(!body.includes('<script>'));
+  const { body } = await render([goal({ kind: '<img onerror=x>' })]);
+  assert.ok(!body.includes('<img onerror'));
+  assert.ok(!body.includes('class="gl1'));
 });
 
 // ------------------------------------------------------ the Twitch panel ---

@@ -138,28 +138,6 @@ export const PLATFORMS = {
 /** The SQL fragment, for a query that binds the match string after it. */
 export const PLATFORM_SQL = "AND g.platform LIKE '%' || ? || '%'";
 
-/**
- * All, then the four, as ordinary sort-style pills.
- *
- * These ARE a kind of sort in the way that matters here - one row of mutually
- * exclusive choices, exactly one of them on - so unlike the pays filter they
- * wear the plain `.tab` and the kraken fill. "All" is a real option rather than
- * an absence, because a row where nothing is lit looks broken.
- */
-export const platformPills = (current, href) =>
-  `<a class="tab${current ? '' : ' on'}" href="${esc(href(null))}">All</a>` +
-  Object.entries(PLATFORMS)
-    .map(
-      ([key, p]) =>
-        `<a class="tab${key === current ? ' on' : ''}" href="${esc(href(key))}">${esc(p.label)}</a>`,
-    )
-    .join('');
-
-export const paysPill = (on, href) =>
-  `<a class="tab filter${on ? ' on' : ''}" href="${esc(href(!on))}">${
-    on ? 'Show all' : 'Pays points'
-  }</a>`;
-
 export function flag(code) {
   const cc = String(code ?? '').trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(cc)) return '';
@@ -305,32 +283,6 @@ export function secureUrl(url) {
   if (raw.startsWith('http://')) return `https://${raw.slice(7)}`;
   return '';
 }
-
-/** One count with its cup. `metal` is p | g | s | b. */
-export const cup = (metal, count, label) =>
-  `<span class="cup ${metal}" title="${esc(label)}">${trophyGlyph()}${n(count)}</span>`;
-
-/**
- * The four counts in a row, small, for a game.
- *
- * Zeroes are DIMMED rather than hidden. A row that only shows what you have
- * changes shape from game to game and the eye has to re-read it every line; a
- * fixed four with the empties greyed scans in one movement down the column, and
- * "no golds in this one" is itself worth seeing.
- */
-export const miniCups = (p, g, s, b) =>
-  `<span class="mini">${[
-    ['p', p, 'Platinum'],
-    ['g', g, 'Gold'],
-    ['s', s, 'Silver'],
-    ['b', b, 'Bronze'],
-  ]
-    .map(
-      ([metal, count, label]) =>
-        `<span class="mc ${metal}${Number(count) ? '' : ' off'}" title="${esc(label)}">` +
-        `${trophyGlyph()}${n(count)}</span>`,
-    )
-    .join('')}</span>`;
 
 /**
  * Bioluminescence. Specks of light drifting up out of the dark.
@@ -779,30 +731,9 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .move.u{color:var(--up)} .move.d{color:var(--down)} .move.s{color:var(--faint)}
 .tro{color:var(--soft);font-size:13px}
 
-
 /* ---- hunter page ---- */
-/* Name and face centred, the way a profile reads. The numbers used to sit up
-   here too and were competing with it; they live in the bar below now. */
-.hero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;margin:4px 0 16px}
-.bigav{width:76px;height:76px;border-radius:50%;background:var(--edge);object-fit:cover}
-.hero h1{margin:0;font-size:26px;letter-spacing:-.015em}
-.hero .sub{margin:0;color:var(--soft);font-size:13.5px;display:flex;align-items:center;gap:9px}
 
-/* One bar: what they have won on the left, what it is worth on the right. */
-.cups{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 18px;padding:10px 16px;
-  border:1px solid var(--edge);border-radius:10px;background:var(--panel)}
-.cup{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums;font-size:15px;font-weight:600}
-.cup svg{width:17px;height:17px;flex:0 0 17px;display:block}
-.cup.p{color:#7fd6f5} .cup.g{color:#f0c419} .cup.s{color:#c9ccd1} .cup.b{color:#e08a4a}
-
-/* Each stat is centred over its own value rather than right-aligned. FINISHED
-   is much wider than POINTS, so right-aligning pinned its label to the page
-   edge and left it hanging away from the number it belongs to. */
-.facts{display:flex;gap:26px;margin:0 0 0 auto;flex-wrap:wrap}
-.facts div{text-align:center}
-.facts dt{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
-.facts dd{margin:1px 0 0;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
-@media (max-width:640px){ .facts{margin:6px 0 0;width:100%;justify-content:space-between;gap:12px} }
+   
 
 /* Search. A form, submitted with Enter — never on keystroke. Every search is a
    full scan of that member's library, so live filtering would be thirty
@@ -859,20 +790,6 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
    was quieter than the chips. */
 .tierb.big{font-size:18px;background:var(--c)}
 .tierb.big i{padding:4px 17px;color:var(--deep)}
-.hero .sub.ranks{flex-wrap:wrap;justify-content:center;gap:10px 14px;font-size:16px}
-/* The words hang off the group rather than the chip, so the last one cannot run
-   off the side of a phone. */
-.cchips{position:relative;display:inline-flex;gap:4px}
-.cchip{display:inline-flex}
-.cchip button{appearance:none;border:0;margin:0;cursor:pointer;transform:skewX(-14deg);
-  background:var(--c);color:var(--deep);padding:5px 12px;
-  font:700 13px/1.4 "Inter",system-ui,sans-serif;letter-spacing:.05em}
-.cchip button>span{display:inline-block;transform:skewX(14deg)}
-.cchip button:focus-visible{outline:2px solid #fff;outline-offset:2px}
-.ctip{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);z-index:5;
-  background:#24424a;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;
-  padding:5px 10px;opacity:0;visibility:hidden;pointer-events:none}
-.cchip:hover .ctip,.cchip button:focus+.ctip{opacity:1;visibility:visible}
 
 @media (max-width:760px){
   .boardhead .findbox{flex:1 1 100%}
@@ -945,22 +862,6 @@ tr.hit td:first-child{box-shadow:inset 3px 0 0 var(--kraken)}
 .found{color:var(--faint);font-size:13px;margin:0 0 12px}
 .found a{color:var(--kraken)}
 
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;align-items:center}
-.tab{
-  font-size:12.5px;padding:5px 11px;border-radius:99px;text-decoration:none;
-  color:var(--soft);border:1px solid var(--edge);white-space:nowrap;
-}
-.tab:hover{color:var(--ink);border-color:var(--faint)}
-.tab.on{color:var(--deep);background:var(--kraken);border-color:var(--kraken);font-weight:600}
-/* THE FILTER IS NOT A SORT, and the row has to say so before it is read. The
-   three sorts rearrange the same list; this one changes which list it is. So it
-   keeps the panel background the tabs do not have — the same trick the reveal
-   label uses — and a brass edge when it is on rather than the kraken fill the
-   selected sort wears. Nothing but a sort should ever look like the sort that
-   is currently chosen. */
-.tab.filter{background:var(--panel);margin-left:4px}
-.tab.filter.on{color:var(--brass);border-color:var(--brass);background:var(--panel);font-weight:600}
-
 /* The accent strip, from the old site, on the right and full height.
 
    IT NOW MATCHES THE PROGRESS BAR AND APPEARS ON EVERY ROW. Blue-or-green-or-
@@ -975,21 +876,10 @@ tr.hit td:first-child{box-shadow:inset 3px 0 0 var(--kraken)}
    the one place nobody could see it. position:sticky pins it to the viewport
    edge while everything else slides underneath. */
 td.bar,th.bar{width:4px;padding:0;background:transparent}
-tr.sh-b  td.bar{background:#e08a4a}
-tr.sh-s  td.bar{background:#c9ccd1}
-tr.sh-g  td.bar{background:#f0c419}
-tr.sh-p  td.bar{background:#4a9eff}
-tr.sh-ok td.bar{background:var(--up)}
-/* Nothing earned yet: the track colour, so the column has no hole in it but
-   does not claim a trophy that was never won. */
-tr.sh-none td.bar{background:var(--rule)}
 
 /* Chunkier rows — scoped to the game table only, so the 64-row leaderboard
    stays dense. The 40px icon and 9px padding fitted more games on a screen than
    anybody wanted; a library is browsed, not audited. */
-/* border-collapse: separate. Kept from the sticky attempt below — it changes
-   nothing visually because every border is on the cells already. */
-.games{border-collapse:separate;border-spacing:0}
 
 /* ON A PHONE THE STRIP MOVES TO THE LEFT EDGE, and this is the third attempt.
    position:sticky on the last <td> was the elegant version and it did not work
@@ -1002,38 +892,13 @@ tr.sh-none td.bar{background:var(--rule)}
    instead — no sticky, no scroll container, nothing that can quietly stop
    working. Different edge on mobile than desktop is a small inconsistency and
    an invisible strip is a missing feature; the trade is not close. */
-@media (max-width:640px){
-  .games td.bar,.games th.bar{display:none}
-  .games td.gi{border-left:4px solid var(--rule);padding-left:10px}
-  .games tr.sh-b  td.gi{border-left-color:#e08a4a}
-  .games tr.sh-s  td.gi{border-left-color:#c9ccd1}
-  .games tr.sh-g  td.gi{border-left-color:#f0c419}
-  .games tr.sh-p  td.gi{border-left-color:#4a9eff}
-  .games tr.sh-ok td.gi{border-left-color:var(--up)}
-}
-.games th,.games td{padding:14px 14px}
-.games td.gi,.games th.gi{width:1%;padding-right:0}
-.games .ico{width:56px;height:56px;border-radius:8px;display:block;background:var(--edge);object-fit:cover}
-.games .tname{font-size:15.5px}
-.games td.bar,.games th.bar{padding:0}
-.of-max{color:var(--faint);font-weight:400}
 
-/* PS4 / PS5, as a chip. It was grey text lost in the metadata line and it is
-   the first thing anybody looks for when they own a game twice. */
-.plat-chip{
-  display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;
-  padding:2px 6px;border-radius:5px;border:1px solid var(--edge);
-  background:var(--ground);color:var(--soft);vertical-align:1px;margin-right:7px;
-}
+.of-max{color:var(--faint);font-weight:400}
 
 /* The per-game trophy breakdown. Zeroes dimmed, never dropped — see miniCups(). */
 .mini{display:inline-flex;gap:9px;align-items:center;margin-left:2px}
-.mc{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;
-  font-variant-numeric:tabular-nums}
-.mc svg{width:11px;height:11px;flex:0 0 11px;display:block}
-.mc.p{color:#7fd6f5} .mc.g{color:#f0c419} .mc.s{color:#c9ccd1} .mc.b{color:#e08a4a}
-.mc.off{color:var(--faint);opacity:.5}
-.tcount{display:block;font-size:12px;color:var(--faint);margin-top:4px;font-variant-numeric:tabular-nums}
+
+   
 
 /* The progress bar. Fills to the progress percentage; the colour is the best
    trophy earned, and green once the whole game is done. */
@@ -1072,16 +937,7 @@ td.prog{min-width:112px}
    the title's baseline and squeezing the game name sideways. Hanging it below
    the row on absolute position keeps every other pixel exactly where it was
    whether it is open or shut. */
-/* The mark beside a game title, and the line under it.
-   THIS REPLACED A POPUP, and the popup is worth remembering: it was a
-   <details> whose panel was absolutely positioned inside .tablewrap. That
-   wrapper sets overflow-x:auto so a wide table can scroll on a phone — and CSS
-   promotes the other axis to auto the moment one axis stops being visible,
-   so a panel hanging below the table quietly turned the table into a scroll
-   box. Reading a flag meant scrolling a container nobody knew existed.
-   A mark and a sentence cannot overflow anything. */
-.mk{margin-left:6px;vertical-align:middle;cursor:help}
-.mk.dead{color:var(--brass)}
+
 .done{color:var(--up);font-weight:600}
 .zero{color:var(--faint)}
 
@@ -1117,33 +973,11 @@ td.prog{min-width:112px}
 .name a{color:inherit;text-decoration:none}
 .name a:hover{color:var(--kraken);text-decoration:underline}
 
-
-/* ---- where the points came from ---- */
-.split{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 18px;padding:0;list-style:none}
-.split li{flex:1 1 160px;border:1px solid var(--edge);border-radius:9px;padding:9px 12px;background:var(--panel)}
-.split .k{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);display:block}
-.split .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;display:block;margin-top:1px}
-.split .d{font-size:11.5px;color:var(--faint);display:block;margin-top:2px}
-.split .pos{color:var(--up)} .split .neg{color:var(--down)}
+ 
 
 /* ---- the dice ---- */
 /* The trigger sits IN the row with "Show the numbers" and Rivals, which is what
    that row was half-empty for. */
-/* ALIGN TO THE TOP, NOT THE MIDDLE.
-   With align-items:center, opening "Show the numbers" made its <details> tall
-   and every sibling centred itself against that new height, so Rivals and the
-   deal link slid half a table down the page and snapped back when it shut.
-   Aligned to the start, the three summaries stay on one line and the open panel
-   grows underneath without touching anything beside it. */
-.toolrow{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap;margin:0 0 14px}
-/* Matching the 4px the <details> summaries carry, so the three sit on one line
-   rather than one riding a few pixels high. */
-.toolrow .rollcta{padding:4px 0}
-.toolrow details.numbers{margin:0}
-.rollcta{display:inline-flex;align-items:center;gap:7px;color:var(--kraken);
-  text-decoration:none;font-weight:600;font-size:13.5px;white-space:nowrap}
-.rollcta:hover{text-decoration:underline}
-.rollcta .d20{width:18px;height:18px;flex:0 0 18px}
 
 /* THE THROW.
    It falls in from above the panel, tumbles, bounces twice and settles — once,
@@ -1464,24 +1298,6 @@ a.dt:hover{color:var(--kraken);text-decoration:underline}
 .dmark{display:inline-flex}
 .dmark svg{width:16px;height:16px;display:block}
 
-details.numbers{margin:0 0 18px}
-details.numbers summary{cursor:pointer;color:var(--soft);font-size:13px;padding:4px 0}
-details.numbers summary:hover{color:var(--kraken)}
-/* Started life holding space for a feature that did not exist yet. It now
-   carries the rivals count, which is what the space was being held for. */
-.soon-tag{
-  margin-left:14px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--faint);border:1px solid var(--edge);border-radius:99px;padding:2px 9px;
-  opacity:.7;
-}
-
-/* The lede sits between the hero and the table on this page only, so it needs
-   the breathing room the front page gives it by being in a panel. */
-.hero.plain + .lede{margin:0 0 22px}
-
-/* And the same in a list: brass means some of it, red means all of it. */
-.mk.dead.whole{color:#e5342c}
-
 /* A hunter who is on air right now, inline on a board row.
    The same purple as everywhere else, but a pill on a table row cannot carry
    .livemark's margin and uppercase tracking without shoving the name off its
@@ -1505,198 +1321,25 @@ details.numbers summary:hover{color:var(--kraken)}
    than a number, because it is an absence rather than a small value. */
 .unpriced{color:var(--faint);font-weight:400;font-size:12px;white-space:nowrap}
 
-/* ---- rivals ----
-   Four columns and no <thead>. Rank, who, points, gap reads without a header
-   the way a scoreboard does, and a header row on a five-row table is a third
-   of the table spent saying what the numbers obviously are. */
-.rivaltab{width:100%;border-collapse:collapse;font-size:14px}
-.rivaltab td{padding:7px 10px;border-top:1px solid var(--edge);vertical-align:middle}
-.rivaltab tr:first-child td{border-top:0}
-.rivaltab .rk{color:var(--faint);font-variant-numeric:tabular-nums;width:3.2em;text-align:right}
-.rivaltab .who a{color:var(--ink);text-decoration:none;font-weight:600}
-.rivaltab .who a:hover{color:var(--kraken);text-decoration:underline}
-.rivaltab .num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-.rivaltab .gap{white-space:nowrap;font-size:13px}
-
-/* The hunter's own row. A left edge rather than a background fill: the fill
-   fought the zebra striping everywhere else and made the row look selected
-   rather than owned. */
-.rivaltab tr.isme td{background:rgba(45,212,191,.06)}
-.rivaltab tr.isme .rk{box-shadow:inset 3px 0 0 var(--kraken);color:var(--ink)}
-.rivaltab tr.isme .who a{color:var(--kraken)}
-
-/* Green up, red down, matching the arrows in the Discord reply exactly. The
-   colours are directional, not a judgement: somebody ahead of you is not a bad
-   thing happening, and the site should not read as though it were. Reuse the
-   board's own --up/--down rather than picking a second pair of greens. */
-.gup{color:var(--up)}
-.gdn{color:var(--down)}
-.glv,.gme{color:var(--faint)}
-
-.rivalnote{margin:8px 0 0;font-size:12px;color:var(--faint)}
-.rivalnote code{background:var(--deep);border:1px solid var(--edge);border-radius:4px;padding:1px 5px}
-/* The empty state is a paragraph rather than a footnote, because here it is
-   the whole content of the panel rather than a note under a table. */
-.rivalnote.empty{font-size:13px;color:var(--soft);line-height:1.5;max-width:62ch;margin:4px 0 2px}
-
-/* ---- goals ----
-   Beside rivals, shaped like the goal cards PrimalxFear asked for. Opened, it
-   takes the whole row, because a grid of cards squeezed into a flex item the
-   width of its summary is two cards stacked in a column. */
-.toolrow details.goals[open]{flex:1 1 100%}
-.goalgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:6px 0 0}
-.goalhead{margin:16px 0 0;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
-.goal{background:var(--panel);border:1px solid var(--edge);border-radius:10px;padding:11px 13px}
-.goal.reached{border-color:rgba(78,201,138,.5);background:rgba(78,201,138,.06)}
-.goal.missed{opacity:.75}
-.goal .gh{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
-.goal .gic{width:22px;height:22px;border-radius:6px;flex:none;display:flex;align-items:center;
-  justify-content:center;font-size:12px;font-weight:900;color:var(--deep)}
-.goal .gnums{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:8px}
-.goal .gp{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
-.goal .gr{color:var(--faint);font-size:12px;text-align:right;line-height:1.45;font-variant-numeric:tabular-nums}
-.goal .gr b{color:var(--ink)}
-.goal .gbar{height:6px;border-radius:99px;background:var(--rule);overflow:hidden;margin:9px 0 5px}
-.goal .gbar i{display:block;height:100%;border-radius:99px}
-.goal .gbar.time{height:3px;margin-top:8px}
-.goal .gbar.time i{background:#2f8fb3}
-.goal .gline{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--faint)}
-.goal .gdays{color:var(--ink);font-size:16px}
-.goal .gline>:last-child:not(:first-child){text-align:right}
-.goal .gok,.goal .gbad{white-space:nowrap}
-.goal .gok{color:var(--up)}
-.goal .gbad{color:var(--down)}
-
-/* ---- head to head ----
-   The compare panel, opened with ?vs= from a hunter page.
-
-   TWO COLOURS AND THEY NEVER SWAP. The hunter whose page this is takes the
-   teal the rest of the site already uses for "you are here"; the challenger
-   takes the brass. Colouring by who is winning would mean the colours change
-   meaning halfway down the list, which is the one thing a legend cannot fix. */
-.vsfind input::placeholder{color:var(--faint)}
-
-.vs{margin:0 0 18px}
-.vs h2{
-  display:flex;align-items:baseline;gap:10px;margin:0 0 14px;
-  font-size:17px;letter-spacing:.01em;
-}
-.vs h2 .vsclear{
-  margin-left:auto;font-size:13px;font-weight:500;color:var(--faint);text-decoration:none;
-}
-.vs h2 .vsclear:hover{color:var(--ink)}
-.vs h3{
-  margin:20px 0 4px;font-size:14px;letter-spacing:.05em;text-transform:uppercase;
-  color:var(--soft);font-weight:700;
-}
-
-/* Two cards and the word between them. On a phone the word drops out of the
-   flow and the cards stack, which is the only thing that fits. */
-.vshead{display:flex;align-items:stretch;gap:12px;flex-wrap:wrap}
-.vscard{
-  flex:1 1 240px;min-width:0;display:flex;align-items:center;gap:11px;
-  background:var(--deep);border:1px solid var(--edge);border-radius:12px;padding:11px 13px;
-}
-.vscard.mine{box-shadow:inset 3px 0 0 var(--kraken)}
-.vscard.them{box-shadow:inset 3px 0 0 var(--brass)}
-.vsav{
-  width:44px;height:44px;border-radius:10px;flex:0 0 auto;object-fit:cover;
-  background:var(--panel);border:1px solid var(--edge);
-}
-.vswho{min-width:0;flex:1 1 auto}
-/* The name and the supporter star are ONE line. The anchor was display:block,
-   which pushed the star onto a line of its own under the name and read as a
-   second, nameless row. */
-.vsline{display:flex;align-items:center;gap:4px;min-width:0}
-.vsline a{
-  color:var(--ink);text-decoration:none;font-weight:700;font-size:15px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
-.vsline a:hover{color:var(--kraken)}
-.vsrank{display:block;font-size:12px;color:var(--faint)}
-.vsfacts{display:flex;gap:14px;margin:0;flex:0 0 auto}
-.vsfacts div{text-align:right}
-.vsfacts dt{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
-.vsfacts dd{margin:0;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
-.vsgap{margin:12px 0 0;font-size:14px;color:var(--soft)}
-.vsgap b{color:var(--ink);font-variant-numeric:tabular-nums}
-
-.vsnote{margin:4px 0 10px;font-size:12.5px;color:var(--faint);line-height:1.45}
-.vsnote.foot{margin:18px 0 0;padding-top:12px;border-top:1px solid var(--edge)}
-/* "There is more of this". Sits under a list, reads as the end of it. */
-.vsmore{margin:10px 0 0;font-size:13px}
-.vsmore a{color:var(--kraken);text-decoration:none;font-weight:600}
-.vsmore a:hover{text-decoration:underline}
-.vs.miss{padding:14px 16px}
-.vs.miss .vsnote{margin:0}
-.vs.miss a{color:var(--kraken)}
-
 .vslist{list-style:none;margin:0;padding:0}
-.vsrow{
-  display:flex;align-items:center;gap:12px;
-  padding:9px 0;border-top:1px solid var(--edge);
-}
-.vsrow:first-child{border-top:0}
-.vsrow .ico{
-  width:46px;height:46px;border-radius:8px;flex:0 0 auto;object-fit:cover;
-  background:var(--panel);border:1px solid var(--edge);
-}
-.vsg{flex:1 1 auto;min-width:0}
-.vsg .tname{
-  color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;
-}
-.vsg .tname:hover{color:var(--kraken);text-decoration:underline}
-.vsmeta{display:block;margin-top:2px;font-size:12px;color:var(--faint);
-  font-variant-numeric:tabular-nums}
-
-/* The bars. Fixed width so every row's grooves start in the same column and
-   the list can be read straight down without the eye hunting for the left
-   edge of each one. */
-.vsbars{flex:0 0 auto;width:clamp(150px,28vw,270px);display:grid;gap:4px}
-.vsb{display:flex;align-items:center;gap:7px}
-.vsb .track{
-  flex:1 1 auto;height:7px;border-radius:99px;background:var(--rule);overflow:hidden;
-}
-.vsb .fill{display:block;height:100%;border-radius:99px}
-.vsb.mine .fill{background:var(--kraken)}
-.vsb.them .fill{background:var(--brass)}
-.vsb i{
-  font-style:normal;font-size:11.5px;color:var(--faint);
-  font-variant-numeric:tabular-nums;width:3.1em;text-align:right;flex:0 0 auto;
-}
-.vsb.mine i{color:var(--kraken)}
-.vsb.them i{color:var(--brass)}
 
 /* On a phone the two cards stack, and flex:1 1 240px then reads as a 240px
    TALL card with the facts hanging off the right edge. Both halves of that are
    fixed here: the card sizes to its content, and the facts drop to their own
    line underneath the name. */
 @media (max-width:560px){
-  .vshead{flex-direction:column;align-items:stretch}
-  .vscard{flex:0 0 auto;flex-wrap:wrap}
-  .vsfacts{width:100%;justify-content:space-between;gap:8px;margin-top:2px}
+  
+  
+  
   /* Stacked cards mean the divider would be a vertical bar between two things
      sitting one above the other, which is a line pointing the wrong way. */
   .vsmark{align-self:stretch;padding:2px 0}
   .vsmark::before{display:none}
   .vsmark i{font-size:22px;padding:0}
-  .vsrow{flex-wrap:wrap}
-  .vsbars{width:100%;order:3}
+  
+  
 }
 
-/* The invitation to compare, which was a bare input directly above the search
-   box and lost to it every time. A heading, a line of explanation and the mark
-   from the panel it opens. */
-.vsask{
-  background:var(--panel);border:1px solid var(--edge);border-radius:10px;
-  padding:12px 14px 4px;margin:0 0 12px;
-}
-.vsask h2{
-  display:flex;align-items:center;gap:9px;margin:0 0 3px;
-  font-size:15px;letter-spacing:.01em;
-}
-.vsask p{margin:0 0 10px;font-size:12.5px;color:var(--faint)}
-.vsask .find{margin:0 0 10px}
 /* The same mark as the versus screen, shrunk to sit on a line of text. It keeps
    its skew and its two colours so the two are obviously the same feature. */
 .vsmark.tiny{align-self:auto;padding:0;flex:none}
@@ -1748,12 +1391,12 @@ details.numbers summary:hover{color:var(--kraken)}
 }
 .vskey .side .c{font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums;flex:none}
 .vskey .side.mine b{color:var(--kraken)}
-.vskey .side.them b{color:var(--brass)}
+.vskey .side.them b{color:var(--ink)}
 /* A swatch on each name. The colour is the thing being explained and a coloured
    word is easy to read straight past. */
 .vskey .side::before{content:"";width:11px;height:11px;flex:none;align-self:center}
 .vskey .side.mine::before{background:rgba(32,184,153,.55);border:1px solid var(--kraken)}
-.vskey .side.them::before{background:rgba(216,171,62,.5);border:1px solid var(--brass)}
+.vskey .side.them::before{background:#d5e3e4;border:1px solid #d5e3e4}
 
 /* The divider itself: a skewed bar running the full height of the key, with the
    VS sitting on it. Teal above the middle, brass below, so even the divider
@@ -1775,7 +1418,7 @@ details.numbers summary:hover{color:var(--kraken)}
 .vsmark::before{
   content:"";position:absolute;left:50%;top:-14px;bottom:-14px;width:2px;margin-left:-1px;
   transform:skewX(-11deg);
-  background:linear-gradient(180deg,var(--kraken),rgba(255,255,255,.22),var(--brass));
+  background:linear-gradient(180deg,var(--kraken),rgba(255,255,255,.22),#d5e3e4);
   opacity:.55;
 }
 .vsmark i{
@@ -1790,16 +1433,11 @@ details.numbers summary:hover{color:var(--kraken)}
    blank space where the word should be. */
 @supports ((-webkit-background-clip:text) or (background-clip:text)){
   .vsmark i{
-    background-image:linear-gradient(100deg,var(--kraken) 0 46%,var(--brass) 54% 100%);
+    background-image:linear-gradient(100deg,var(--kraken) 0 46%,#d5e3e4 54% 100%);
     background-color:var(--panel);
     -webkit-background-clip:text;background-clip:text;color:transparent;
   }
 }
-/* On the hunter page the mark sits between two cards on the page ground, not
-   inside a panel, so the word needs the ground behind it rather than the panel
-   colour or it prints on a lighter rectangle. */
-.vshead .vsmark i{background-color:var(--ground)}
-.vshead .vsmark::before{top:6px;bottom:6px}
 
 .vskey .x{
   position:absolute;right:12px;top:50%;margin-top:-11px;
@@ -1999,7 +1637,7 @@ details.numbers summary:hover{color:var(--kraken)}
 .vshalf.mine{left:19px;right:calc(50% + 1px)}
 .vshalf.them{left:calc(50% + 2px);right:0}
 .vshalf.on.mine{background:#1a4a43}
-.vshalf.on.them{background:#57461b}
+.vshalf.on.them{background:#46606a}
 /* The gap between the two, always there, so a row reads as two sides even when
    only one of them is lit. */
 .vshalf.them{box-shadow:-3px 0 0 var(--ground)}
@@ -2454,15 +2092,11 @@ details.numbers summary:hover{color:var(--kraken)}
   .who-am-i .cut{padding:0 12px}
 }
 
-
 /* ---- the game page ----
    The first page here whose subject is a game rather than a person, so it gets
    the same furniture as a hunter — a hero, a cabinet bar, sort tabs, one table
    — and none of its own. A site where every page invents a layout is four
    sites. */
-/* The index and any other page with a title but no face. */
-.hero.plain{align-items:flex-start;text-align:left;gap:5px;margin:6px 0 16px}
-.hero.plain .sub{color:var(--soft)}
 
 /* A guess, labelled. PSN publishes no rarity for some games — usually ones
    released this week — so the bot prices those from the trophy mix alone. The
@@ -2947,17 +2581,6 @@ details.numbers summary:hover{color:var(--kraken)}
 
 /* And it brightens as your eye passes, the same half-pixel promise the cards
    make: this is the row you are on, nothing here is clickable. */
-@media (hover: hover) {
-  .games tbody tr{transition:background-color .14s ease}
-  .games tbody tr:hover{background-color:rgba(255,255,255,.028)}
-}
-
-/* ---- who here has it ---- */
-.games a.tname{color:inherit;text-decoration:none}
-.games a.tname:hover{color:var(--kraken);text-decoration:underline}
-.games a.who{color:inherit;text-decoration:none;font-weight:600;font-size:15px}
-.games a.who:hover{color:var(--kraken);text-decoration:underline}
-.games .av{width:34px;height:34px;flex:0 0 34px}
 
 /* The supporter star. Sized to sit on a name without shouting over it — it is
    a thank-you, not a rank, and the row already has a rank on it. */
@@ -2967,9 +2590,6 @@ details.numbers summary:hover{color:var(--kraken)}
 .star.s{color:#c9ccd1}
 .star.g{color:#f0c419}
 .star.p{color:#7fd6f5}
-.hero h1 .star svg{width:22px;height:22px}
-.hero h1 .star{margin-left:9px;vertical-align:-3px}
-
 
 footer{margin-top:26px;color:var(--faint);font-size:13px;line-height:1.7}
 footer b{color:var(--soft);font-weight:500}
@@ -2977,6 +2597,371 @@ footer b{color:var(--soft);font-weight:500}
 @media (max-width:640px){
   .hide-s{display:none}
   th,td{padding:8px 9px}
+}
+
+/* ---- one hunter ----
+   Approved as a mock-up on 31 December. Same furniture as the games section, and the
+   same rule: what leans has no outline, and a leaning ROW is a box behind it.
+
+   Teal is this hunter, or done. White is whoever they are being compared with. */
+.phero{display:flex;align-items:stretch;gap:0 44px;margin:12px 0 30px 34px}
+.pface{flex:none;width:252px;height:252px;overflow:hidden;transform:skewX(-14deg);background:#14252a}
+.pface img{display:block;width:calc(100% + 66px);height:calc(100% + 66px);margin:-26px 0 0 -33px;object-fit:cover;transform:skewX(14deg)}
+.pwho{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.pwho h1{margin:0 0 18px;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere;
+  font:800 58px/1 "Saira Semi Condensed",Inter,sans-serif}
+.pwho h1 span{min-width:0}
+.pwho h1 .star{flex:none}
+.pwho h1 .star svg{width:32px;height:32px}
+.pscore{display:flex;flex-wrap:wrap;align-items:center;gap:14px 34px}
+.pover,.pranks a{display:flex;align-items:center;justify-content:center;transform:skewX(-14deg);
+  background:var(--c);color:#0a1214;text-decoration:none}
+.pover{height:66px;padding:0 24px}
+.pover>span,.pranks a>span{display:flex;align-items:baseline;gap:10px;transform:skewX(14deg);
+  font:800 40px/1 "Saira Semi Condensed",Inter,sans-serif;white-space:nowrap}
+.pover>span{font-size:46px}
+.pover small,.pranks small{font-size:20px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.pover:hover,.pranks a:hover{filter:brightness(1.12)}
+.pover:focus-visible,.pranks a:focus-visible{outline:3px solid #fff;outline-offset:-6px}
+.ptwo{flex:none;display:flex;flex-direction:column;justify-content:center;gap:26px;text-align:right}
+.ptwo b{display:block;font:800 50px/.9 "Saira Semi Condensed",Inter,sans-serif}
+.ptwo b i{font-style:normal;color:#a9bcc0}
+.ptwo span{display:block;margin-top:8px;font-size:15px;line-height:1.2;color:#a9bcc0}
+.pranks{display:flex;gap:3px;margin:0 9px 36px}
+.pranks a{flex:1;height:74px}
+
+.ptabs{margin-bottom:22px}
+.ptabs .gtab.on{padding:0 32px}
+.ptabs .gtab.on:first-child{padding-left:52px}
+.gtab em{font-style:normal;color:#7fd9c6}
+.gtab.on em{color:inherit;opacity:.65}
+.pright{display:flex;align-items:center;gap:14px}
+.pcmp input,.plook input{width:176px;padding-right:24px}
+.pcmp .fillin,.plook .fillin{width:176px}
+.pcmp .cut,.plook .cut{margin-right:0}
+.plook input{width:250px}
+.pdeal{color:#7fe3cf}
+.pdeal .dmark svg{display:block;width:20px;height:20px}
+.ptabset .roll{border:0;border-radius:0;margin:0 0 26px}
+.ptabset .platrow{gap:3px;padding:0 7px;margin:4px 0 8px}
+.pbar2{margin-bottom:12px}
+.pcon .gopt{min-width:66px}
+.pcon .gopt:first-child,.psort .gopt:first-child{margin-left:-14px;padding-left:34px}
+.psaid{margin:0 9px 20px}
+
+/* their games */
+.lib .game,.lib .ghead{grid-template-columns:150px minmax(0,1fr) 196px 220px 62px 104px}
+.lib .ghead span:nth-child(4){text-align:left}
+.lib .game{height:78px}
+.lib .ti,.mlist .ti{display:block}
+.t1{display:flex;align-items:center;gap:10px;min-width:0}
+.t1+small{display:block;margin-top:2px;font-size:14px;line-height:1.3;color:#a9bcc0}
+.lib .pts small,.vlist .pts small{display:block;margin-top:4px;font-size:13px;font-weight:400;line-height:1}
+.t1+small .livecount{display:inline;margin:0 0 0 7px;font-size:inherit;font-style:normal;font-weight:600;color:#c9a6ff}
+.pb{position:relative;display:block;height:30px;transform:skewX(-14deg);background:#0a1416;overflow:hidden}
+.pb i{position:absolute;left:0;top:0;bottom:0;background:#e07b39}
+.pb.ok i,.pb.mine i,.pb.goal i{background:var(--kraken)}
+.pb.p i{background:#5fc0f0}.pb.g i{background:#f0c419}.pb.s i{background:#b9bbbe}.pb.them i{background:#d5e3e4}
+.pb b{position:absolute;inset:0;display:flex;align-items:center;padding-left:14px;transform:skewX(14deg);
+  font:800 19px/1 "Saira Semi Condensed",Inter,sans-serif;color:#06110f}
+.pb.lo b{color:var(--ink)}
+.pb .onair{position:absolute;right:0;top:0;bottom:0;background:var(--live)}
+/* DONE IS THE WHOLE CARD. */
+.game.full{--bar:#1b5148;--lit:#23655a}
+.game.full .gtag{background:#0f3831;color:#bdeee2}
+.game.full .t1+small,.game.full .of-all,.gcovers .game.full .fin{color:#b4d6cf}
+
+.gcovers .lib .game{height:auto;grid-template-columns:minmax(0,1fr) auto}
+.gcovers .lib .pb{grid-area:3/1/4/3;margin:9px 5px 0;height:26px}
+.gcovers .lib .pb b{font-size:17px}
+.gcovers .game .cv{background:#14252a}
+.gcovers .lib .fin,.gcovers .lib .pts small{display:none}
+.gcovers .lib .game .pts,.nxt .game .pts{margin-right:-1px}
+.gcovers .game.full,.gcovers .lib .game.some,.gcovers .lib .game.all{padding-bottom:13px}
+.gcovers .game.full::before{display:block}
+.gcovers .game.full .ti{padding:0 13px}
+.gcovers .game.full .fin{padding-left:13px}
+.gcovers .game.full .pts{background:var(--bar)}
+.gcovers .game.full:hover .pts{background:var(--lit)}
+.gcovers .lib .game.full .pb,.gcovers .lib .game.some .pb,.gcovers .lib .game.all .pb{margin:9px 17px 0}
+.mlist{margin-top:44px}
+.mlist .game{height:78px;grid-template-columns:150px minmax(0,1fr) 104px}
+.gcovers .mlist .game{height:auto;grid-template-columns:minmax(0,1fr) auto}
+
+/* the other tabs */
+.riv .owner{height:74px;grid-template-columns:112px minmax(0,1fr) 170px 250px}
+.riv .owner::before{left:115px}
+.riv .owner .cap{font-size:30px;color:#0a1214;background:var(--c)}
+.riv .owner .av{width:44px;height:44px;flex-basis:44px;border-radius:50%;object-fit:cover}
+.riv .owner .who{font-size:20px}
+.riv .pts{font-size:30px}
+.riv .gap{text-align:right;font:800 26px/1 "Saira Semi Condensed",Inter,sans-serif;color:#a9bcc0}
+.riv .gap.up{color:var(--ink)}
+.riv .gap small{font:400 14px/1 Inter,sans-serif;margin-left:2px;color:#a9bcc0}
+.riv .owner.me::before{background:#1a4a43}
+.pnote{margin:20px 9px 0;font-size:15px;color:#a9bcc0}
+.pnote.flush{margin-left:0}
+.pnote.teach{margin-top:4px;font-size:17px;line-height:1.6;max-width:64ch}
+.pnote code{padding:2px 8px;background:#223f45;color:#8fe9d5;font:600 14px/1.5 Inter,sans-serif;white-space:nowrap}
+.gls{list-style:none;display:flex;flex-direction:column;gap:5px;margin:0;padding:0}
+.gl1{display:flex;gap:3px;min-height:124px}
+/* A set lean rather than a set angle. How tall one of these is depends on its words,
+   and at 14 degrees a tall one leaned off the side of a phone. */
+.gl1{--lean:30px}
+.gl1 .cap,.gl1 .bx{clip-path:polygon(var(--lean) 0,100% 0,calc(100% - var(--lean)) 100%,0 100%)}
+.gl1 .cap{flex:none;width:202px;display:flex;align-items:center;justify-content:center;
+  background:#2a474d;font:800 46px/1 "Saira Semi Condensed",Inter,sans-serif}
+.gl1.reached .cap{background:var(--kraken);color:var(--deep);font-size:34px;text-transform:uppercase}
+.gl1.missed .cap{font-size:30px;text-transform:uppercase;color:#a9bcc0}
+.gl1 .bx{flex:1;min-width:0;margin-left:-30px;background:#14252a;display:flex;align-items:center}
+.gl1 .bx>div{flex:1;min-width:0;padding:16px 58px 16px 54px}
+.gl1 h3{margin:0 0 12px;font:800 28px/1 "Saira Semi Condensed",Inter,sans-serif;text-transform:uppercase}
+.gl1 .pb{height:20px}
+.gl1.missed .pb i{background:#5d757b}
+.gtime{display:block;height:7px;margin-top:12px;transform:skewX(-14deg);background:#0a1416}
+.gtime i{display:block;height:100%;background:#7fb3bb}
+.gl1 p{margin:9px 0 0;display:flex;justify-content:space-between;gap:4px 16px;font-size:15px;line-height:1.3;color:#a9bcc0}
+.gl1 p>span:last-child:not(:first-child){text-align:right}
+.gl1 p b{color:var(--ink)}
+.gl1 .gok,.gl1 .gbad{white-space:nowrap;font-weight:700;color:#2ccbaa}
+.gl1 .gbad{color:#ef7d76}
+.p30{display:flex;gap:3px;margin:0 13px 36px}
+.p30>div{flex:1;height:104px;transform:skewX(-14deg);background:#14252a;display:flex;align-items:center;justify-content:center}
+.p30>div>span{transform:skewX(14deg);text-align:center;font-size:15px;line-height:1.3;color:#a9bcc0}
+.p30 .big{display:block;margin-bottom:7px;font:800 42px/1 "Saira Semi Condensed",Inter,sans-serif;color:var(--ink)}
+.p30 .big.up,.upd .up{color:#2ccbaa}
+.p30 .big.dn,.upd .dn{color:#ef7d76}
+.upd .owner,.upd .ownhead{grid-template-columns:150px minmax(0,1fr) 150px 150px 130px}
+.upd.five .owner,.upd.five .ownhead{grid-template-columns:150px minmax(0,1fr) 130px 130px 130px 130px}
+.upd .owner::before{left:153px}
+.upd .owner .cap{font-size:20px}
+.upd .n2{text-align:right;font-size:17px;font-variant-numeric:tabular-nums}
+.upd .chg{font:800 28px/1 "Saira Semi Condensed",Inter,sans-serif;padding-left:11px}
+.upd .ownhead span:nth-child(2){padding-left:11px}
+.older{margin-top:5px}
+.older summary{list-style:none;cursor:pointer}
+.older summary::-webkit-details-marker{display:none}
+.older[open] summary{display:none}
+.vmore{display:flex;margin:14px 15px 0;height:52px;align-items:center;justify-content:center;transform:skewX(-14deg);
+  background:#16282c;color:#c3d2d4;text-decoration:none;text-transform:uppercase;letter-spacing:.04em;
+  font:700 17px/1 "Saira Semi Condensed",Inter,sans-serif}
+.vmore:hover{background:#28484e;color:#fff}
+.vmore>span{transform:skewX(14deg)}
+
+/* HEAD TO HEAD. This hunter is teal and on the left on every line of it. */
+.vtop{margin:10px 0 24px}
+.vtop .gopt{margin-left:-14px;padding-left:34px}
+.vtop .gopt b{text-transform:none;font-weight:700}
+.clash{position:relative;display:flex;gap:3px;margin:0 27px 30px}
+.clash .side{flex:1;min-width:0;height:212px;transform:skewX(-14deg);background:#1a4a43;overflow:hidden}
+.clash .side.r{background:#2b4a52}
+.clash .side>div{height:100%;transform:skewX(14deg);display:flex;align-items:center;gap:26px;padding:0 74px 0 44px}
+.clash .side.r>div{flex-direction:row-reverse;text-align:right;padding:0 44px 0 74px}
+.clash img,.clash .noav{flex:none;width:148px;height:148px;object-fit:cover;background:#14252a}
+.clash .who1{min-width:0}
+.clash .who1 a{font:800 38px/1.05 "Saira Semi Condensed",Inter,sans-serif;text-decoration:none;color:var(--ink);overflow-wrap:anywhere}
+.clash .star{margin-left:9px;vertical-align:1px}
+.clash .star svg{width:24px;height:24px}
+.clash .who1 a:hover{text-decoration:underline}
+.clash p{margin:12px 0 0;font:800 30px/1 "Saira Semi Condensed",Inter,sans-serif;color:color-mix(in srgb,var(--c) 85%,#fff)}
+.clash p small{margin-left:5px;font-size:18px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.vsm{position:absolute;left:50%;top:50%;width:112px;height:84px;margin:-42px 0 0 -56px;transform:skewX(-14deg);
+  background:var(--ground);display:flex;align-items:center;justify-content:center;font:800 52px/1 "Saira Semi Condensed",Inter,sans-serif}
+.vsm span{transform:skewX(14deg)}
+.tug{margin:0 0 44px;padding:0 9px;display:flex;flex-direction:column;gap:14px}
+.tg{display:grid;grid-template-columns:130px minmax(0,1fr) 124px minmax(0,1fr) 130px;align-items:center;column-gap:16px}
+.tg b{font:800 32px/1 "Saira Semi Condensed",Inter,sans-serif;color:#a9bcc0;font-variant-numeric:tabular-nums}
+.tg b:last-child{text-align:right}
+.tg b.w{color:var(--ink)}
+.tg div{height:40px;display:flex;transform:skewX(-14deg);background:#0a1416}
+.tg div.l{justify-content:flex-end}
+.tg i{height:100%;background:#d5e3e4}
+.tg .l i{background:var(--kraken)}
+.tg span{text-align:center;text-transform:uppercase;letter-spacing:.03em;font:700 18px/1 "Saira Semi Condensed",Inter,sans-serif}
+.vt .gtab{text-transform:none;letter-spacing:.01em;font-size:18px}
+.vt .gtab.on{font-size:21px}
+.vlist .game,.vlist .ghead{grid-template-columns:150px minmax(0,1fr) 420px 130px}
+.vlist .games2{padding:0 11px}
+.vlist .ghead{margin:0 11px}
+.vlist .game{height:88px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px}
+.two .pb{height:29px}
+.two .pb.them{margin:0 8px 0 -8px}
+.one .two .pb.them{margin:0}
+.two em{min-width:68px;text-align:right;font:400 16px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;color:#cfe0e1}
+
+@media (max-width:1180px){
+  .phero{gap:0 34px}
+  .pwho h1{font-size:44px}
+  .pface{width:200px;height:200px}
+}
+@media (max-width:960px){
+  .phero{flex-wrap:wrap}
+  .pwho h1{font-size:40px}
+  .pover{height:54px;padding:0 18px}
+  .pover>span{font-size:36px}
+  .pover small{font-size:17px}
+  .pscore{gap:12px 24px}
+  .ptwo{flex:1 1 100%;flex-direction:row;justify-content:flex-start;gap:44px;text-align:left;margin:24px 0 0 -26px}
+  .lib .game,.lib .ghead{grid-template-columns:150px minmax(0,1fr) 170px 96px}
+  .lib .fin{display:none}
+  .psort .gopt{padding:0 15px}
+  .riv .owner{grid-template-columns:92px minmax(0,1fr) 110px 170px}
+  .riv .owner::before{left:95px}
+  .upd .owner,.upd .ownhead{grid-template-columns:120px minmax(0,1fr) 110px 110px 110px;column-gap:12px}
+  .upd.five .owner,.upd.five .ownhead{grid-template-columns:104px minmax(0,1fr) 92px 96px 104px 104px;column-gap:8px}
+  .upd .owner::before{left:123px}
+  .upd.five .owner::before{left:107px}
+  .clash .side{height:260px}
+  .clash .side>div,.clash .side.r>div{flex-direction:column;align-items:flex-start;justify-content:center;gap:14px;padding:0 60px 0 40px}
+  .clash .side.r>div{align-items:flex-end;padding:0 40px 0 60px}
+  .clash img,.clash .noav{width:110px;height:110px}
+  .clash .who1 a{font-size:29px}
+  .clash p{margin-top:9px;font-size:25px}
+  .tg{grid-template-columns:96px minmax(0,1fr) 104px minmax(0,1fr) 96px;column-gap:12px}
+  .tg b{font-size:26px}
+  .vlist .game,.vlist .ghead{grid-template-columns:150px minmax(0,1fr) 230px 90px}
+  .vlist .ti a{white-space:normal;font-size:18px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+}
+@media (max-width:640px){
+  .phero{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 24px;margin:4px 0 22px 22px}
+  .pface{width:104px;height:104px}
+  .pface img{width:calc(100% + 28px);height:calc(100% + 28px);margin:-11px 0 0 -14px}
+  .pwho{display:contents}
+  .pwho h1{align-self:center;margin:0;font-size:24px;gap:4px}
+  .pwho h1 .star{margin-left:2px}
+  .pwho h1 .star svg{width:21px;height:21px}
+  .pscore{grid-column:1/3;margin:24px 0 0 -22px;justify-content:space-between;gap:10px 8px;flex-wrap:nowrap}
+  .pscore .gbig{font-size:46px;gap:6px;flex-wrap:nowrap}
+  .pscore .gbig small{font-size:14px}
+  .pover{height:50px;padding:0 12px;margin-right:6px}
+  .pover>span{font-size:29px;gap:6px}
+  .pover small{font-size:14px}
+  .pwho .gcupbar{grid-column:1/3;margin:20px 0 0 -18px;padding:0 6px 0 5px;flex-wrap:nowrap}
+  .pwho .gcup{flex:1 1 auto;padding:0 6px;justify-content:center;height:42px;font-size:19px}
+  .pwho .gcup>span{gap:5px}
+  .pwho .gcup svg{width:16px;height:16px}
+  .ptwo{grid-column:1/3;margin:22px 0 0 -22px;gap:36px}
+  .ptwo b{font-size:38px}
+  .ptwo span{font-size:14px;margin-top:6px}
+  .pranks{margin:0 8px 28px}
+  .pranks a{height:60px}
+  .pranks a>span{flex-direction:column;align-items:center;gap:2px;font-size:26px}
+  .pranks small{order:-1;font-size:14px}
+  .ptabs .ggrp,.vt .ggrp{flex-wrap:wrap;padding-left:7px}
+  .ptabs .gtab,.ptabs .gtab.word.on{flex:1 1 27%;padding:0 6px;height:46px;font-size:15px;letter-spacing:.01em}
+  .ptabs .gtab.word:first-child,.vt .gtab.word:first-child{margin-left:0;padding:0 6px}
+  .pright{flex:1 1 100%;flex-direction:column;align-items:stretch;gap:10px}
+  .pright .pdeal{margin:0 0 0 7px}
+  .pcmp,.plook{flex:1 1 100%}
+  .pcmp .fillin,.plook .fillin{flex:1;width:0}
+  .plook input{flex:1;width:0}
+  .pcmp .cut,.plook .cut{margin-right:0}
+  .pcon .gopt{min-width:0}
+  .pcon .gopt:first-child{padding-left:18px}
+  .psort{flex-wrap:wrap;padding-left:7px}
+  .psort .gopt,.psort .gopt.apart{flex:1 1 30%;margin-left:0;font-size:14px;letter-spacing:0}
+  .psort .gopt:first-child{margin-left:0;padding:0 5px}
+  .ptabset .gview{order:0}
+  .ptabset .roll{padding:14px 12px 16px}
+  .lib .game{height:104px;grid-template-columns:88px minmax(0,1fr) auto;grid-template-rows:1fr auto;padding-bottom:12px;row-gap:0}
+  .lib .game .cv{grid-area:1/1/3/2;margin-bottom:-12px}
+  .lib .game .ti{grid-area:1/2/2/3;align-self:center}
+  .t1{gap:7px;align-items:flex-start}
+  .t1+small{margin-top:3px;font-size:12px}
+  .t1 .gtag,.vlist .game .gtag{order:0;margin-top:1px}
+  .lib .game .pts{grid-area:1/3;align-self:center}
+  .lib .pts small,.vlist .pts small{font-size:12px}
+  .lib .game .pb{grid-area:2/2/3/4;height:22px;margin-left:2px}
+  .lib .pb b,.two .pb b{font-size:15px;padding-left:10px}
+  .lib .game:has(.gchip){height:112px}
+  .lib .t1:has(.gchip){flex-wrap:wrap;gap:3px 7px}
+  .lib .t1:has(.gchip) a{flex:1 1 60%;-webkit-line-clamp:1}
+  .gcovers .lib .game,.gcovers .lib .game:has(.gchip){height:auto;padding:0;grid-template-rows:none}
+  .gcovers .lib .game .cv{grid-area:1/1/2/3;margin:0}
+  .gcovers .lib .game .pts{grid-area:1/1/2/3;align-self:end}
+  .gcovers .lib .game .ti{grid-area:2/1/3/3;margin-top:8px}
+  .gcovers .lib .t1:has(.gchip) a{-webkit-line-clamp:2}
+  .gcovers .lib .game .pb{grid-area:3/1/4/3;margin:7px 4px 0}
+  .gcovers .lib .game.full,.gcovers .lib .game.some,.gcovers .lib .game.all{padding-bottom:10px}
+  .gcovers .game.full .ti{padding:0 9px}
+  .gcovers .game.full .fin{padding-left:9px}
+  .gcovers .lib .game.full .pb,.gcovers .lib .game.some .pb,.gcovers .lib .game.all .pb{margin:7px 12px 0}
+  .mlist .game{height:80px;grid-template-columns:88px minmax(0,1fr) auto}
+  .mlist .game .ti{align-self:center}
+  .mlist .game .pts{grid-area:1/3/3/4;align-self:center}
+  .gcovers .mlist .game{height:auto}
+  .gcovers .mlist .game .pts{grid-area:1/1/2/3;align-self:end}
+  .riv .owner{height:82px;grid-template-columns:66px minmax(0,1fr) auto;grid-template-rows:1fr 1fr;column-gap:10px;padding-right:20px}
+  .riv .owner::before{left:69px}
+  .riv .owner .cap{grid-row:1/3;font-size:24px}
+  .riv .owner .whom{grid-row:1/3;gap:8px}
+  .riv .owner .av{width:34px;height:34px;flex-basis:34px}
+  .riv .owner .who{font-size:15px}
+  .riv .pts{font-size:22px;align-self:end}
+  .riv .owner.me .pts{grid-row:1/3;align-self:center}
+  .riv .gap{grid-column:3;align-self:start;padding-top:4px;font-size:17px}
+  .riv .gap small{font-size:12px}
+  .riv .owner.me .gap{display:none}
+  .gl1{--lean:20px;min-height:138px}
+  .gl1 .bx{margin-left:-20px}
+  .gl1 .cap{width:98px;font-size:29px}
+  .gl1.reached .cap{font-size:20px}
+  .gl1.missed .cap{font-size:17px}
+  .gl1 .bx>div{padding:14px 30px 14px 28px}
+  .gl1 h3{font-size:20px}
+  .gl1 p{font-size:13px;gap:8px}
+  .p30{margin:0 11px 28px}
+  .p30>div{height:84px}
+  .p30 .big{font-size:24px}
+  .p30>div>span{font-size:12px}
+  .upd .ownhead{display:none}
+  .upd .owner,.upd.five .owner{grid-template-columns:86px minmax(0,1fr) auto}
+  .upd .owner::before,.upd.five .owner::before{left:89px}
+  .upd .owner .cap{font-size:16px}
+  .upd .n2{display:none}
+  .upd .chg{font-size:23px}
+  .vtop{margin:4px 0 18px}
+  .vtop .gopt{flex:1 1 100%;padding-left:18px}
+  .clash{margin:0 20px 24px}
+  .clash .side{height:172px}
+  .clash .side>div{padding:0 6px 0 26px;gap:9px}
+  .clash .side.r>div{padding:0 26px 0 6px;gap:9px}
+  .clash img,.clash .noav{width:64px;height:64px}
+  .clash .star{display:none}
+  .clash .who1 a{font-size:18px}
+  .clash p{margin-top:5px;font-size:20px}
+  .clash p small{font-size:14px;margin-left:2px}
+  .vsm{width:62px;height:46px;margin:-52px 0 0 -31px;font-size:28px}
+  .tug{gap:9px;margin-bottom:32px;padding:0 5px}
+  .tg{grid-template-columns:62px minmax(0,1fr) 74px minmax(0,1fr) 62px;column-gap:7px}
+  .tg b{font-size:18px}
+  .tg div{height:30px}
+  .tg span{font-size:13px;letter-spacing:0}
+  .vt .gtab,.vt .gtab.word.on{flex:1 1 40%;height:46px;font-size:15px;padding:0 6px}
+  .vlist .games2{padding:0 15px 0 13px}
+  .vlist .game{height:124px;grid-template-columns:88px minmax(0,1fr) auto;grid-template-rows:1fr auto;row-gap:0;padding-bottom:12px}
+  .vlist .one.game{height:104px}
+  .vlist .game .cv{margin-bottom:-12px}
+  .vlist .game .ti{grid-area:1/2;align-self:center;flex-direction:row;align-items:flex-start;gap:7px}
+  .vlist .ti a{font-size:15px}
+  .vlist .game .pts{grid-area:1/3;align-self:center}
+  .vlist .two{grid-area:2/2/3/4;gap:3px 9px}
+  .two .pb{height:22px}
+  .two .pb.them{margin:0 5px 0 -5px}
+  .two em{min-width:50px;font-size:12px}
+}
+@media (max-width:360px){
+  .pwho h1{font-size:17px}
+  .psort .gopt,.psort .gopt.apart{font-size:12.5px}
+  .pscore .gbig{font-size:38px}
+  .pscore .gbig small{display:none}
+  .pover{padding:0 8px;height:44px}
+  .pover>span{font-size:25px}
+  .pwho .gcup{font-size:17px;padding:0 3px}
+  .vt .gtab,.vt .gtab.word.on{flex:1 1 100%}
+  .clash .who1 a{font-size:14px}
+  .clash p small{display:none}
 }
 `;
 

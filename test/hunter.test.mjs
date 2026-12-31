@@ -103,7 +103,7 @@ let vsQueries = 0;
 const fakeEnv = ({
   onStream = [], member = MEMBER, games = GAMES, updates = UPDATES, rivals = [],
   wishes = [], missing = [], goals = [], consoles = [],
-  vsMember = null, vsAhead = [], vsTheirs = [],
+  vsMember = null, vsAhead = [], vsBehind = [], vsTheirs = [],
   names = [{ psn_online_id: 'JFL__Leon' }, { psn_online_id: 'MRTheChez' },
     { psn_online_id: 'th3finalgamer--' }] } = {}) => ({
   DB: {
@@ -169,7 +169,8 @@ const fakeEnv = ({
           return { first: async () => member, all: async () => ({ results: member ? [member] : [] }) };
         }
         if (sql.includes('them.progress > mine.progress')) {
-          return { all: async () => ({ results: vsAhead }) };
+          // One query, asked twice with the names swapped. The first id bound is `them`.
+          return { all: async () => ({ results: args[0] === 'acc-1' ? vsBehind : vsAhead }) };
         }
         if (sql.includes('FROM games g')) {
           return { all: async () => ({ results: missing }) };
@@ -217,6 +218,19 @@ const fakeEnv = ({
   },
 });
 
+/** The markup of one game, found by its title. */
+const rowOf = (out, title) =>
+  (out.includes('</head>') ? bodyOf(out) : out).split('<li class="game').slice(1).find((r) => r.includes(title)) ?? '';
+
+/** One tab's worth of the page, by its key. */
+const panelOf = (out, key) => {
+  const body = bodyOf(out);
+  const at = body.indexOf(`data-panel="${key}"`);
+  if (at < 0) return '';
+  const next = body.indexOf('data-panel="', at + 12);
+  return body.slice(at, next < 0 ? body.indexOf('class="alive"') : next);
+};
+
 const render = async (name, query = '', opts) => {
   const res = await mod.onRequestGet({
     params: { name },
@@ -244,100 +258,66 @@ test('the four trophy counts are drawn, not fetched from Discord', async () => {
   const { out } = await render('JFL__Leon');
 
   for (const [cls, count] of [['p', '310'], ['g', '2,041'], ['s', '2,397'], ['b', '6,462']]) {
-    assert.ok(out.includes(`class="cup ${cls}"`), `${cls} cup missing`);
-    assert.ok(out.includes(count), `${count} missing`);
+    assert.match(out, new RegExp(`class="gcup ${cls}"[^>]*><span><svg[\\s\\S]*?</svg>${count}<`), `${cls} cup`);
   }
-  assert.ok(out.includes('<svg viewBox="0 0 24 24"'), 'the cup is inline SVG');
-
-  // The whole point of drawing them. A hotlink to Discord's CDN is four extra
-  // requests and a dependency that fails silently on somebody else's schedule.
+  // A hotlink to Discord's CDN is four extra requests and a dependency that fails
+  // silently on somebody else's schedule.
   assert.ok(!out.includes('cdn.discordapp.com'), 'nothing is fetched from Discord');
-
-  // The single lumped total is gone — it said nothing these four do not.
-  assert.ok(!out.includes('>Trophies<'), 'no combined trophy count');
 });
 
-test('the accent bar marks finished work and nothing else', async () => {
+test('a finished game lights its whole card, and nothing else does', async () => {
+  // Martin, on the mock-up: "the only thing i wish is for the whole game card to be
+  // highlighted if its 100% done".
   const { out } = await render('JFL__Leon');
-  const rows = out.split('<tr').slice(1);
-  const rowFor = (title) => rows.find((r) => r.includes(title));
 
-  // The strip cell itself must exist, not just the row class. An earlier version
-  // had the CSS and no element, so every bar was invisible and every test still
-  // passed — the class was the hook, and the hook was all anything checked.
-  assert.ok(out.includes('<td class="bar"></td>'), 'the strip cell is rendered');
-  // And it is the LAST cell in the row, on the right, where Esto had it.
-  assert.match(out, /<td class="bar"><\/td>\s*<\/tr>/, 'the strip closes the row');
-  // The strip now matches the progress bar and appears on EVERY row. The old
-  // blue-or-green-or-nothing left a gap beside every merely-started game, which
-  // members read as dead space.
-  assert.match(rowFor('Bloodborne'), /^ class="sh-ok"/, '100% is green');
-  assert.match(rowFor('Bunny Mahjo'), /^ class="sh-ok"/, '100% worth nothing is still green');
-  assert.match(rowFor('Sea of Thieves'), /^ class="sh-p"/, 'platinum but unfinished is blue');
-  assert.match(rowFor('Neverwinter'), /^ class="sh-b"/, 'bronzes earned, so bronze');
+  assert.match(rowOf(out, 'Bloodborne'), /^ full"/);
+  assert.match(rowOf(out, 'Bunny Mahjo'), /^ full"/, '100% worth nothing is still done');
+  assert.ok(!/^ full"/.test(rowOf(out, 'Sea of Thieves')), 'a platinum is not 100%');
+  assert.ok(!/^ full"/.test(rowOf(out, 'Neverwinter')));
+});
 
-  // No row is ever without one.
-  assert.equal(
-    (out.match(/<td class="bar"><\/td>/g) || []).length,
-    (out.match(/<tr class="sh-/g) || []).length,
-    'every row has a strip',
-  );
+test('a finished game drops its warning, because there is nothing left to hurry for', async () => {
+  // "Closes in 28 days" sat on a game Martin had finished fifteen months before.
+  const games = [
+    { ...GAMES[0], title: 'Done And Closing', closes_at: Date.now() + 20 * DAY },
+    { ...GAMES[0], title: 'Done And Dead', unobtainable: 1, unobtainable_note: 'Servers closed' },
+    { ...GAMES[1], title: 'Not Done', progress: 60 },
+  ];
+  const { out } = await render('JFL__Leon', '', { games });
+  assert.ok(!rowOf(out, 'Done And Closing').includes('gchip'));
+  assert.ok(!rowOf(out, 'Done And Dead').includes('gchip'));
+  assert.ok(rowOf(out, 'Not Done').includes('gchip some'), 'one still going keeps it');
 });
 
 test('a game with nothing earned gets the track colour, not a bronze', async () => {
   const untouched = [{ ...GAMES[3], title: 'Untouched', earned_total: 0, earned_bronze: 0,
     earned_silver: 0, earned_gold: 0, earned_platinum: 0, progress: 0 }];
   const { out } = await render('JFL__Leon', '', { games: untouched });
-  assert.ok(out.includes('<tr class="sh-none">'), 'no hole in the column, no trophy claimed');
+  assert.match(rowOf(out, 'Untouched'), /class="pb none lo"/, 'no trophy claimed');
 });
 
-test('the unobtainable note rides the symbol, and never becomes a popup again', async () => {
-  const { out } = await render('JFL__Leon');
-  const body = bodyOf(out);
+test('the unobtainable note rides the mark, and never becomes a popup again', async () => {
+  const row = rowOf((await render('JFL__Leon')).out, 'Neverwinter');
 
   /**
-   * THIRD PLACE THIS NOTE HAS LIVED, and the history is why the assertions
-   * below look the way they do.
-   *
-   *   1. a `title` on the symbol   — invisible on a phone
-   *   2. a <details> popup          — absolutely positioned inside .tablewrap,
-   *                                   whose overflow-x:auto promotes the other
-   *                                   axis, so opening one turned the table into
-   *                                   a scroll box. Leon found it in a day.
-   *   3. an inline line under the title
-   *   4. back to `title`, deliberately
-   *
-   * Martin, on (3): a good note is a bad table row. "4 Trophies Unobtainable -
-   * UGC Servers Shutdown 31st August 2026" is longer than the game title, wraps,
-   * and pushes every row below it down, so in a list of forty games the
-   * exception shouts louder than the games.
-   *
-   * The phone problem from (1) is real and is answered elsewhere rather than
-   * pretended away: the game page prints the note in full, guarded by its own
-   * test in game.test.mjs. What must never come back is (2).
+   * THE NOTE HAS LIVED IN FOUR PLACES. A `title`, then a popup that turned the table
+   * into a scroll box, then a line under the title that pushed every row down, then
+   * back to `title` on purpose. A good note is a bad row: it is longer than the game's
+   * name. The game page prints it in full, which is what a phone needs.
    */
+  assert.match(row, /^ some"/, 'the whole row wears it, like the games list');
   assert.match(
-    body,
-    /class="mk dead" title="Some trophies in this game can no longer be earned.\nServers closed"/,
+    row,
+    /class="gchip some" title="Some trophies in this game can no longer be earned.\nServers closed"/,
     'the count leads, the mod keeps the second line',
   );
-  assert.ok(!body.includes('class="gnote"'), 'and no longer a line that pushes the table around');
-  assert.ok(!body.includes('flagwrap'), 'no popup');
-  assert.ok(!body.includes('flagnote'), 'and nothing positioned over the table');
-  assert.ok(body.includes('&#9888;'), 'the mark is still beside the title');
+  assert.ok(!row.includes('<details'), 'no popup');
 });
 
 test('a wholly dead game says so before it says why', async () => {
-  /**
-   * Martin put two rows side by side. GTA V, flagged trophy by trophy, hovered
-   * into "27 trophies can no longer be earned." Fall Guys, flagged with "every
-   * trophy", hovered into the moderator's paragraph about a free-to-play
-   * re-release in May 2022, and you had to read all of it to learn that the
-   * whole game was gone. Both are dead; only one of them opened with it.
-   *
-   * The lead sentence is now DERIVED from the counts, so it is the same shape
-   * whichever way the flag got there, and the moderator's words follow it.
-   */
+  // GTA V and Fall Guys side by side: both dead, and only one of them opened with it.
+  // The lead sentence is derived from the counts, so it is the same shape however the
+  // flag got there.
   const dead = [{
     ...GAMES[1],
     title: 'Fall Guys',
@@ -345,23 +325,14 @@ test('a wholly dead game says so before it says why', async () => {
     dead_trophies: 35,
     unobtainable_note: 'Replaced with a free-to-play version and the old servers were cut off.',
   }];
-  const { out } = await render('JFL__Leon', '', { games: dead });
-  const body = bodyOf(out);
+  const row = rowOf((await render('JFL__Leon', '', { games: dead })).out, 'Fall Guys');
 
-  assert.match(
-    body,
-    /title="All 35 trophies in this game can no longer be earned."/,
-    'the count, on its own',
-  );
-  assert.match(body, /class="mk dead whole"/, 'and it is the red mark, not the brass one');
-
-  /**
-   * ONE LINE, NOT TWO. Leon asked for the reason to come off this hover once he
-   * saw it: on a game where nothing can be earned the why changes nothing you
-   * would do about it, and the game page still prints it in full. A partly
-   * broken game is the opposite case and is covered by the test above.
-   */
-  assert.ok(!body.includes('Replaced with a free-to-play'), 'the reason stays off the red hover');
+  assert.match(row, /^ all"/, 'red, not brass');
+  assert.match(row, /title="All 35 trophies in this game can no longer be earned."/, 'the count, on its own');
+  assert.ok(row.includes('Unobtainable'));
+  // Leon asked for the reason to come off this one: where nothing can be earned, the
+  // why changes nothing you would do, and the game page has it.
+  assert.ok(!row.includes('Replaced with a free-to-play'), 'the reason stays off the red hover');
 });
 
 test('a generated count is not printed twice', async () => {
@@ -388,21 +359,15 @@ test('points read as earned out of the full completion, like the backlog does', 
   const { out } = await render('JFL__Leon');
 
   /**
-   * BANKED, NOT RAW. Leon is at 87.45%, so Sea of Thieves stores 1,500 of
-   * 9,000 and pays him 1,305 of 7,830. The stored pair is the game's price
-   * list — identical for anybody holding the same trophies — and printing it
-   * under a column headed "Points" told two members with very different
-   * completions that they were getting the same number. They were not.
+   * BANKED, NOT RAW. Leon is at 87.45%, so Sea of Thieves stores 1,500 of 9,000 and
+   * pays him 1,305 of 7,830. The stored pair is the game's price list, identical for
+   * anybody holding the same trophies.
    */
-  assert.ok(out.includes('1,305 <span class="of-max">/ 7,830</span>'), 'Sea of Thieves, banked');
-  assert.ok(out.includes('3,654 <span class="of-max">/ 3,654</span>'), 'a finished game shows both');
-  assert.ok(!out.includes('1,500 <span class="of-max">/ 9,000</span>'), 'never the raw pair');
-
-  // The old second column is gone. Forty rows of "done" was noise, and the
-  // fraction says the same thing without a word in it.
-  assert.ok(!out.includes('Worth finishing</th>'), 'no worth-finishing column');
-  assert.ok(!out.includes('>done<'), 'nothing says done');
-  assert.ok(!out.includes('pays nothing'), 'a zero is a zero');
+  assert.ok(out.includes('1,305<small>of 7,830</small>'), 'Sea of Thieves, banked');
+  assert.ok(out.includes('<span class="pts">3,654</span>'), 'a finished game says it once');
+  assert.ok(!out.includes('1,500<small>'), 'never the raw pair');
+  assert.ok(out.includes('<span class="pts">0</span>'), 'a zero is a zero');
+  assert.ok(!out.includes('pays nothing'));
 });
 
 /**
@@ -437,13 +402,13 @@ test('the progress bar fills to the percentage and is coloured by the band', asy
   ];
   const { out } = await render('JFL__Leon', '', { games });
 
-  assert.ok(out.includes('class="fill ok" style="width:100%"'), '100 is green');
-  assert.ok(out.includes('class="fill g" style="width:99%"'), '99 is gold');
-  assert.ok(out.includes('class="fill g" style="width:70%"'), '70 is gold');
-  assert.ok(out.includes('class="fill s" style="width:69%"'), '69 is silver');
-  assert.ok(out.includes('class="fill s" style="width:40%"'), '40 is silver');
-  assert.ok(out.includes('class="fill b" style="width:39%"'), '39 is bronze');
-  assert.ok(out.includes('class="fill b" style="width:4%"'), 'a gold at 4% is still bronze');
+  assert.ok(out.includes('class="pb ok"><i style="width:100%"'), '100 is green');
+  assert.ok(out.includes('class="pb g"><i style="width:99%"'), '99 is gold');
+  assert.ok(out.includes('class="pb g"><i style="width:70%"'), '70 is gold');
+  assert.ok(out.includes('class="pb s"><i style="width:69%"'), '69 is silver');
+  assert.ok(out.includes('class="pb s"><i style="width:40%"'), '40 is silver');
+  assert.ok(out.includes('class="pb b"><i style="width:39%"'), '39 is bronze');
+  assert.ok(out.includes('class="pb b lo"><i style="width:4%"'), 'a gold at 4% is still bronze');
 });
 
 test('a platinum still beats the band, because no percentage can say it', async () => {
@@ -459,8 +424,8 @@ test('a platinum still beats the band, because no percentage can say it', async 
   ];
   const { out } = await render('JFL__Leon', '', { games });
 
-  assert.ok(out.includes('class="fill p" style="width:84%"'), 'platinum, not gold');
-  assert.ok(out.includes('class="fill p" style="width:12%"'), 'platinum, not bronze');
+  assert.ok(out.includes('class="pb p"><i style="width:84%"'), 'platinum, not gold');
+  assert.ok(out.includes('class="pb p lo"><i style="width:12%"'), 'platinum, not bronze');
 });
 
 test('an untouched game takes the bare track, and one barely touched is bronze', async () => {
@@ -472,10 +437,9 @@ test('an untouched game takes the bare track, and one barely touched is bronze',
       earned_gold: 0, earned_silver: 0, earned_bronze: 1 },
   ];
   const { out } = await render('JFL__Leon', '', { games });
-  const rows = out.split('<tr').slice(1);
 
-  assert.match(rows.find((r) => r.includes('Untouched')), /^ class="sh-none"/, 'nothing claimed');
-  assert.match(rows.find((r) => r.includes('Rounded')), /^ class="sh-b"/, 'a trophy is a trophy');
+  assert.match(rowOf(out, 'Untouched'), /class="pb none/, 'nothing claimed');
+  assert.match(rowOf(out, 'Rounded'), /class="pb b/, 'a trophy is a trophy');
 });
 
 test('a nonsense progress value cannot escape the bar', async () => {
@@ -496,8 +460,8 @@ test('worth finishing survives as a sort even without a column', async () => {
 
 test('the unobtainable flag and its note reach the page', async () => {
   const { out } = await render('JFL__Leon');
-  assert.ok(out.includes('&#9888;'), 'warning triangle');
-  assert.ok(out.includes('Servers closed'), 'and the note it opens');
+  assert.ok(rowOf(out, 'Sea of Thieves').includes('gchip some'), 'the gold tag');
+  assert.ok(out.includes('Servers closed'), 'and the note on it');
 });
 
 test('sort is a whitelist, never interpolated', async () => {
@@ -523,19 +487,16 @@ test('the default sort is last played', async () => {
   );
 });
 
-test('the platform is a chip and the trophy breakdown is on every row', async () => {
+test('the platform is a tag and the trophy breakdown is on every row', async () => {
   const { out } = await render('JFL__Leon');
-  assert.ok(out.includes('<span class="plat-chip">PS5</span>'), 'PS5 chip');
-  assert.ok(out.includes('<span class="plat-chip">PS4</span>'), 'PS4 chip');
+  assert.ok(rowOf(out, 'Sea of Thieves').includes('<span class="gtag">PS5</span>'));
+  assert.ok(rowOf(out, 'Bloodborne').includes('<span class="gtag">PS4</span>'));
 
-  // Bloodborne: 40 of 40, nothing left. Neverwinter: 8 of 70, 62 to go.
-  assert.ok(out.includes('40 / 40'), 'earned out of total');
-  assert.ok(out.includes('8 / 70'), 'and on an unfinished one');
-  // "38 to go" was a third number saying what the other two already said.
-  assert.ok(!out.includes('to go'), 'no remainder text');
+  assert.ok(rowOf(out, 'Bloodborne').includes('40<span class="of-all">/40</span>'), 'earned out of total');
+  assert.ok(rowOf(out, 'Neverwinter').includes('8<span class="of-all">/70</span>'), 'and on an unfinished one');
 
   // Zero counts are dimmed rather than dropped, so the row shape never changes.
-  assert.ok(out.includes('class="mc g off"'), 'a zero gold is greyed, not hidden');
+  assert.ok(out.includes('class="g none" title="Gold"'), 'a zero gold is greyed, not hidden');
 });
 
 test('search is bound, escaped, and only added when asked for', async () => {
@@ -606,30 +567,57 @@ test('a hostile search term cannot inject markup either', async () => {
  * There is no synthetic point at zero. Nobody was measured before their first
  * scan, and inventing one drew a climb that never happened.
  */
-test('the split covers the movement, not the first scan that set the baseline', async () => {
-  const { out } = await render('JFL__Leon');
-  assert.ok(out.includes('From trophies'));
+/** Three updates, all in the last month, on top of a first scan just before them. */
+const RECENT = [
+  { id: 4, finished_at: Date.now() - 2 * DAY, d_points: 900, points_earned: 1200, points_backlog: 0, points_drift: -300 },
+  { id: 3, finished_at: Date.now() - 9 * DAY, d_points: -500, points_earned: 0, points_backlog: 0, points_drift: -500 },
+  { id: 2, finished_at: Date.now() - 60 * DAY, d_points: 7000, points_earned: 7000, points_backlog: 0, points_drift: 0 },
+  { id: 1, finished_at: Date.now() - 70 * DAY, d_points: 182000, points_earned: 182000, points_backlog: 0, points_drift: 0 },
+];
 
-  // 500 + 8,000. The first scan's 182,000 is excluded on purpose: it is where
-  // the history starts, not something that happened during it.
-  assert.ok(out.includes('+8,500'), 'earned since the baseline');
-  assert.ok(!out.includes('+190,500'), 'the first scan is not counted as movement');
-  assert.ok(out.includes('−3,400'), 'completion cost them 3,400, shown as a minus');
-  assert.ok(out.includes('−694'), 'drift cost them 694');
+test('the points boxes are the last 30 days, not everything ever', async () => {
+  /**
+   * All time put "+410,579 from the server" on a page with 190,644 points, because it
+   * added up every change ever made to the scoring. Nobody could read that.
+   */
+  const { out } = await render('JFL__Leon', '?tab=points', { updates: RECENT });
+  const p = panelOf(out, 'points');
+  const boxes = p.slice(p.indexOf('class="p30"'), p.indexOf('Every update'));
+
+  assert.ok(boxes.includes('+400</span>overall'));
+  assert.ok(boxes.includes('+1,200</span>their trophies'));
+  assert.ok(boxes.includes('\u2212800</span>everyone else'), 'a real minus');
+  assert.ok(!boxes.includes('completion'), 'no box for something that did nothing');
 });
 
-test('the drift tile names the server, not "the world"', async () => {
-  const { out } = await render('JFL__Leon');
-  assert.ok(out.includes('From the server'));
-  assert.ok(out.includes('others starting and finishing your games'));
-  assert.ok(!out.includes('From the world'));
+test('completion gets a box and a column only when it moved something', async () => {
+  const updates = [{ ...RECENT[0], points_backlog: -250 }, ...RECENT.slice(1)];
+  const p = panelOf((await render('JFL__Leon', '?tab=points', { updates })).out, 'points');
+  assert.ok(p.includes('\u2212250</span>their completion'));
+  assert.ok(p.includes('<span>Completion</span>'));
+});
+
+test('the first scan is where the history starts, not movement in it', async () => {
+  // A brand new hunter: 182,000 in one go last week, and one real update since.
+  const updates = [
+    { ...RECENT[0], finished_at: Date.now() - DAY },
+    { ...RECENT[3], finished_at: Date.now() - 7 * DAY },
+  ];
+  const p = panelOf((await render('JFL__Leon', '?tab=points', { updates })).out, 'points');
+  assert.ok(p.includes('+1,200</span>their trophies'));
+  assert.ok(!p.includes('182,000'), 'the first scan is not counted');
+});
+
+test('what other people did is called everyone else, not the hunter', async () => {
+  const p = panelOf((await render('JFL__Leon')).out, 'points');
+  assert.ok(p.includes('everyone else'));
+  assert.ok(!p.includes('your trophies'), 'the site has no idea who is reading');
 });
 
 test('there is no chart, and nothing left over from the one there was', async () => {
   const { out } = await render('JFL__Leon');
   assert.ok(!out.includes('data-points'), 'the chart is gone');
   assert.ok(!out.includes('viewBox="0 0 720'), 'and its geometry with it');
-  assert.ok(!out.includes('<script>'), 'and the script that drove it');
 });
 
 test('the numbers behind the split are still reachable', async () => {
@@ -653,13 +641,11 @@ test('a brand new member with no updates does not crash', async () => {
 });
 
 test('the header is the same on every page and during a search', async () => {
-  // Shinlight, 22 September: page 2 lost the From-trophies split and goals, and
-  // said "Rivals 0 of 5" and "Playing next 0" about someone who had both.
+  // Page 2 used to say "Rivals 0 of 5" about somebody with rivals. Shinlight, 22 September.
   const a = await render('JFL__Leon', '?page=2');
-  assert.ok(a.out.includes('From trophies'), 'page 2 keeps the split');
-
+  assert.ok(panelOf(a.out, 'points').includes('Last 30 days'), 'page 2 has all of it');
   const b = await render('JFL__Leon', '?q=blood');
-  assert.ok(b.out.includes('From trophies'), 'and so does a search');
+  assert.ok(panelOf(b.out, 'points').includes('Last 30 days'), 'and so does a search');
 });
 
 
@@ -674,45 +660,38 @@ test('the header is the same on every page and during a search', async () => {
 const DAYS = 86400000;
 
 test('a closing game is an invitation, not a warning', async () => {
-  const soon = [{ ...GAMES[0], title: 'Closing Soon', unobtainable: 0,
+  const soon = [{ ...GAMES[1], title: 'Closing Soon', progress: 40, unobtainable: 0,
     unobtainable_note: null, closes_at: Date.now() + 12 * DAYS }];
-  const { out } = await render('JFL__Leon', '', { games: soon });
+  const row = rowOf((await render('JFL__Leon', '', { games: soon })).out, 'Closing Soon');
 
-  assert.ok(out.includes('closes in 12 days'), 'the countdown is said out loud');
-  assert.ok(out.includes('&#8987;'), 'hourglass, not a warning triangle');
-  assert.ok(!out.includes('&#9888;'), 'and definitely not both');
-  // "still earnable until then" lived in the popup. The countdown itself now
-  // carries that meaning: a date you can still reach IS the invitation, and the
-  // game page spells it out in full for anybody who wants the sentence.
-  assert.ok(!bodyOf(out).includes('gnote'), 'a closing game gets no warning note');
+  assert.match(row, /class="gchip hot" title="closes in 12 days"><span>12 days</, 'red, and counting');
+  assert.match(row, /^"/, 'the row itself is not coloured as broken');
+  assert.ok(!row.includes('gone') && !row.includes('Unobtainable'));
 });
 
 test('near and far deadlines read differently', async () => {
-  const far = [{ ...GAMES[0], title: 'Later', unobtainable: 0, unobtainable_note: null,
+  const far = [{ ...GAMES[1], title: 'Later', progress: 40, unobtainable: 0, unobtainable_note: null,
     closes_at: Date.now() + 200 * DAYS }];
-  const { out } = await render('JFL__Leon', '', { games: far });
+  const row = rowOf((await render('JFL__Leon', '', { games: far })).out, 'Later');
 
-  // A clock face for scheduled, an hourglass for running out. Two hundred days
-  // away is a diary entry, not a panic.
-  assert.ok(out.includes('&#128338;'), 'clock face');
-  assert.ok(!out.includes('&#8987;'), 'no hourglass this far out');
-  assert.match(out, /closes on \d+ \w+ \d{4}/, 'a date, not a countdown');
+  // Two hundred days away is a diary entry, not a panic.
+  assert.ok(row.includes('class="gchip"') && !row.includes('gchip hot'), 'the quieter red');
+  assert.match(row, /title="closes on \d+ \w+ \d{4}"/, 'a date, not a countdown');
 });
 
 test('a passed date is dead, and a mod flag beats any date', async () => {
-  const expired = [{ ...GAMES[0], title: 'Gone', unobtainable: 0,
+  const expired = [{ ...GAMES[1], title: 'Expired', progress: 40, unobtainable: 0,
     unobtainable_note: null, closes_at: Date.now() - DAYS }];
-  const a = await render('JFL__Leon', '', { games: expired });
-  assert.ok(a.out.includes('&#9888;'), 'past its date is dead');
-  assert.ok(!a.out.includes('closes in'), 'and has no countdown');
+  const a = rowOf((await render('JFL__Leon', '', { games: expired })).out, 'Expired');
+  assert.match(a, /^ some"/, 'past its date is dead');
+  assert.ok(!a.includes('closes in'), 'and has no countdown');
 
   // A mod has looked at the game; a date is a prediction typed weeks ago.
-  const both = [{ ...GAMES[0], title: 'Broken', unobtainable: 1,
+  const both = [{ ...GAMES[1], title: 'Broken', progress: 40, unobtainable: 1,
     unobtainable_note: 'Broken by a patch', closes_at: Date.now() + 90 * DAYS }];
-  const b = await render('JFL__Leon', '', { games: both });
-  assert.ok(b.out.includes('&#9888;'), 'the human wins');
-  assert.ok(b.out.includes('Broken by a patch'));
-  assert.ok(!b.out.includes('closes in'), 'no countdown beside a closed door');
+  const b = rowOf((await render('JFL__Leon', '', { games: both })).out, 'Broken');
+  assert.ok(b.includes('gchip some') && b.includes('Broken by a patch'), 'the human wins');
+  assert.ok(!b.includes('closes in'), 'no countdown beside a closed door');
 });
 
 test('a game with no date carries no mark at all', async () => {
@@ -789,9 +768,8 @@ test('nothing is dealt until somebody asks', async () => {
   assert.ok(out.includes('Deal the cards'), 'the invitation is there');
   assert.ok(!out.includes('What should'), 'but no cards were drawn');
   assert.ok(!bodyOf(out).includes('class="deck"'), 'and no deck rendered');
-  // It shares the row with Show the numbers and Rivals, which is what that
-  // half-empty row was for.
-  assert.ok(out.includes('<div class="toolrow">'));
+  const strip = bodyOf(out).split('id="tabs"')[1].split('data-panel=')[0];
+  assert.ok(strip.includes('Deal the cards'), 'beside the tabs, so it shows on all of them');
 });
 
 test('a roll never touches a cache', async () => {
@@ -862,16 +840,17 @@ test('the deal is one deck, numbered so the animation can chain', async () => {
   assert.equal((body.match(/class="dcard"/g) || []).length, slots.length, 'one card per slot');
 });
 
-test('the page still ships no JavaScript', async () => {
+test('the deal still needs no JavaScript', async () => {
   /**
-   * The card deal is four chained animations and it was built without a line of
-   * script, which is the only reason it costs nothing to serve. This site has
-   * never shipped any and the moment one <script> appears the next feature
-   * argues it may as well have some too.
+   * The card deal is four chained animations without a line of script, and it stays
+   * that way. The page has small scripts now, for the tabs, the List and Covers switch
+   * and finishing a name, and none of them may touch the cards.
    */
   const { out } = await roll();
-  assert.ok(!/<script/i.test(out), 'no script tag');
-  assert.ok(!/\son[a-z]+="/i.test(out), 'and no inline handlers either');
+  for (const [, code] of bodyOf(out).matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    assert.ok(!/deck|dcard|slot|roll/.test(code), 'a script has reached into the deal');
+  }
+  assert.ok(!/<[^>]+\son[a-z]+="/i.test(bodyOf(out)), 'and no inline handlers');
 });
 
 test('every game title is a link to that game', async () => {
@@ -912,63 +891,53 @@ const withRivals = (extra = {}) => ({
 
 test('rivals render, with the gap measured from the hunter whose page it is', async () => {
   const { out } = await render('JFL__Leon', '', withRivals());
-  // bodyOf, because the stylesheet is inlined into every page and a CSS
-  // comment explaining the ahead/behind colours contains the word "ahead".
-  // This negative assertion passed against the comment, not against a row.
-  const body = bodyOf(out);
+  const p = panelOf(out, 'rivals');
 
-  assert.ok(body.includes('th3finalgamer--'), 'the rival is named');
-  assert.ok(body.includes('Snolib'), 'and so is the second one');
-
-  // Leon has 186,406. th3finalgamer-- has 175,881 — 10,525 BEHIND Leon, even
-  // though on th3finalgamer's own Discord card Leon shows as ahead. Same two
-  // numbers, opposite sign, because the page belongs to Leon.
-  assert.ok(body.includes('10,525 behind'), 'measured from Leon, not from the reader');
-  assert.ok(body.includes('86,957 behind'), 'and Snolib the same way');
-  assert.ok(!body.includes('ahead'), 'nobody here is ahead of Leon');
+  assert.ok(p.includes('th3finalgamer--') && p.includes('Snolib'));
+  // Leon has 186,406 and th3finalgamer-- has 175,881, so 10,525 BEHIND Leon, even
+  // though on th3finalgamer's own card Leon shows as ahead.
+  assert.match(p, /10,525 <small>behind/, 'measured from Leon, not from the reader');
+  assert.match(p, /86,957 <small>behind/, 'and Snolib the same way');
+  assert.ok(!p.includes('ahead'), 'nobody here is ahead of Leon');
 });
 
 test('the hunter appears in their own rivals list, marked', async () => {
-  const { out } = await render('JFL__Leon', '', withRivals());
-  assert.match(out, /<tr class="isme">/, 'their own row is marked');
-  assert.ok(out.includes('this hunter'), 'and labelled — never "you", the site has no idea who is reading');
-  assert.ok(!out.includes('>you<'), 'the one word this page cannot honestly say');
+  const p = panelOf((await render('JFL__Leon', '', withRivals())).out, 'rivals');
+  assert.match(p, /class="owner me"[\s\S]*?JFL__Leon/, 'their own row is lit');
+  assert.ok(!/>you</i.test(p), 'the one word this page cannot honestly say');
 });
 
 test('rivals are ordered by rank, not by gap', async () => {
-  // Rank order does not reshuffle when somebody plays, so the list stays
-  // readable at a glance. Leon is 27th, so he leads his own list.
-  const { out } = await render('JFL__Leon', '', withRivals());
-  const body = bodyOf(out);
-  const order = [...body.matchAll(/class="rk">(\d+)</g)].map((x) => Number(x[1]));
+  // Rank order does not reshuffle when somebody plays. Leon is 27th, so he leads.
+  const p = panelOf((await render('JFL__Leon', '', withRivals())).out, 'rivals');
+  const order = [...p.matchAll(/class="cap"><span>(\d+)/g)].map((x) => Number(x[1]));
   assert.deepEqual(order, [27, 32, 40], 'ascending rank, hunter folded in');
 });
 
 test('a hunter with no rivals is told how to get some', async () => {
-  /**
-   * THE PANEL USED TO BE HIDDEN UNTIL YOU HAD RIVALS, which meant the one line
-   * explaining how to set them sat inside the block that only appeared once you
-   * had. The instructions reached exactly the people who did not need them.
-   *
-   * Martin, after watching people use the site: "most people dont know about
-   * rivals since its not on there unless you set it in discord but once you set
-   * it up at the bottom it tells you how to set it up".
-   */
+  // Martin, after watching people use the site: "most people dont know about rivals
+  // since its not on there unless you set it in discord".
   const { out } = await render('JFL__Leon');
-  const body = bodyOf(out);
-
-  assert.match(body, /<summary>Rivals/, 'the panel is there to be found');
-  assert.ok(body.includes('0 of 5'), 'and says it is empty');
-  assert.ok(body.includes('/rivals add'), 'and how to fill it');
-  assert.ok(!body.includes('rivaltab'), 'but no empty table pretending to be a board');
+  assert.match(bodyOf(out), /data-tab="rivals"[^>]*><span>Rivals <em>0</, 'the tab is there to be found');
+  const p = panelOf(out, 'rivals');
+  assert.ok(p.includes('/rivals add') && p.includes('up to 5'), 'and says how to fill it');
+  assert.ok(!p.includes('class="owner'), 'but no list of one pretending to be a board');
 });
 
-test('the "soon" placeholder is gone', async () => {
-  // It said Rivals · soon for weeks. Shipping the feature and leaving the
-  // teaser is a bug people notice immediately.
-  const { out } = await render('JFL__Leon', '', withRivals());
-  assert.ok(!bodyOf(out).includes('&middot; soon'), 'the teaser is retired');
-  assert.ok(bodyOf(out).includes('2 of 5'), 'replaced by a real count');
+test('the tabs count what is behind them', async () => {
+  const body = bodyOf((await render('JFL__Leon', '', withRivals())).out);
+  assert.match(body, /Rivals <em>2</);
+  assert.match(body, /Playing next <em>0</);
+  assert.match(body, /Goals <em>0</);
+});
+
+test('a tab opens from its own address, and a junk one opens the games', async () => {
+  const shown = (out) => [...bodyOf(out).matchAll(/data-panel="(\w+)"( hidden)?/g)].filter((x) => !x[2]).map((x) => x[1]);
+  assert.deepEqual(shown((await render('JFL__Leon')).out), ['games']);
+  assert.deepEqual(shown((await render('JFL__Leon', '?tab=rivals')).out), ['rivals']);
+  assert.deepEqual(shown((await render('JFL__Leon', '?tab=%3Cscript%3E')).out), ['games']);
+  // Goals need a table that may not be there yet. No table, no tab, still a page.
+  assert.deepEqual(shown((await render('JFL__Leon', '?tab=goals', { goals: null })).out), ['games']);
 });
 
 test('a mangled rivals column renders a page, not an error', async () => {
@@ -979,7 +948,7 @@ test('a mangled rivals column renders a page, not an error', async () => {
   });
   assert.equal(res.status, 200);
   assert.ok(out.includes('Bloodborne'), 'the library still renders');
-  assert.ok(!bodyOf(out).includes('rivaltab'));
+  assert.ok(!panelOf(out, 'rivals').includes('class="owner'));
 });
 
 test('rivals are fetched by account id, on every page', async () => {
@@ -994,7 +963,7 @@ test('rivals are fetched by account id, on every page', async () => {
   lastRivalBind = [];
   const p3 = await render('JFL__Leon', '?page=3', withRivals());
   assert.deepEqual(lastRivalBind, ['acc-2', 'acc-3'], 'page 3 shows the same rivals');
-  assert.ok(!p3.out.includes('0 of 5'), 'and never claims there are none');
+  assert.ok(!p3.out.includes('Rivals <em>0'), 'and never claims there are none');
 
   lastRivalBind = [];
   await render('JFL__Leon', '?q=blood', withRivals());
@@ -1017,15 +986,12 @@ test('every rival is a link through to their own page', async () => {
 });
 
 test('somebody above the hunter reads as ahead, in the other colour', async () => {
-  // The other half of the branch. Every rival in the fixture above sits below
-  // Leon, so without this the "ahead" arm was never once rendered.
   const { out } = await render('JFL__Leon', '', withRivals({
     rivals: [{ ...RIVALS[0], psn_online_id: 'MRTheChez', rank: 3, points: 500000 }],
   }));
-  const body = bodyOf(out);
-  assert.ok(body.includes('313,594 ahead'), 'the difference, said the right way round');
-  assert.ok(body.includes('class="gup"'), 'and green, matching the arrows in Discord');
-  assert.match(body, /class="rk">3<[\s\S]*class="rk">27</, 'rank 3 sorts above rank 27');
+  const p = panelOf(out, 'rivals');
+  assert.match(p, /class="gap up">313,594 <small>ahead/, 'the difference, said the right way round');
+  assert.match(p, /<span>3rd<[\s\S]*<span>27th</, 'rank 3 sorts above rank 27');
 });
 
 /* ---------------------------------------------------------------------------
@@ -1090,7 +1056,7 @@ test('the chips say which one is on, and every one is a fresh deal', async () =>
   const body = bodyOf(out);
   const row = body.slice(body.indexOf('class="platrow"'), body.indexOf('</div>', body.indexOf('class="platrow"')));
 
-  assert.match(row, /class="tab on"[^>]*>PS3</, 'the chosen one is lit');
+  assert.match(row, /class="gopt on"[^>]*><span>PS3</, 'the chosen one is lit');
   assert.ok(row.includes('>All<'), 'and there is a way back to everything');
   for (const label of ['PS5', 'PS4', 'PS3', 'Vita']) {
     assert.ok(row.includes(`>${label}<`), `${label} chip missing`);
@@ -1110,7 +1076,7 @@ test('the deal link keeps the filter you chose', async () => {
   // Assert the anchors themselves. Slicing backwards from the words "Deal
   // again" landed inside the card icon's SVG, which is markup between the href
   // and the label and says nothing about either.
-  assert.match(body, /<a class="rollcta" href="[^"]*plat=ps5"/, 'the toolrow link keeps it');
+  assert.match(body, /<a class="gopt pdeal" href="[^"]*plat=ps5#tabs"/, 'the toolrow link keeps it');
   assert.match(body, /<a href="[^"]*plat=ps5[^"]*">Deal again/, 'and so does the one on the panel');
 });
 
@@ -1149,54 +1115,61 @@ test('nothing is compared until somebody asks', async () => {
    * words "Head to head" no longer work as a marker: they now also head the
    * invitation box that sits above the library.
    */
-  assert.ok(!bodyOf(out).includes('vshead'), 'and no panel');
+  assert.ok(!bodyOf(out).includes('class="clash"'), 'and no panel');
   // The way in is still on the page, though, or the feature does not exist.
   assert.ok(out.includes('name="vs"'), 'the compare box is there');
 });
 
-test('a comparison names both hunters and the gap between them', async () => {
+test('a comparison names both hunters and says who has more of what', async () => {
   const { out } = await compare('?vs=MRTheChez');
   const body = bodyOf(out);
+  const clash = body.slice(body.indexOf('class="clash"'), body.indexOf('class="tug"'));
 
-  assert.ok(body.includes('Head to head'), 'the panel opens');
-  assert.ok(body.includes('JFL__Leon') && body.includes('MRTheChez'), 'both names');
-  // 194,669 - 186,406. Measured from the hunter whose page this is, the same
-  // rule the rivals panel follows.
-  assert.ok(body.includes('8,263'), 'the gap, grouped');
-  assert.ok(body.includes('ahead'), 'and which way round it runs');
-  assert.ok(body.includes('3rd'), "the challenger's rank");
+  assert.ok(clash.indexOf('JFL__Leon') < clash.indexOf('MRTheChez'), 'whose page it is comes first');
+  assert.ok(clash.includes('3rd'), "the challenger's rank");
+  // Points: Leon behind, so his bar is the short one and only theirs is lit.
+  assert.match(body, /<b class="">186,406<\/b><div class="l"><i style="width:95.8%"><\/i><\/div><span>Points<\/span><div><i style="width:100.0%"><\/i><\/div><b class="w">194,669<\/b>/);
+  assert.match(body, /<b class="w">87.45%<\/b>/, 'and he leads on completion');
+  assert.ok(!body.includes('Bloodborne'), 'it is a page of its own, not a panel over the library');
 });
 
 test('the rows compare progress and trophies, never points', async () => {
   const { out } = await compare('?vs=MRTheChez');
-  const body = bodyOf(out);
+  const row = rowOf(panelOf(out, 'ahead'), 'Elden Ring');
 
-  assert.ok(body.includes('Elden Ring'), 'the shared game they are ahead on');
-  assert.ok(body.includes('9 v 42 of 42 trophies'), 'trophies, both ways round');
-  assert.match(body, /class="vsb mine"[\s\S]*?width:18%/, "this hunter's bar");
-  assert.match(body, /class="vsb them"[\s\S]*?width:100%/, "the challenger's bar");
+  assert.match(row, /class="pb mine lo"><i style="width:18%"[\s\S]*?<em>9\/42<\/em>/, 'this hunter first');
+  assert.match(row, /class="pb them"><i style="width:100%"[\s\S]*?<em>42\/42<\/em>/, 'then the challenger');
 
   /**
-   * THE WHOLE REASON THE PANEL IS SHAPED THIS WAY. Leon is on 87.45% and
-   * MRTheChez on 62.10%, so the same trophies pay them different amounts. A
-   * points column beside one game would read as a bug to anybody who did not
-   * already know that, so there isn't one, and the panel says why.
+   * ONE POINTS FIGURE, AND IT IS WHAT IS LEFT. The multiplier means the same trophies
+   * pay these two differently, so two totals side by side would read as a scoring bug.
+   * 12,000 less the 900 he has, at Leon's 87%.
    */
-  assert.ok(
-    body.includes("multiplies every game by the hunter's own completion"),
-    'the panel explains why points are not per game',
-  );
+  assert.match(row, /class="pts">9,657<small>left</);
+  assert.ok(row.includes('?as=JFL__Leon&amp;vs=MRTheChez'), 'and it opens on the same two people');
+});
+
+test('where this hunter leads is the same question from the other chair', async () => {
+  // The same query with the names swapped, so `my_` is the OTHER hunter's here. Teal
+  // still has to be the hunter whose page this is, or every bar on this tab lies.
+  const { out } = await compare('?vs=MRTheChez&show=behind', {
+    vsBehind: [{ ...VS_AHEAD_ROWS[0], title: 'Hollow Knight' }],
+  });
+  const p = panelOf(out, 'behind');
+  assert.match(bodyOf(out), /class="gtab word on" data-tab="behind"[^>]*><span>JFL__Leon leads <em>1</);
+  const row = rowOf(p, 'Hollow Knight');
+  assert.match(row, /class="pb mine"><i style="width:100%"[\s\S]*?<em>42\/42<[\s\S]*class="pb them lo"><i style="width:18%"/);
+  assert.match(row, /class="pts">6,882<small>left</, 'at the completion of whoever is behind, 62%');
 });
 
 test('games the hunter has never touched are offered, with one bar', async () => {
   const { out } = await compare('?vs=MRTheChez');
-  const body = bodyOf(out);
+  const row = rowOf(panelOf(out, 'theirs'), 'Nioh 2');
 
-  assert.ok(body.includes('Nioh 2'), 'the game only the challenger owns');
-  assert.ok(body.includes('40 of 70 trophies'), 'counted once, because there is only one of them');
-
-  const row = body.split('<li class="vsrow"').find((r) => r.includes('Nioh 2'));
-  assert.ok(!row.includes('vsb mine'), 'no bar for a library that has no row');
+  assert.match(row, /^ one"/);
+  assert.ok(row.includes('<em>40/70</em>'), 'counted once, because there is only one of them');
+  assert.ok(!row.includes('pb mine'), 'no bar for a library that has no row');
+  assert.ok(row.includes('<small>to earn</small>'));
 });
 
 test('comparing somebody against themselves is refused politely', async () => {
@@ -1206,7 +1179,7 @@ test('comparing somebody against themselves is refused politely', async () => {
   const body = bodyOf(out);
 
   assert.ok(body.includes('That is the same hunter'), 'says so');
-  assert.ok(!body.includes('vshead'), 'and does not draw the panel');
+  assert.ok(!body.includes('class="clash"'), 'and does not draw the panel');
 });
 
 test('comparing against nobody says so and keeps the page', async () => {
@@ -1251,64 +1224,54 @@ const many = (n) =>
 
 test('a long comparison is cut to a readable list, with a way to see the rest', async () => {
   const { out } = await compare('?vs=MRTheChez', { vsAhead: many(60), vsTheirs: many(60) });
-  const body = bodyOf(out);
 
-  assert.equal((body.match(/class="vsrow"/g) || []).length, 20, '12 shared and 8 of theirs');
-  assert.ok(body.includes('Show every game they are ahead on'), 'and a way through to the rest');
-  assert.ok(body.includes('all=1'), 'which is a plain link, not a script');
+  assert.equal((panelOf(out, 'ahead').match(/<li class="game/g) || []).length, 12);
+  assert.ok(bodyOf(out).includes('MRTheChez leads <em>60</em>'), 'the tab says how many there really are');
+  assert.ok(panelOf(out, 'ahead').includes('Show all 60'), 'and a way through to the rest');
+  assert.match(panelOf(out, 'theirs'), /href="[^"]*show=theirs&amp;all=1#tabs"/, 'a plain link, back to the same tab');
 });
 
 test('asking for all of it adds no queries, only rows', async () => {
   const { out } = await compare('?vs=MRTheChez&all=1', { vsAhead: many(60), vsTheirs: many(60) });
-  const body = bodyOf(out);
 
-  assert.equal((body.match(/class="vsrow"/g) || []).length, 120, 'everything the stub had');
-  assert.equal(vsQueries, 3, 'the same three queries as the short version');
-  assert.ok(!body.includes('Show every game'), 'and nothing left to expand');
+  assert.equal((panelOf(out, 'ahead').match(/<li class="game/g) || []).length, 60, 'everything the stub had');
+  assert.equal(vsQueries, 4, 'the same four queries as the short version');
+  assert.ok(!bodyOf(out).includes('Show all'), 'and nothing left to expand');
 });
 
 test('a comparison that fits shows no expander at all', async () => {
   const { out } = await compare('?vs=MRTheChez');
-  assert.ok(!bodyOf(out).includes('Show every game'), 'one spare row is how it knows');
+  assert.ok(!bodyOf(out).includes('Show all'), 'one spare row is how it knows');
 });
 
-test('a comparison is only two extra queries, and only when asked', async () => {
+test('a comparison is a lookup and three lists, and reads no library page', async () => {
+  lastGamesSql = '';
   await compare('?vs=MRTheChez');
-  // The lookup, the shared games, the games only they have. Three, and no more:
-  // this reads two libraries, so a fourth would want a reason.
-  assert.equal(vsQueries, 3, 'lookup plus the two lists');
+  // Who they are, where they lead, where this hunter leads, and what only they have.
+  assert.equal(vsQueries, 4);
+  assert.equal(lastGamesSql, '', 'nothing is fetched that the page will not show');
 });
 
 test('the compare box finishes a name as you type', async () => {
   /**
-   * Martin: "its more for people to go th3fi... and th3finalgamer-- should come
-   * up and for leon JFL and he should come up". Nobody types an
-   * underscore-heavy PSN id right first time, and a comparison that finds
-   * nobody reads as the feature being broken rather than as a typo.
-   *
-   * A NATIVE DATALIST does the matching in the browser, on any part of the name
-   * rather than only the start. It is keyboard and screen reader correct for
-   * free, behaves on a phone, and ships no JavaScript, which matters because
-   * every test in this file asserts on server-rendered HTML and would not have
-   * covered a line of script.
+   * Martin: "its more for people to go th3fi... and th3finalgamer-- should come up".
+   * Nobody types an underscore-heavy PSN id right first time. The browser's own list
+   * drew a black column down the window, so this is the one the homepage uses.
    */
-  const { out } = await render('JFL__Leon');
-  const body = bodyOf(out);
+  const body = bodyOf((await render('JFL__Leon')).out);
+  assert.match(body, /<input type="text" id="vsname" name="vs"/);
+  assert.ok(body.includes('var names=["MRTheChez","th3finalgamer--"]'), 'including the awkward ones');
+  assert.ok(!body.includes('<datalist'), 'not the browser list');
+});
 
-  assert.match(body, /list="hunters"/, 'the box is wired to a list');
-  assert.match(body, /<datalist id="hunters">/, 'and the list is on the page');
-  assert.ok(body.includes('<option value="MRTheChez">'), 'other hunters are offered');
-  assert.ok(body.includes('th3finalgamer--'), 'including the ones with awkward names');
+test('a hostile name cannot break out of the script it travels in', async () => {
+  const { out } = await render('JFL__Leon', '', { names: [{ psn_online_id: '</script><b>x' }] });
+  assert.ok(!out.includes('</script><b>x'));
 });
 
 test('a hunter is never offered as their own opponent', async () => {
-  // Comparing somebody with themselves is refused a moment later anyway, and
-  // offering a choice that is going to be rejected is worse than not offering.
-  const { out } = await render('JFL__Leon');
-  // Bounded at BOTH ends: everything after the opening tag is most of the page,
-  // and the page mentions its own hunter plenty of times.
-  const body = bodyOf(out);
-  const list = body.slice(body.indexOf('<datalist'), body.indexOf('</datalist>'));
+  const body = bodyOf((await render('JFL__Leon')).out);
+  const list = body.match(/var names=(\[".*?\]);/)[1];
   assert.ok(!list.includes('JFL__Leon'), 'the page owner is left out of their own list');
   assert.ok(list.includes('MRTheChez'), 'but everybody else is there');
 });
@@ -1331,19 +1294,15 @@ const MISSING_ROWS = [
 ];
 
 test('a search also shows games in the index this hunter has never played', async () => {
-  /**
-   * Martin: *"if i type in call of duty showing call of duty game i havent
-   * played that are in our system?"*. The table above is their library; this
-   * is the other half of the question they were already typing.
-   */
+  // Martin: "if i type in call of duty showing call of duty game i havent played that
+  // are in our system?". The other half of the question they were already typing.
   const { out } = await render('JFL__Leon', '?q=call+of+duty', { missing: MISSING_ROWS });
   const body = bodyOf(out);
 
   assert.match(body, /Not in this library/);
-  assert.match(body, /Black Ops 4/);
-  assert.match(body, /13,974<\/b> points for a full completion/, 'what it pays, undiluted');
-  assert.match(body, /6 of us own it/);
-  assert.match(body, /nobody here owns it/, 'and zero is a fact, not a blank');
+  assert.ok(rowOf(out, 'Black Ops 4').includes('<span class="pts">13,974</span>'), 'what it pays, undiluted');
+  assert.ok(rowOf(out, 'Black Ops 4').includes('6 of us own it'));
+  assert.ok(rowOf(out, 'WWII').includes('Nobody here owns it'), 'and zero is a fact, not a blank');
 });
 
 test('those links open the game, not the game through a library that lacks it', async () => {
@@ -1369,8 +1328,8 @@ test('page numbers: jump to any page of a library, not six clicks of Next', asyn
   // your list". 354 games at fifty a page is 8 pages.
   const { out } = await render('JFL__Leon', '?page=6&sort=played');
   assert.match(out, /Page 6 of 8/);
-  assert.match(out, /href="\/hunter\/JFL__Leon\?sort=played&amp;page=1"/, 'first page');
-  assert.match(out, /href="\/hunter\/JFL__Leon\?sort=played&amp;page=8"/, 'last page');
+  assert.match(out, /href="\/hunter\/JFL__Leon\?sort=played&amp;page=1#tabs"/, 'first page');
+  assert.match(out, /href="\/hunter\/JFL__Leon\?sort=played&amp;page=8#tabs"/, 'last page');
   assert.match(out, /<span class="pn on" aria-current="page">6<\/span>/, 'where you are');
   assert.match(out, /<form class="jump" method="get" action="\/hunter\/JFL__Leon">/, 'and a box to jump');
   assert.match(out, /name="sort" value="played"/, 'which keeps the sort');
@@ -1394,7 +1353,7 @@ test('pays=1 narrows a profile to what actually scored', async () => {
   const { out } = await render('Pelzio', '?pays=1');
 
   assert.ok(lastGamesSql.includes('g.max_points > 0'), lastGamesSql);
-  assert.match(out, /class="tab filter on"/);
+  assert.match(out, /class="gopt filter apart on"/);
   // `projects` counts their whole library, so it cannot describe a filtered
   // one. Unknown, exactly as a search is.
   assert.ok(!/of \d+<\/span>/.test(out) || /pays=1/.test(out), 'and the links keep the filter');
@@ -1425,33 +1384,32 @@ const CHIPS = [
   { console: 'PS4', rank: 20, total: 85 },
 ];
 
-test('All-time leads, and each console is a chip in its own metal', async () => {
-  const out = await (await mod.onRequestGet({
-    env: fakeEnv({ consoles: CHIPS }), params: { name: 'JFL__Leon' },
-    request: new Request('https://x.test/hunter/JFL__Leon'),
-  })).text();
-  const hero = out.slice(out.indexOf('<section class="hero">'), out.indexOf('<div class="cups">'));
+test('the overall place sits by the points, and the consoles have a row of their own', async () => {
+  /**
+   * Martin: "i would also have the overall board rank number next to the points and
+   * keep the others on that row, to keep it clear what the 190k points is for".
+   */
+  const body = bodyOf((await render('JFL__Leon', '', { consoles: CHIPS })).out);
+  const score = body.slice(body.indexOf('class="pscore"'), body.indexOf('class="gcupbar"'));
+  assert.match(score, /186,406<small>points<[\s\S]*27th<small>overall</);
+  assert.ok(!score.includes('PS5'));
 
-  assert.match(hero, /<b>27th<\/b>\s*<span class="tierb big"/);
+  const row = body.slice(body.indexOf('class="pranks"'), body.indexOf('class="ptabset"'));
   assert.deepEqual(
-    [...hero.matchAll(/aria-label="([^"]+)"><span>(PS\d)</g)].map((m) => m[1]),
+    [...row.matchAll(/aria-label="(PS[^"]+)"/g)].map((m) => m[1]),
     ['PS5 Bronze, 60th of 85', 'PS4 Silver, 20th of 85', 'PS3 Gold, 4th of 70'],
     'newest first however the rows arrive, and the words are there for anybody who cannot see the colour',
   );
-  assert.ok(hero.indexOf('tierb big') < hero.indexOf('cchips'));
+  assert.ok(row.includes('href="/leaderboard/ps5"'), 'and each opens its board');
+  assert.ok(!row.includes('overall'));
 });
 
-test('no games on a console means no chip, and no consoles means no empty box', async () => {
-  const get = async (consoles) => {
-    const out = await (await mod.onRequestGet({
-      env: fakeEnv({ consoles }), params: { name: 'JFL__Leon' },
-      request: new Request('https://x.test/hunter/JFL__Leon'),
-    })).text();
-    return out.slice(out.indexOf('<section class="hero">'), out.indexOf('<div class="cups">'));
-  };
-  assert.equal(((await get(CHIPS.slice(1))).match(/class="cchip"/g) ?? []).length, 2);
-  assert.ok(!(await get([])).includes('cchip'));
-  // A missing table costs the chips, never the page.
+test('no games on a console means no box, and no consoles means no empty row', async () => {
+  const get = async (consoles) => bodyOf((await render('JFL__Leon', '', { consoles })).out);
+  const boxes = (b) => (b.match(/href="\/leaderboard\/(ps\d|vita)"/g) ?? []).length;
+  assert.equal(boxes(await get(CHIPS.slice(1))), 2);
+  assert.ok(!(await get([])).includes('class="pranks"'));
+  // A missing table costs the boxes, never the page.
   const broken = await get(new Error('no such table: member_consoles'));
-  assert.ok(broken.includes('tierb big') && !broken.includes('cchip'));
+  assert.ok(broken.includes('27th<small>overall') && !broken.includes('class="pranks"'));
 });

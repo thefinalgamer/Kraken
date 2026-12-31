@@ -174,7 +174,7 @@ const daysLeft = (at) => {
  * The mod's reason rides along as a `title`. A phone cannot see that, which is
  * fine only because the game page prints it in full, one tap away.
  */
-function trouble(g) {
+export function trouble(g) {
   const state = closingState(g);
   if (state === 'closing') {
     return {
@@ -201,7 +201,7 @@ function trouble(g) {
 
 const METALS = [['p', 'Platinum'], ['g', 'Gold'], ['s', 'Silver'], ['b', 'Bronze']];
 
-const consoleTag = (platform, dlc = 0) =>
+export const consoleTag = (platform, dlc = 0) =>
   platform
     ? `<span class="gtag">${esc(platform)}${dlc ? `<i> &middot; ${n(dlc)} DLC</i>` : ''}</span>`
     : '';
@@ -302,7 +302,7 @@ const COVERS_ICON =
  * time never sees the list flash first. Browser storage can throw, so every
  * touch of it is wrapped, and the worst case is starting on the list.
  */
-const VIEW_SWITCH = `<div class="ggrp gview" id="gview" role="group" aria-label="Show as" hidden>
+export const VIEW_SWITCH = `<div class="ggrp gview" id="gview" role="group" aria-label="Show as" hidden>
     <button type="button" class="gopt"><span>${LIST_ICON}List</span></button>
     <button type="button" class="gopt"><span>${COVERS_ICON}Covers</span></button>
   </div>

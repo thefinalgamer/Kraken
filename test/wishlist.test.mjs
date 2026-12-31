@@ -155,14 +155,14 @@ const page = async (wishes) => {
   return bodyOf(await res.text());
 };
 
-test('every row on the page carries its price and the local column', async () => {
+test('every card on the page carries its price and how many of us finished it', async () => {
   const body = await page(WISH);
 
   assert.match(body, /SILENT HILL 2/);
   assert.match(body, /4,200/, 'what it pays here');
-  assert.match(body, /3 of us own it, none finished/, 'and who else is in it');
-  assert.match(body, /6 of us own it, 2 finished/);
-  assert.match(body, /41%/, 'plus how far in they already are');
+  assert.match(body, /<b>0\/3<\/b> finished it/, 'and who else is in it');
+  assert.match(body, /<b>2\/6<\/b> finished it/);
+  assert.match(body, /<b>41%<\/b> done/, 'plus how far in they already are');
 });
 
 test('an empty list teaches the command rather than saying nothing', async () => {

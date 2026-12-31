@@ -20,11 +20,11 @@
  */
 
 import {
-  page, html, esc, n, pct, flag, ordinal, cup, miniCups, tierFor,
-  closingState, closingLabel, isUrgent, gameHref, crumb, supporterStar, deadTitle,
-  barShade, secureUrl, numberedPager, paysPill, PLATFORM_SQL, platformPills,
+  page, html, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
+  gameHref, supporterStar, barShade, secureUrl, numberedPager, PLATFORM_SQL,
+  closingState, closingLabel, isUrgent, FILL_IN_JS,
 } from '../_lib/page.js';
-import { tierBadge, consoleChips } from '../_lib/board.js';
+import { trouble, consoleTag, VIEW_SWITCH } from '../games.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
@@ -60,9 +60,6 @@ const HISTORY = 200;
  * string reaches an ORDER BY clause you have handed them the database.
  */
 const SORTS = {
-  points: { label: 'Points', sql: 'mg.points DESC, g.title ASC' },
-  worth: { label: 'Worth finishing', sql: '(g.max_points - mg.points) DESC, g.title ASC' },
-  progress: { label: 'Progress', sql: 'mg.progress DESC, mg.points DESC' },
   /**
    * LAST PLAYED means last PLAYED.
    *
@@ -80,7 +77,10 @@ const SORTS = {
     label: 'Last played',
     sql: 'COALESCE(mg.last_played_at, mg.last_earned_at, 0) DESC, g.title ASC',
   },
-  title: { label: 'Name', sql: 'g.title ASC' },
+  points: { label: 'Points', sql: 'mg.points DESC, g.title ASC' },
+  worth: { label: 'Worth finishing', sql: '(g.max_points - mg.points) DESC, g.title ASC' },
+  progress: { label: 'Progress', sql: 'mg.progress DESC, mg.points DESC' },
+  title: { label: 'A to Z', sql: 'g.title ASC' },
 };
 // LAST PLAYED, not points. Opening on the biggest scores shows the same five
 // games at the top of every hunter forever; opening on what they touched most
@@ -258,7 +258,8 @@ const WISHLIST = `
  */
 const VS_MEMBER = `
   SELECT psn_account_id, psn_online_id, country, avatar_url, rank,
-         points, reported_points, completion, projects, completed, supporter_months
+         points, reported_points, completion, platinum, gold, silver, bronze,
+         projects, completed, supporter_months
     FROM members
    WHERE psn_online_id = ? COLLATE NOCASE
      AND rank IS NOT NULL
@@ -287,7 +288,6 @@ const VS_MEMBER = `
  * actually fetched. Four hundred is past where anybody is still reading.
  */
 const VS_ROWS = 12;
-const VS_NEW_ROWS = 8;
 const VS_ALL = 400;
 
 /**
@@ -503,57 +503,54 @@ function ago(ms) {
   if (days < 30) return `${days} days ago`;
   const months = Math.floor(days / 30);
   if (months < 24) return `${months} month${months === 1 ? '' : 's'} ago`;
-  return `${Math.floor(days / 365)} years ago`;
+  return `${Math.max(2, Math.floor(days / 365))} years ago`;
 }
+
+const DAY_MS = 86400000;
+const RECENT_DAYS = 30;
 
 /**
- * Turn the update rows into a curve, and total up where the movement came from.
+ * The movements behind the points, newest first, and what the last month came to.
  *
- * `rows` arrive newest first. Walking them in that order from the anchor gives
- * the value BEFORE each update, which is the value AFTER the one before it —
- * so the whole series falls out of one pass with no second query and no stored
- * history.
+ * `rows` arrive newest first. Walking them back from the anchor gives the total
+ * after each update with no second query and no stored history.
  *
- * The leading point uses `started_at` of the oldest update rather than its
- * finish time, so a first scan that took fifteen minutes reads as a climb from
- * zero rather than a vertical wall.
+ * THIRTY DAYS, NOT ALL TIME. The old boxes added up everything since the first
+ * scan, and that window includes every change to the scoring itself, so Martin's
+ * page said "+410,579 from the server" beside a total of 190,644. Nobody could
+ * read that. A month is recent enough to be about playing.
+ *
+ * THE OLDEST UPDATE IS LEFT OUT. A first scan banks a whole library at once: it
+ * is where the history starts, not something that happened during it.
  */
-function history(rows, anchorPoints) {
-  if (!rows?.length) return { points: [], split: null };
-
-  const split = { earned: 0, backlog: 0, drift: 0 };
-  const points = [];
+function history(rows, anchorPoints, now = Date.now()) {
+  const recent = { all: 0, earned: 0, completion: 0, others: 0 };
   let v = Number(anchorPoints) || 0;
 
-  rows.forEach((r, i) => {
-    points.unshift({ t: Number(r.finished_at), v });
-    v -= Number(r.d_points) || 0;
-
-    // The OLDEST update in the window is skipped in the split, because it is
-    // not movement — it is the baseline the graph starts from. A first scan
-    // banks a whole library at once; counting its 182,000 as "earned this
-    // period" would drown every real week that followed and make the three
-    // figures answer a different question to the one the curve is asking.
-    if (i < rows.length - 1) {
-      split.earned += Number(r.points_earned) || 0;
-      split.backlog += Number(r.points_backlog) || 0;
-      split.drift += Number(r.points_drift) || 0;
+  const moves = (rows ?? []).slice(0, -1).map((r) => {
+    const move = {
+      at: Number(r.finished_at),
+      after: v,
+      all: Number(r.d_points) || 0,
+      earned: Number(r.points_earned) || 0,
+      completion: Number(r.points_backlog) || 0,
+      others: Number(r.points_drift) || 0,
+    };
+    v -= move.all;
+    if (move.at >= now - RECENT_DAYS * DAY_MS) {
+      for (const k of Object.keys(recent)) recent[k] += move[k];
     }
+    return move;
   });
 
-  // No synthetic zero at the front. We did not measure anybody before their
-  // first scan, and drawing a line up from zero invents a climb that never
-  // happened — it renders as a vertical wall at the left edge and squashes
-  // everything real into the top of the plot.
-
-  return { points, split };
+  return { moves, recent };
 }
 
-/** +12,400 in green, −900 in red, 0 plain. */
-const delta = (v) => {
+/** +12,400 in green, a minus in red, a plain 0. */
+const delta = (v, cls = '') => {
   const x = Math.round(Number(v) || 0);
-  if (x === 0) return '<span class="d">0</span>';
-  return `<span class="d ${x > 0 ? 'pos' : 'neg'}">${x > 0 ? '+' : '\u2212'}${n(Math.abs(x))}</span>`;
+  const way = x > 0 ? ' up' : x < 0 ? ' dn' : '';
+  return `<span class="${`${cls}${way}`.trim()}">${x > 0 ? '+' : x < 0 ? '\u2212' : ''}${n(Math.abs(x))}</span>`;
 };
 
 /**
@@ -661,381 +658,291 @@ function dealCard(g, { mine, who, completion, i }) {
   </li>`;
 }
 
+const METALS = [['p', 'Platinum'], ['g', 'Gold'], ['s', 'Silver'], ['b', 'Bronze']];
+
+const cap1 = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const clamp = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+
+const coverPic = (g) =>
+  `<span class="cv">${
+    g.icon_url
+      ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="320" height="176">`
+      : ''
+  }</span>`;
+
 /**
- * The mark beside a game title, and the sentence under it.
+ * The progress bar.
  *
- * THIS WAS A POPUP AND THE POPUP WAS THE BUG. The note used to be an absolutely
- * positioned panel inside a <details>, which looked right on a desktop and did
- * something horrible everywhere else: `.tablewrap` sets `overflow-x:auto` so
- * the table can scroll sideways on a phone, and CSS turns the OTHER axis into
- * `auto` the moment one axis is not `visible`. So a panel hanging below the
- * table made the table itself scrollable, and reading a flag meant scrolling a
- * box you did not know you were in. Leon found it within a day.
+ * IT FILLS TO `progress` AND NOTHING ELSE. PSN's percentage is weighted and the
+ * trophy counts are not, so a bar cut up by metal would end somewhere other than
+ * the number printed on it.
  *
- * It is a line under the title now — no click, no layer, no overflow. The site
- * already prints "closes in 21 days" exactly this way, so the two now match,
- * and the information arrives without anybody having to discover that the icon
- * was a button.
+ * A short bar has no room for its own number, so under 30% the number sits just
+ * past the end of the fill instead of on top of it.
+ *
+ * @param live  the share of the fill earned in front of an audience, 0 to 1
  */
-function clockMarks(g) {
-  const state = closingState(g);
-
-  if (state === 'closing') {
-    const soon = isUrgent(g.closes_at);
-    return {
-      mark: `<span class="mk clock${soon ? ' soon' : ''}" title="${esc(
-        closingLabel(g.closes_at),
-      )}">${soon ? '&#8987;' : '&#128338;'}</span>`,
-      note: '',
-    };
-  }
-
-  if (state === 'dead') {
-    /**
-     * THE MOD'S NOTE MOVES ONTO THE SYMBOL, and none of their work is lost.
-     *
-     * "4 Trophies Unobtainable - UGC Servers Shutdown 31st August 2026" is a
-     * good note and a bad table row: it is longer than the game title, wraps to
-     * a second line, and pushes every row below it down. In a list of forty
-     * games the exception ends up shouting louder than the games.
-     *
-     * It is a `title` attribute rather than a styled tooltip ON PURPOSE. A
-     * positioned popup inside `.tablewrap` is exactly what caused Leon's
-     * scrollbar bug: `overflow-x:auto` promotes the other axis to auto, so an
-     * absolutely positioned child made the whole table scroll vertically. The
-     * browser's own tooltip has no layout at all and cannot do that.
-     *
-     * The note is still printed IN FULL on the game page itself, so a phone,
-     * where `title` does nothing, is one tap from the whole sentence.
-     */
-    /**
-     * RED WHEN ALL OF IT IS GONE, brass when only some is. In a list of forty
-     * games the colour is the only thing separating "skip four of these" from
-     * "do not start this at all", and JFL__Leon's point was that XDefiant and
-     * WWE 2K24 looked identical while one of them was entirely dead.
-     */
-    const whole =
-      Number(g.trophy_count) > 0 && Number(g.dead_trophies || 0) >= Number(g.trophy_count);
-    return {
-      mark: `<span class="mk dead${whole ? ' whole' : ''}" title="${esc(
-        deadTitle(g),
-      )}">&#9888;</span>`,
-      note: '',
-    };
-  }
-
-  return { mark: '', note: '' };
+function progressBar(progress, shade, live = 0) {
+  const w = clamp(progress);
+  const short = w < 30;
+  return `<span class="pb ${shade}${short ? ' lo' : ''}"><i style="width:${w}%">${
+    live > 0 ? `<u class="onair" style="width:${(Math.min(1, live) * 100).toFixed(2)}%"></u>` : ''
+  }</i><b${short ? ` style="padding-left:calc(${w}% + 9px)"` : ''}>${w}%</b></span>`;
 }
 
+/**
+ * One game in the library. The same markup is a slanted row or a cover, like the
+ * games list, and the switch only swaps a class.
+ *
+ * DONE IS THE WHOLE CARD. Martin: "the only thing i wish is for the whole game
+ * card to be highlighted if its 100% done".
+ *
+ * AND DONE MEANS NO WARNINGS. "Closes in 28 days" over a game somebody finished a
+ * year ago is a deadline for nobody. An unfinished one keeps its mark and its
+ * colour, the same ones the games list uses, with the mod's note on hover and in
+ * full on the game page.
+ *
+ * BANKED, NOT RAW: both numbers go through the hunter's completion. The stored pair
+ * is the game's price list, identical for anybody with the same trophies.
+ */
 function gameRow(g, who, completion, live = 0) {
-  const marks = clockMarks(g);
   const done = Number(g.progress) === 100;
-
-  /**
-   * BANKED, NOT RAW — see the note on the same change in functions/game/[id].js.
-   *
-   * `mg.points` and `g.max_points` are rarity sums, identical for any two people
-   * with the same trophies. What this hunter actually scores is that multiplied
-   * by their completion. Printing the raw figure told a 70.41% member a game
-   * was worth 1,400 when it pays them 980 — the exact thing `/backlog` in the
-   * bot has always been careful not to do.
-   *
-   * BOTH numbers are multiplied, never one. Half a fraction in the member's
-   * currency and half in the game's is worse than either on its own.
-   */
+  const { row, chip } = done ? { row: ' full', chip: '' } : trouble(g);
   const max = displayBanked(g.max_points, completion);
   const got = displayBanked(g.points, completion);
-  const left = Math.max(0, max - got);
+  const last = g.last_played_at || g.last_earned_at;
+  const earned = Number(g.earned_total) || 0;
+  const cups = [g.earned_platinum, g.earned_gold, g.earned_silver, g.earned_bronze];
 
-
-  /**
-   * The progress bar, from the old site.
-   *
-   * IT FILLS TO `progress` AND NOTHING ELSE. The temptation was to segment it by
-   * the trophies earned — a bronze stripe, then silver, then gold — but PSN's
-   * progress percentage is weighted and the trophy counts are not, so the
-   * segments would add up to a different width than the number printed beside
-   * them. A bar that disagrees with its own label is worse than no bar.
-   *
-   * THE COLOUR is the best trophy in the cabinet: bronze until a silver lands,
-   * silver until a gold, gold until the platinum, and green the moment the
-   * whole thing is done. So the bar answers two questions at a glance — how far
-   * along, and how far up — without either encoding lying about the other.
-   */
-  const shade = barShade(g);
-  const width = Math.max(0, Math.min(100, Number(g.progress) || 0));
-
-  return `<tr class="sh-${shade}">
-    <td class="gi">${
-      g.icon_url
-        ? `<img class="ico" src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="56" height="56">`
-        : '<span class="ico"></span>'
-    }</td>
-    <td class="gt">
-      ${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}<a
-        class="tname" href="${esc(gameHref(g.np_comm_id, who))}">${esc(g.title)}</a>${
-        /*
-         * A <details>, not a title attribute.
-         *
-         * The tooltip was invisible on a phone — there is no hover on a touch
-         * screen, so the reason a game was flagged could not be read at all on
-         * the device most people use. This opens on tap, on click and on
-         * keyboard focus, and needs no JavaScript.
-         *
-         * It also quietly answers the PSNProfiles clock icon: the note already
-         * says "servers closed May 2024" when a mod types that into /flag, so
-         * making the note readable delivers the same thing without a schema
-         * change and without asking mods to type dates in a fixed format.
-         */
-        /*
-         * DYING AND DEAD GET DIFFERENT MARKS, and that is the entire feature.
-         * The warning triangle is a closed door. The hourglass is an invitation
-         * with a deadline, and it is the only thing on this page that makes
-         * anybody hurry — so it is never the same colour or the same shape as
-         * the thing that means "do not bother".
-         */
-        marks.mark
-      }
-      <span class="meta">${
-        // The same field the sort uses, or the column and the order would tell
-        // two different stories about the same row.
-        g.last_played_at || g.last_earned_at
-          ? `${ago(g.last_played_at || g.last_earned_at)} · `
-          : ''
-      }${miniCups(g.earned_platinum, g.earned_gold, g.earned_silver, g.earned_bronze)}</span>${
-        // A deadline is worth a line of its own, not just an icon. An icon says
-        // "something is up"; "closes in 12 days" says what to do about it.
-        closingState(g) === 'closing'
-          ? `<span class="closes${isUrgent(g.closes_at) ? '' : ' later'}">${esc(
-              closingLabel(g.closes_at),
-            )}</span>`
-          : ''
-      }${marks.note}
-    </td>
-    <td class="num prog" data-v="${width}">
-      <span class="${done ? 'done' : ''}">${width}%</span>
-      <span class="track"><span class="fill ${shade}" style="width:${width}%">${
-    /**
-     * The share of the filled bar that was earned in front of an audience.
-     *
-     * By trophy count, laid over the end of the fill, so the bar's total width
-     * still equals the percentage above it and only the split inside is
-     * approximate. Same rule as the overlay, and the same reason: getting the
-     * split exactly right would mean re-deriving PSN's own weighting, and being
-     * wrong about that would move the number people read.
-     */
-    live > 0 && Number(g.earned_total) > 0
-      ? `<span class="onair" style="width:${(
-          Math.min(1, live / Number(g.earned_total)) * 100
-        ).toFixed(2)}%"></span>`
-      : ''
-  }</span></span>
-      <span class="tcount">${n(g.earned_total)} / ${n(g.trophy_count)}${
-    live > 0
-      ? `<span class="livecount" title="${n(live)} earned live on stream">${n(live)} live</span>`
-      : ''
-  }</span>
-    </td>
-    <td class="num pts" data-v="${got}" title="${
-      max ? `${n(left)} points left to earn` : 'No trophy in this game is hard for anybody'
-    }">${max ? `${n(got)} <span class="of-max">/ ${n(max)}</span>` : '<span class="zero">0</span>'}</td>
-    <td class="bar"></td>
-  </tr>`;
-}
-
-/**
- * One hunter's header card inside the compare panel.
- *
- * The same four figures as the top of the page, at a size that lets two of them
- * sit side by side. Rank first, because rank is the only one of the four that is
- * a comparison already.
- */
-function vsCard(x, side) {
-  const country = flag(x.country);
-  return `<div class="vscard ${side}">
-    ${
-      x.avatar_url
-        ? `<img class="vsav" src="${esc(secureUrl(x.avatar_url))}" alt="" width="44" height="44" loading="lazy">`
-        : '<span class="vsav"></span>'
-    }
-    <div class="vswho">
-      <span class="vsline"><a href="/hunter/${encodeURIComponent(x.psn_online_id)}">${
-        country ? `${country} ` : ''
-      }${esc(x.psn_online_id)}</a>${supporterStar(x.supporter_months)}</span>
-      <span class="vsrank">${ordinal(x.rank)}</span>
-    </div>
-    <dl class="vsfacts">
-      <div><dt>Points</dt><dd>${n(x.points)}</dd></div>
-      <div><dt>Completion</dt><dd>${pct(x.completion)}</dd></div>
-      <div><dt>Finished</dt><dd>${n(x.completed)} / ${n(x.projects)}</dd></div>
-    </dl>
-  </div>`;
-}
-
-/**
- * Two bars, or one.
- *
- * SAME BAR AS THE LIBRARY TABLE, stacked. Two hunters on one track would need
- * two colours inside one groove and the reader has to work out which end is
- * whose; two grooves one above the other reads instantly and costs eight pixels.
- *
- * The colours are fixed by SIDE, not by score: this hunter is always the teal
- * and the challenger is always the amber, on every row, so the eye learns it
- * once. Nothing here goes green for finished, because a row where both are
- * green tells you less than a row where both are full.
- */
-function vsBar(side, progress) {
-  const w = Math.max(0, Math.min(100, Number(progress) || 0));
-  return `<span class="vsb ${side}">
-    <span class="track"><span class="fill" style="width:${w}%"></span></span>
-    <i>${w}%</i>
-  </span>`;
-}
-
-/**
- * Every row goes through to the same two people, one game deeper.
- *
- * It used to open the game as the CHALLENGER, which is the wrong way round: you
- * are reading this page to find out what THEY have that you do not, and landing
- * on their copy of it answers a question nobody asked. It carries both names
- * now, so the game page opens on the trophy level split of the same pair.
- */
-function vsRow(g, meName, themName, myCompletion) {
-  const has = g.my_progress != null;
-  const left = Math.max(0, displayBanked(g.max_points, myCompletion) - displayBanked(g.my_points ?? 0, myCompletion));
-
-  return `<li class="vsrow">
-    ${
-      g.icon_url
-        ? `<img class="ico" src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="46" height="46">`
-        : '<span class="ico"></span>'
-    }
-    <div class="vsg">
-      ${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}<a
-        class="tname" href="${esc(gameHref(g.np_comm_id, meName, themName))}">${esc(g.title)}</a>
-      <span class="vsmeta">${
-        has
-          ? `${n(g.my_trophies)} v ${n(g.their_trophies)} of ${n(g.trophy_count)} trophies`
-          : `${n(g.their_trophies)} of ${n(g.trophy_count)} trophies`
-      }${left > 0 ? ` &middot; ${n(left)} left for ${esc(meName)}` : ''}</span>
-    </div>
-    <div class="vsbars">
-      ${has ? vsBar('mine', g.my_progress) : ''}
-      ${vsBar('them', g.their_progress)}
-    </div>
+  return `<li class="game${row}">
+    ${coverPic(g)}
+    <span class="ti"><span class="t1"><a href="${esc(gameHref(g.np_comm_id, who))}">${esc(
+      g.title,
+    )}</a>${consoleTag(g.platform)}${chip}</span><small>${last ? cap1(ago(last)) : ''}${
+      live > 0 ? ` <em class="livecount">${n(live)} live</em>` : ''
+    }</small></span>
+    <span class="gcups">${METALS.map(
+      ([k, label], i) =>
+        `<span class="${k}${Number(cups[i]) ? '' : ' none'}" title="${label}">${trophyGlyph()}${n(
+          cups[i],
+        )}</span>`,
+    ).join('')}</span>
+    ${progressBar(g.progress, barShade(g), earned ? live / earned : 0)}
+    <span class="num fin">${n(earned)}<span class="of-all">/${n(g.trophy_count)}</span></span>
+    <span class="pts">${n(got)}${max > got ? `<small>of ${n(max)}</small>` : ''}</span>
   </li>`;
 }
 
 /**
- * One game the hunter has not got, under a search of their library.
+ * A game this hunter has not got, under a search of their library.
  *
- * SAME ROW AS THE COMPARE PANEL uses, deliberately: it is the same sentence --
- * "here is a game that is not yours yet" -- and giving it its own look would
- * be a second vocabulary for one idea. No progress bars, because there is no
- * progress: nobody has played it.
- *
- * WHAT IT PAYS IS THE POINT, and it is the game's full price rather than
- * anything multiplied. A game they do not own has no completion of theirs to
- * apply, and the page header already prints the same figure in the same
- * currency for every game on the site.
- *
- * NO `?as=` ON THE LINK. The game page would take it as "show me their
- * trophies in this" and have to answer that they do not own it. This row is
- * about the GAME, so it opens the game's own page.
+ * NO `?as=` ON THE LINK. The game page would read it as "show me their trophies in
+ * this" and have to answer that they do not own it. The price is undiluted for the
+ * same reason: there is no completion of theirs to apply.
  */
 function missingRow(g) {
   const owners = Number(g.local_started) || 0;
-  return `<li class="vsrow">
+  const { row, chip } = trouble(g);
+  return `<li class="game${row}">
+    ${coverPic(g)}
+    <span class="ti"><span class="t1"><a href="${esc(gameHref(g.np_comm_id))}">${esc(
+      g.title,
+    )}</a>${consoleTag(g.platform)}${chip}</span><small>${
+      owners ? `${n(owners)} of us own it` : 'Nobody here owns it'
+    }</small></span>
+    <span class="pts">${n(g.max_points)}</span>
+  </li>`;
+}
+
+/** Something on the list of what to play next. Always covers, never rows. */
+function wishCard(g, who) {
+  const owners = Number(g.local_started) || 0;
+  const mine = clamp(g.my_progress);
+  const { row, chip } = mine === 100 ? { row: ' full', chip: '' } : trouble(g);
+  return `<li class="game${row}">
+    ${coverPic(g)}
+    <span class="ti"><a href="${esc(gameHref(g.np_comm_id, who))}">${esc(g.title)}</a>${consoleTag(
+      g.platform,
+    )}${chip}</span>
+    <span class="num fin">${
+      owners ? `<b>${n(g.finished_here)}/${n(owners)}</b> finished it` : 'Nobody here owns it'
+    }${mine ? ` &middot; <b>${mine}%</b> done` : ''}</span>
+    <span class="pts">${n(g.max_points)}<small class="p">pts</small></span>
+  </li>`;
+}
+
+/* ---------------------------------------------------------- head to head */
+
+/** One half of the banner. */
+function vsSide(x, total, side) {
+  const tier = TIER[tierFor(x.rank, total)];
+  const country = flag(x.country);
+  return `<div class="side ${side}"><div>
     ${
-      g.icon_url
-        ? `<img class="ico" src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="46" height="46">`
-        : '<span class="ico"></span>'
+      x.avatar_url
+        ? `<img src="${esc(secureUrl(x.avatar_url))}" alt="" width="148" height="148">`
+        : '<span class="noav"></span>'
     }
-    <div class="vsg">
-      ${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}<a
-        class="tname" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
-      <span class="vsmeta">${n(g.trophy_count)} ${
-        Number(g.trophy_count) === 1 ? 'trophy' : 'trophies'
-      } &middot; <b>${n(g.max_points)}</b> points for a full completion &middot; ${
-        owners ? `${n(owners)} of us own it` : 'nobody here owns it'
-      }</span>
-    </div>
+    <div class="who1"><a href="/hunter/${encodeURIComponent(x.psn_online_id)}">${
+      country ? `${country} ` : ''
+    }${esc(x.psn_online_id)}</a>${supporterStar(x.supporter_months)}
+      <p style="--c:${tier.color}">${ordinal(x.rank)} <small>${tier.name}</small></p></div>
+  </div></div>`;
+}
+
+/**
+ * One figure, pulled both ways from the middle. The longer bar is always full, so
+ * the shorter one says how far off they are.
+ */
+function tug(label, mine, theirs, fmt = n) {
+  const a = Number(mine) || 0;
+  const b = Number(theirs) || 0;
+  const top = Math.max(a, b) || 1;
+  const w = (v) => `${((v / top) * 100).toFixed(1)}%`;
+  return `<div class="tg"><b class="${a >= b ? 'w' : ''}">${fmt(a)}</b><div class="l"><i style="width:${w(
+    a,
+  )}"></i></div><span>${label}</span><div><i style="width:${w(b)}"></i></div><b class="${
+    b >= a ? 'w' : ''
+  }">${fmt(b)}</b></div>`;
+}
+
+/**
+ * One game in the comparison.
+ *
+ * PROGRESS AND TROPHIES ARE COMPARED, POINTS NEVER ARE. The board multiplies every
+ * game by the hunter's own completion, so the same trophies pay two people
+ * differently, and two point totals side by side would read as a scoring bug. The
+ * one number on the right is what is still there for whoever is behind, at THEIR
+ * completion.
+ *
+ * `bars` is [[side, progress, trophies], ...]. This hunter is always teal and always
+ * first, whichever of them is ahead, so the eye learns it once.
+ *
+ * Every row opens the game with both names, in the same order as this page.
+ */
+function vsRow(g, bars, left, word, href) {
+  return `<li class="game${bars.length === 1 ? ' one' : ''}">
+    ${coverPic(g)}
+    <span class="ti"><a href="${esc(href)}">${esc(g.title)}</a>${consoleTag(g.platform)}</span>
+    <span class="two">${bars
+      .map(
+        ([side, progress, trophies]) =>
+          `${progressBar(progress, side)}<em>${n(trophies)}/${n(g.trophy_count)}</em>`,
+      )
+      .join('')}</span>
+    <span class="pts">${n(left)}<small>${word}</small></span>
   </li>`;
 }
 
 /**
- * The compare panel.
+ * The whole comparison, on a page of its own.
  *
- * POINTS ARE NOT COMPARED PER GAME AND THAT IS SAID OUT LOUD. Two people
- * holding the identical set of trophies score differently here, because the
- * board multiplies a game by the hunter's own completion. Printing "4,200 v
- * 2,900" beside one game would look like a scoring bug to everybody who did not
- * already know that, so the per-game columns are progress and trophies, both of
- * which mean the same thing for both people, and the points sit in the header
- * where they belong.
+ * THREE LISTS, one at a time: where they lead, where this hunter leads, and what only
+ * they have. The middle one is the same question as the first asked from the other
+ * chair, so it is the same query with the two names swapped, which is why its rows
+ * arrive with `my_` meaning the OTHER hunter.
  */
-function comparePanel(me, them, ahead, theirs, clearHref, moreHref) {
-  const gap = (Number(them.points) || 0) - (Number(me.points) || 0);
-  const line =
-    gap > 0
-      ? `${esc(them.psn_online_id)} is <b>${n(gap)}</b> points ahead.`
-      : gap < 0
-        ? `${esc(them.psn_online_id)} is <b>${n(-gap)}</b> points behind.`
-        : 'Dead level.';
+function versusPage({ me, them, total, ahead, behind, theirs, tab, all, link, box }) {
+  const A = esc(me.psn_online_id);
+  const B = esc(them.psn_online_id);
+  const room = (g, points, completion) =>
+    Math.max(0, displayBanked(g.max_points, completion) - displayBanked(points ?? 0, completion));
+  const open = (g) => gameHref(g.np_comm_id, me.psn_online_id, them.psn_online_id);
 
-  /**
-   * "There are more of these" is a LINK, not a count.
-   *
-   * Counting them would mean a third query over the same two libraries to print
-   * a number, and the honest version of that number is the one thing the query
-   * already knows: whether it filled up. So the row budget is fetched with one
-   * spare, the spare is dropped, and its existence is the whole of "there is
-   * more".
-   */
-  const more = (rows, label) =>
-    rows.more && moreHref
-      ? `<p class="vsmore"><a href="${esc(moreHref)}">${esc(label)}</a></p>`
-      : '';
+  const lists = [
+    {
+      key: 'ahead', label: `${B} leads`, rows: ahead,
+      none: `Nothing. On every game they both have, ${A} is level or ahead.`,
+      row: (g) => vsRow(g, [
+        ['mine', g.my_progress, g.my_trophies], ['them', g.their_progress, g.their_trophies],
+      ], room(g, g.my_points, me.completion), 'left', open(g)),
+    },
+    {
+      key: 'behind', label: `${A} leads`, rows: behind,
+      none: `Nothing. On every game they both have, ${B} is level or ahead.`,
+      row: (g) => vsRow(g, [
+        ['mine', g.their_progress, g.their_trophies], ['them', g.my_progress, g.my_trophies],
+      ], room(g, g.my_points, them.completion), 'left', open(g)),
+    },
+    {
+      key: 'theirs', label: `Only ${B} has`, rows: theirs,
+      none: `Nothing worth points that ${A} has not played.`,
+      row: (g) => vsRow(g, [['them', g.their_progress, g.their_trophies]],
+        room(g, 0, me.completion), 'to earn', open(g)),
+    },
+  ];
 
-  const aheadBlock = ahead.length
-    ? `<h3>Further along than ${esc(me.psn_online_id)}</h3>
-       <p class="vsnote">Games you both own where ${esc(them.psn_online_id)} is deeper in,
-         biggest prize first.</p>
-       <ul class="vslist">${ahead
-         .map((g) => vsRow(g, me.psn_online_id, them.psn_online_id, me.completion))
-         .join('')}</ul>
-       ${more(ahead, 'Show every game they are ahead on')}`
-    : `<h3>Further along than ${esc(me.psn_online_id)}</h3>
-       <p class="vsnote">Nothing. On every game they both own, ${esc(
-         me.psn_online_id,
-       )} is level or ahead.</p>`;
+  const cups = (x) => ['platinum', 'gold', 'silver', 'bronze'].reduce((t, k) => t + (Number(x[k]) || 0), 0);
+  const count = (rows) => (rows.length > VS_ALL ? `${n(VS_ALL)}+` : n(rows.length));
 
-  const theirsBlock = theirs.length
-    ? `<h3>${esc(them.psn_online_id)} plays, ${esc(me.psn_online_id)} has not</h3>
-       <p class="vsnote">Worth the most first. Nothing here is a recommendation about
-         difficulty.</p>
-       <ul class="vslist">${theirs
-         .map((g) => vsRow(g, me.psn_online_id, them.psn_online_id, me.completion))
-         .join('')}</ul>
-       ${more(theirs, 'Show everything they have that you have not')}`
-    : '';
+  return `
+    <div class="gstrip vtop"><a class="gopt" href="/hunter/${encodeURIComponent(
+      me.psn_online_id,
+    )}"><span>Back to <b>${A}</b></span></a>${box}</div>
 
-  return `<section class="panel vs">
-    <h2>Head to head <a class="vsclear" href="${esc(clearHref)}">Close</a></h2>
-    <div class="vshead">
-      ${vsCard(me, 'mine')}
-      <span class="vsmark"><i>VS</i></span>
-      ${vsCard(them, 'them')}
+    <section class="clash" aria-label="${A} against ${B}">${vsSide(me, total, 'l')}${vsSide(
+      them, total, 'r',
+    )}<div class="vsm" aria-hidden="true"><span>VS</span></div></section>
+
+    <section class="tug">${tug('Points', me.points, them.points)}${tug(
+      'Completion', me.completion, them.completion, pct,
+    )}${tug('Platinums', me.platinum, them.platinum)}${tug(
+      'Finished', me.completed, them.completed,
+    )}${tug('Trophies', cups(me), cups(them))}</section>
+
+    <div class="ptabset">
+    <nav class="gstrip vt" id="tabs" aria-label="Which games"><div class="ggrp">${lists
+      .map(
+        (l) =>
+          `<a class="gtab word${l.key === tab ? ' on' : ''}" data-tab="${l.key}" href="${esc(
+            link({ show: l.key }),
+          )}#tabs"${l.key === tab ? ' aria-current="true"' : ''}><span>${l.label} <em>${count(
+            l.rows,
+          )}</em></span></a>`,
+      )
+      .join('')}</div></nav>
+    ${lists
+      .map((l) => {
+        const shown = l.rows.slice(0, all ? VS_ALL : VS_ROWS);
+        return `<section class="vlist" data-panel="${l.key}"${l.key === tab ? '' : ' hidden'}>${
+          shown.length
+            ? `<div class="ghead" aria-hidden="true"><span></span><span>Game</span><span>Progress</span><span>Points</span></div>
+               <ul class="games2">${shown.map(l.row).join('')}</ul>${
+                 l.rows.length > shown.length && !all
+                   ? `<a class="vmore" href="${esc(link({ show: l.key, all: '1' }))}#tabs"><span>Show ${
+                       l.rows.length > VS_ALL ? 'more' : `all ${n(l.rows.length)}`
+                     }</span></a>`
+                   : ''
+               }`
+            : `<p class="gnone">${l.none}</p>`
+        }</section>`;
+      })
+      .join('')}
     </div>
-    <p class="vsgap">${line}</p>
-    ${aheadBlock}
-    ${theirsBlock}
-    <p class="vsnote foot">Points are not compared game by game on purpose. The board
-      multiplies every game by the hunter's own completion, so the same trophies are
-      worth different amounts to different people. Progress and trophy counts mean the
-      same thing for both of you, so those are what the rows show.</p>
-  </section>`;
+    ${TAB_JS}`;
 }
+
+/**
+ * TABS THAT WORK WITHOUT THIS. Every tab is a link that opens the page on that tab.
+ * With the script a click swaps what is showing and leaves the scroll where it was,
+ * and the address still changes, so a tab can be pasted to somebody.
+ */
+const TAB_JS = `<script>
+  (function(){
+    var set=document.querySelector('.ptabset');if(!set)return;
+    var tabs=set.querySelectorAll('[data-tab]'),panels=set.querySelectorAll('[data-panel]');
+    set.addEventListener('click',function(e){
+      var t=e.target.closest&&e.target.closest('[data-tab]');
+      if(!t||e.metaKey||e.ctrlKey||e.shiftKey||e.button)return;
+      e.preventDefault();
+      tabs.forEach(function(x){var on=x===t;x.classList.toggle('on',on);
+        if(on)x.setAttribute('aria-current','true');else x.removeAttribute('aria-current');});
+      panels.forEach(function(p){p.hidden=p.dataset.panel!==t.dataset.tab;});
+      try{history.replaceState(null,'',t.href);}catch(x){}
+    });
+  })();
+  </script>`;
 
 /**
  * Previous / Next.
@@ -1052,7 +959,7 @@ function pager(name, sort, q, pageNo, pages, hasNext, payOnly, platKey) {
     pageNo,
     pages,
     hasNext,
-    href: (p) => `${path}?sort=${sort}&page=${p}` + tail,
+    href: (p) => `${path}?sort=${sort}&page=${p}${tail}#tabs`,
     action: path,
     hidden: { sort, q, ...(payOnly ? { pays: '1' } : {}), ...(platKey ? { pl: platKey } : {}) },
   });
@@ -1061,121 +968,94 @@ function pager(name, sort, q, pageNo, pages, hasNext, payOnly, platKey) {
 
 /* ------------------------------------------------------------------ goals */
 
-const GOAL_ICON = {
-  points: ['&#9670;', 'var(--brass)'],
-  completion: ['%', 'var(--kraken)'],
-  platinum: ['&#9819;', '#a9cdff'],
-  completed: ['&#10003;', 'var(--up)'],
-  trophies: ['&#9733;', '#f2c65a'],
-};
-
 const DATE = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const day = (ms) => (ms ? DATE.format(new Date(Number(ms))) : '');
 
 /**
- * One goal card, shaped like the one PrimalxFear sent: start, current and goal
- * on the right, how far through on the left, a progress bar, then how much
- * time is left under a thinner time bar.
+ * One goal, as a row: how far through on the cap, then what it is, a bar, and the
+ * numbers. The four things PrimalxFear's own card had are all still here: start,
+ * current, goal, and how long is left.
  *
- * TWO BARS, AND THEY MEAN DIFFERENT THINGS. The thick one is how far through
- * the goal they are; the thin one is how far through the TIME they are. The
- * whole card is really the gap between those two, which is why the pace word
- * sits between them.
+ * TWO BARS WHEN THERE IS A DATE, AND THEY MEAN DIFFERENT THINGS. The thick one is how
+ * far through the goal they are and the thin one is how far through the TIME they
+ * are. The gap between those two is the whole story.
  */
 function goalCard(g, m) {
   const s = goalStatus(g, m);
   if (!s.title) return '';
-  const [icon, colour] = GOAL_ICON[g.kind] ?? ['&#9679;', 'var(--kraken)'];
-  const pctText = `${(Math.floor(s.percent * 10) / 10).toFixed(1)}%`;
+  const cap =
+    s.state === 'reached' ? 'Done' : s.state === 'missed' ? 'Missed' : `${Math.floor(s.percent)}%`;
+  const now = s.state === 'missed' ? 'ended on' : 'now';
+  // The shared formatter leaves the sign off a percentage, for the bot's columns.
+  const fig = (v) => `${goalFmt(g.kind, v)}${g.kind === 'completion' ? '%' : ''}`.replace('%%', '%');
 
-  const numbers =
-    `<span class="gr">Start <b>${goalFmt(g.kind, s.start)}</b><br>` +
-    (s.state === 'reached'
-      ? `Reached <b>${goalFmt(g.kind, s.current)}</b><br>`
-      : s.state === 'missed'
-        ? `Ended on <b>${goalFmt(g.kind, s.current)}</b><br>`
-        : `Current <b>${goalFmt(g.kind, s.current)}</b><br>`) +
-    `Goal <b>${goalFmt(g.kind, s.target)}</b></span>`;
+  const left =
+    s.state === 'reached'
+      ? `Started at <b>${fig(s.start)}</b>`
+      : `Started at <b>${fig(s.start)}</b>, ${now} <b>${fig(s.current)}</b>`;
 
-  let line;
+  let right;
   if (s.state === 'reached') {
-    line = `<span>Reached${s.reachedAt ? ` on ${day(s.reachedAt)}` : ''}</span><span>Started ${day(s.created)}</span>`;
+    right = s.reachedAt ? `Got there on <b>${day(s.reachedAt)}</b>` : 'Got there';
   } else if (s.state === 'missed') {
-    line = `<span>Ran out of time on ${day(s.deadline)}</span><span>Started ${day(s.created)}</span>`;
+    right = `Ran out of time on <b>${day(s.deadline)}</b>`;
   } else {
     const per =
       s.neededPerDay !== null
-        ? ` &middot; needs ${esc(goalRateAmount(g.kind, s.neededPerDay))} a day`
+        ? `, needs ${esc(goalRateAmount(g.kind, s.neededPerDay))} a day`
         : s.actualPerDay !== null && s.actualPerDay > 0
-          ? ` &middot; ${esc(goalRateAmount(g.kind, s.actualPerDay))} a day lately`
+          ? `, ${esc(goalRateAmount(g.kind, s.actualPerDay))} a day lately`
           : '';
-    const pace =
-      s.pace === 'on' ? '<b class="gok">On pace</b>' : s.pace === 'behind' ? '<b class="gbad">Behind</b>' : '';
-    line = `<span>${esc(goalAmount(g.kind, s.remaining))} to go${per}</span>${pace}`;
+    right = `<b>${esc(goalAmount(g.kind, s.remaining))}</b> to go${per}`;
   }
 
   const time =
     s.state === 'active' && s.deadline
-      ? `<div class="gbar time"><i style="width:${(s.timeRatio * 100).toFixed(1)}%"></i></div>
-         <div class="gline"><span><b class="gdays">${n(s.daysLeft)}</b> day${s.daysLeft === 1 ? '' : 's'} left</span>
-           <span>by ${day(s.deadline)}</span></div>`
-      : s.state === 'active'
-        ? `<div class="gline"><span>No deadline</span><span>Started ${day(s.created)}</span></div>`
-        : '';
+      ? `<span class="gtime"><i style="width:${(s.timeRatio * 100).toFixed(1)}%"></i></span>
+         <p><span><b>${n(s.daysLeft)}</b> day${s.daysLeft === 1 ? '' : 's'} left, by ${day(
+           s.deadline,
+         )}</span>${
+           s.pace === 'on'
+             ? '<span class="gok">On pace</span>'
+             : s.pace === 'behind'
+               ? '<span class="gbad">Behind</span>'
+               : ''
+         }</p>`
+      : '';
 
-  return `<div class="goal ${s.state}">
-      <div class="gh"><span class="gic" style="background:${s.state === 'reached' ? 'var(--up)' : colour}">${
-        s.state === 'reached' ? '&#10003;' : icon
-      }</span>${esc(s.title)}</div>
-      <div class="gnums"><span class="gp">${s.state === 'reached' ? '100%' : pctText}</span>${numbers}</div>
-      <div class="gbar"><i style="width:${s.state === 'reached' ? 100 : s.percent.toFixed(1)}%;background:${
-        s.state === 'reached' ? 'var(--up)' : s.state === 'missed' ? 'var(--faint)' : colour
-      }"></i></div>
-      <div class="gline">${line}</div>
-      ${time}
-    </div>`;
+  const w = s.state === 'reached' ? 100 : clamp(s.percent);
+  return `<li class="gl1 ${s.state}"><div class="cap"><span>${cap}</span></div><div class="bx"><div>
+      <h3>${esc(s.title).replace('.00%', '%')}</h3>
+      <span class="pb ${s.state === 'reached' ? 'ok' : 'goal'}"><i style="width:${w.toFixed(1)}%"></i></span>
+      <p><span>${left}</span><span>${right}</span></p>
+      ${time}</div></div></li>`;
 }
 
 /**
- * The goals panel, beside Rivals.
+ * Running goals first, then the finished ones, newest first and capped so a long
+ * history does not bury the ones still going.
  *
- * ALWAYS DRAWN, EVEN EMPTY, for the reason the rivals panel learnt the hard
- * way: the empty state is where the command gets taught, and the person
- * looking at it has just gone looking for the thing.
- *
- * Running goals first, then the finished ones (hit or ran out of time), newest
- * first, capped so a long history does not bury the ones still going.
+ * ALWAYS A TAB, EVEN EMPTY. The empty state is where the command gets taught, and the
+ * person looking at it has just gone looking for the thing.
  */
 function goalsPanel(rows, m) {
   const withState = rows.map((g) => ({ g, state: goalStatus(g, m).state }));
-  const running = withState.filter((x) => x.state === 'active').map((x) => x.g);
-  const finished = withState
-    .filter((x) => x.state !== 'active')
-    .slice(0, MAX_FINISHED_SHOWN)
-    .map((x) => x.g);
+  const running = withState.filter((x) => x.state === 'active');
+  const finished = withState.filter((x) => x.state !== 'active').slice(0, MAX_FINISHED_SHOWN);
+  const who = esc(m.psn_online_id);
 
-  const body = rows.length
-    ? `${running.length ? `<div class="goalgrid">${running.map((g) => goalCard(g, m)).join('')}</div>` : ''}
-       ${
-         finished.length
-           ? `<p class="goalhead">Finished</p><div class="goalgrid">${finished.map((g) => goalCard(g, m)).join('')}</div>`
-           : ''
-       }
-       <p class="rivalnote">Set with <code>/goal</code> in Discord. Progress is counted from where
-         ${esc(m.psn_online_id)} was when they set it.</p>`
-    : `<p class="rivalnote empty">Something to aim at, with a date if you want one: 200,000 points
-         by the end of the month, 80% completion by New Year, your 500th platinum. Set one with
-         <code>/goal</code> in Discord and it shows here as a card with how far you have come,
-         what is left and whether you are on pace. Everybody can see everybody's, and the bot
-         posts it when you get there.</p>`;
-
-  return `<details class="numbers rivals goals">
-      <summary>Goals<span class="soon-tag">${
-        running.length ? `${running.length} running` : rows.length ? `${rows.length} done` : 'none yet'
-      }</span></summary>
-      ${body}
-    </details>`;
+  return {
+    count: running.length,
+    body: rows.length
+      ? `<ul class="gls">${[...running, ...finished].map(({ g }) => goalCard(g, m)).join('')}</ul>
+         <p class="pnote">Set one with <code>/goal</code> in Discord.</p>`
+      : `<p class="pnote teach">${who} has no goals yet. Set one with <code>/goal</code> in Discord:
+           200,000 points by the end of the month, 80% completion by New Year, a 500th platinum.</p>`,
+  };
 }
+
+const TABS = ['games', 'rivals', 'goals', 'next', 'points'];
+const VS_TABS = ['ahead', 'behind', 'theirs'];
 
 export async function onRequestGet({ params, env, request }) {
   const name = decodeURIComponent(params.name || '');
@@ -1210,6 +1090,8 @@ export async function onRequestGet({ params, env, request }) {
   // The long version of a comparison. Costs no extra rows read, so it is a
   // display switch rather than a second, heavier feature.
   const vsAll = url.searchParams.has('all');
+  const vsTab = VS_TABS.includes(url.searchParams.get('show')) ? url.searchParams.get('show') : 'ahead';
+  const tab = TABS.includes(url.searchParams.get('tab')) ? url.searchParams.get('tab') : 'games';
 
   /**
    * Which platform this deal is narrowed to, or null for all of them.
@@ -1251,6 +1133,67 @@ export async function onRequestGet({ params, env, request }) {
     .bind(m.psn_account_id)
     .all()
     .catch(() => ({ results: [] }));
+
+  /**
+   * WHO TO COMPARE WITH. A plain form, so it works by typing with no script; the
+   * script only finishes the name in grey. The hunter whose page this is is left out,
+   * because comparing somebody with themselves is refused a moment later anyway.
+   */
+  const others = allNames.map((r) => r.psn_online_id).filter((x) => x !== m.psn_online_id);
+  const vsBox = (words) => `<form class="gcmp pcmp" method="get" action="/hunter/${encodeURIComponent(
+    m.psn_online_id,
+  )}">
+      <input type="text" id="vsname" name="vs" required maxlength="40" placeholder="${words}"
+             aria-label="Compare with another hunter" autocomplete="off" autocapitalize="off"
+             spellcheck="false" enterkeyhint="go">
+      <button type="submit" class="cut"><span>VS</span></button>
+    </form>${
+      others.length
+        ? `<script>(function(){${FILL_IN_JS}
+    var names=${JSON.stringify(others).replace(/</g, '\\u003c')};
+    fillIn(document.getElementById('vsname'),function(){return names;});})();</script>`
+        : ''
+    }`;
+
+  /**
+   * THE COMPARISON IS ITS OWN PAGE, so nothing below it is read for one.
+   *
+   * THREE THINGS CAN GO WRONG and each of them says so in a sentence on the profile
+   * rather than 404ing: the name is nobody, the name is this hunter, or the name is
+   * somebody with no library.
+   */
+  let vsMiss = '';
+  if (vsName) {
+    const them = await env.DB.prepare(VS_MEMBER).bind(vsName).first();
+    if (!them) {
+      vsMiss = `No hunter called <b>${esc(vsName)}</b> is on the board.`;
+    } else if (them.psn_account_id === m.psn_account_id) {
+      vsMiss = 'That is the same hunter. Pick somebody else to compare against.';
+    } else {
+      const rows = (sql, ...ids) =>
+        env.DB.prepare(sql).bind(...ids, VS_ALL + 1).all().then((r) => r?.results ?? []);
+      const [ahead, behind, theirs] = await Promise.all([
+        rows(VS_AHEAD, them.psn_account_id, m.psn_account_id),
+        rows(VS_AHEAD, m.psn_account_id, them.psn_account_id),
+        rows(VS_THEIRS, them.psn_account_id, m.psn_account_id),
+      ]);
+      const link = (over) =>
+        `/hunter/${encodeURIComponent(m.psn_online_id)}?${new URLSearchParams({
+          vs: them.psn_online_id, ...over,
+        })}`;
+      return html(
+        page({
+          title: `${m.psn_online_id} vs ${them.psn_online_id} \u00b7 Platinum Intel`,
+          description: `${m.psn_online_id} against ${them.psn_online_id} on Platinum Intel, game by game.`,
+          alive: true,
+          body: versusPage({
+            me: m, them, total, ahead, behind, theirs, tab: vsTab, all: vsAll, link,
+            box: vsBox('Someone else'),
+          }),
+        }),
+      );
+    }
+  }
 
   const projects = Number(m.projects) || 0;
   // Page count is known when browsing (members.projects is stored) and unknown
@@ -1319,10 +1262,7 @@ export async function onRequestGet({ params, env, request }) {
   const { results: updates = [] } =
     await env.DB.prepare(UPDATES).bind(m.psn_account_id, HISTORY).all();
 
-  const { points: curve, split } = history(
-    updates,
-    m.reported_points ?? m.points,
-  );
+  const { moves, recent } = history(updates, m.reported_points ?? m.points);
 
   /**
    * Rivals, on every page (see above).
@@ -1371,65 +1311,6 @@ export async function onRequestGet({ params, env, request }) {
       ])
     : [[], []];
 
-  /**
-   * The comparison, and only when one was asked for.
-   *
-   * THREE THINGS CAN GO WRONG and each of them says so in a sentence rather
-   * than 404ing the page: the name is nobody, the name is this hunter, or the
-   * name is somebody with no library. None of those is an error worth losing
-   * the page you were already reading.
-   */
-  const vsHref = `/hunter/${encodeURIComponent(m.psn_online_id)}?sort=${encodeURIComponent(sort)}${
-    q ? `&q=${encodeURIComponent(q)}` : ''
-  }`;
-
-  let vsBlock = '';
-  if (vsName) {
-    const them = await env.DB.prepare(VS_MEMBER).bind(vsName).first();
-    const same = them && them.psn_account_id === m.psn_account_id;
-
-    if (!them) {
-      vsBlock = `<section class="panel vs miss"><p class="vsnote">
-          No hunter called <b>${esc(vsName)}</b> is on the board.
-          <a href="${esc(vsHref)}">Close</a></p></section>`;
-    } else if (same) {
-      vsBlock = `<section class="panel vs miss"><p class="vsnote">
-          That is the same hunter. Pick somebody else to compare against.
-          <a href="${esc(vsHref)}">Close</a></p></section>`;
-    } else {
-      const aheadCap = vsAll ? VS_ALL : VS_ROWS;
-      const theirsCap = vsAll ? VS_ALL : VS_NEW_ROWS;
-
-      // One spare row each, exactly like the library pager. Its existence is
-      // the whole of "there is more", and it costs one row rather than a
-      // COUNT over both libraries.
-      const [aheadRes, theirsRes] = await Promise.all([
-        env.DB.prepare(VS_AHEAD)
-          .bind(them.psn_account_id, m.psn_account_id, aheadCap + 1)
-          .all(),
-        env.DB.prepare(VS_THEIRS)
-          .bind(them.psn_account_id, m.psn_account_id, theirsCap + 1)
-          .all(),
-      ]);
-
-      const trim = (rows, cap) => {
-        const all = rows ?? [];
-        const out = all.slice(0, cap);
-        out.more = all.length > cap;
-        return out;
-      };
-
-      vsBlock = comparePanel(
-        m,
-        them,
-        trim(aheadRes?.results, aheadCap),
-        trim(theirsRes?.results, theirsCap),
-        vsHref,
-        `${vsHref}&vs=${encodeURIComponent(them.psn_online_id)}&all=1`,
-      );
-    }
-  }
-
   const country = flag(m.country);
 
   /** Every link on the games list keeps the sort, the search and the filter. */
@@ -1442,85 +1323,79 @@ export async function onRequestGet({ params, env, request }) {
     return `/hunter/${encodeURIComponent(m.psn_online_id)}?${bits.join('&')}`;
   };
 
-  const tabs = Object.entries(SORTS)
-    .map(
-      ([key, s]) =>
-        `<a class="tab${key === sort ? ' on' : ''}" href="${esc(gamesHref({ sort: key }))}">${esc(
-          s.label,
-        )}</a>`,
-    )
-    .join('') + paysPill(payOnly, (on) => gamesHref({ pays: on ? '1' : null }));
+  const opt = (on, href, words, extra = '') =>
+    `<a class="gopt${extra}${on ? ' on' : ''}" href="${esc(href)}#tabs"${
+      on ? ' aria-current="true"' : ''
+    }><span>${words}</span></a>`;
 
-  /**
-   * Where the points came from, and the movements behind it.
-   *
-   * THERE WAS A GRAPH HERE AND IT IS GONE ON PURPOSE. Kraken is ten days old,
-   * so a member's curve was three points across two days on an axis spanning
-   * six thousand out of eight hundred thousand. The design would have come good
-   * in six months; what members would have seen today was a nearly flat line
-   * that made the site look unfinished. The reconstruction below survives it,
-   * because these three figures read perfectly well from three updates.
-   *
-   * "FROM THE SERVER" IS NAMED CAREFULLY. `points_drift` is
-   * `rawAfter - rawBefore - earnedRaw` — every re-pricing of trophies already
-   * held. On a 64-member server most of that is the local rarity layer moving
-   * as people start and finish each other's games, but some of it is worldwide
-   * PSN rarity drifting, which refreshes monthly. Calling it "from Discord"
-   * would be wrong a fifth of the time, so the sub-line names both.
-   *
-   * TWO UPDATES is the floor. The oldest update in the window sets the baseline
-   * and is excluded from the totals, so with one update every figure is zero.
-   */
-  const splitBlock =
-    updates.length >= 2 && curve.length >= 2
-      ? `<ul class="split">
-           <li><span class="k">From trophies</span><span class="v">${delta(split.earned)}</span>
-               <span class="d">what you actually earned</span></li>
-           <li><span class="k">From completion</span><span class="v">${delta(split.backlog)}</span>
-               <span class="d">your % moving, re-pricing everything</span></li>
-           <li><span class="k">From the server</span><span class="v">${delta(split.drift)}</span>
-               <span class="d">others starting and finishing your games, and world rarity drifting</span></li>
-         </ul>`
-      : '';
+  const consoles = [[null, 'All'], ...Object.entries(PLATFORMS).map(([k, p]) => [k, p.label])]
+    .map(([k, label]) => opt(k === listPlatKey, gamesHref({ pl: k }), label))
+    .join('');
 
-  const numbersBlock =
-    updates.length >= 2 && curve.length >= 2
-      ? `<details class="numbers">
-           <summary>Show the numbers</summary>
-           <div class="tablewrap"><table><thead><tr>
-             <th>When</th><th class="num">Points</th><th class="num">Change</th>
-           </tr></thead><tbody>${curve
-             .slice(1)
-             .map(
-               (p, i) =>
-                 `<tr><td>${esc(
-                   new Date(p.t).toLocaleDateString('en-GB', {
-                     day: 'numeric', month: 'short', year: 'numeric',
-                   }),
-                 )}</td><td class="num">${n(Math.round(p.v))}</td>` +
-                 `<td class="num">${delta(p.v - curve[i].v)}</td></tr>`,
+  // Pays points is not a sort, so it stands a little apart: those rearrange the
+  // library and this one changes what is in it.
+  const sorts =
+    Object.entries(SORTS)
+      .map(([key, x]) => opt(key === sort, gamesHref({ sort: key }), esc(x.label)))
+      .join('') +
+    opt(payOnly, gamesHref({ pays: payOnly ? null : '1' }), 'Pays points', ' filter apart');
+
+  const gamesPanel = `
+    <div class="gstrip pbar2"><nav class="ggrp pcon" aria-label="Console">${consoles}</nav>
+      <form class="gcmp plook" method="get" action="/hunter/${encodeURIComponent(
+        m.psn_online_id,
+      )}#tabs" role="search">
+        <input type="search" name="q" value="${esc(q)}" placeholder="Search these games"
+               aria-label="Search this library" maxlength="60" enterkeyhint="search">
+        <input type="hidden" name="sort" value="${esc(sort)}">
+        ${payOnly ? '<input type="hidden" name="pays" value="1">' : ''}
+        ${listPlatKey ? `<input type="hidden" name="pl" value="${listPlatKey}">` : ''}
+        <button type="submit" class="cut"><span>Find</span></button>
+      </form></div>
+    <div class="gstrip"><nav class="ggrp psort" aria-label="Sort by">${sorts}</nav>${VIEW_SWITCH}</div>
+    ${
+      q
+        ? `<p class="gfound psaid">Showing games matching <b>${esc(q)}</b>.
+             <a href="${esc(gamesHref({ q: '' }))}#tabs">Clear</a></p>`
+        : ''
+    }
+    ${
+      games.length
+        ? `<div class="lib"><div class="ghead" aria-hidden="true"><span></span><span>Game</span><span
+              class="wide">Trophies</span><span>Progress</span><span class="fin"></span><span>Points</span></div>
+           <ul class="games2">${games
+             .map((g) =>
+               gameRow(g, m.psn_online_id, m.completion, onStream.get(g.np_comm_id) ?? 0),
              )
-             .reverse()
-             .join('')}</tbody></table></div>
-         </details>`
-      : '';
+             .join('')}</ul></div>
+           <div class="gfoot"><span></span>${pager(
+             m.psn_online_id, sort, q, shownPage, pages, hasNext, payOnly, listPlatKey,
+           )}</div>`
+        : `<p class="gnone">${
+            q ? `No games matching <b>${esc(q)}</b> in this library.` : 'No games on this page.'
+          }</p>`
+    }
+    ${
+      /**
+       * WHAT THE SEARCH FOUND THAT IS NOT THEIRS. Under the results rather than mixed
+       * into them: every row above is a fact about this hunter, and these are not.
+       */
+      missing.length
+        ? `<section class="mlist"><h2 class="gh2">Not in this library</h2>
+             <ul class="games2">${missing.map((g) => missingRow(g)).join('')}</ul>
+             ${missingMore ? '<p class="pnote">There are more. Narrow the search to see them.</p>' : ''}
+           </section>`
+        : ''
+    }`;
 
   /**
-   * The rivals panel.
+   * The rivals, and the hunter among them.
    *
-   * SORTED BY RANK, NEVER BY GAP. Sorting by the gap would reshuffle the list
-   * every time anybody played anything, and the whole use of this thing is
-   * glancing at it and knowing where people sit. Rank is the order they are in
-   * on the board, so the list reads the same way the board does.
+   * SORTED BY RANK, NEVER BY GAP. Sorting by the gap would reshuffle the list every
+   * time anybody played, and the use of it is glancing and knowing where people sit.
    *
-   * The hunter is folded into their own list. A watchlist that does not show
-   * you is a table of five numbers with nothing to measure against — the row
-   * that says "you" is what turns it into a race.
-   *
-   * EVERY GAP IS MEASURED FROM THE HUNTER WHOSE PAGE THIS IS, not from whoever
-   * is reading. The site still has no idea who is looking, so "8,263 ahead" on
-   * Leon's page means ahead of Leon. Saying it any other way would be a lie to
-   * everybody except one person.
+   * EVERY GAP IS MEASURED FROM THE HUNTER WHOSE PAGE THIS IS, not from whoever is
+   * reading. The site has no idea who is looking.
    */
   const mine = Number(m.points) || 0;
   const rivalRows = [...rivals, m]
@@ -1530,105 +1405,100 @@ export async function onRequestGet({ params, env, request }) {
       const isMe = r.psn_account_id === m.psn_account_id;
       const gap = (Number(r.points) || 0) - mine;
       const tail = isMe
-        ? '<span class="gme">this hunter</span>'
-        : gap > 0
-          ? `<span class="gup">&#9650; ${n(gap)} ahead</span>`
-          : gap < 0
-            ? `<span class="gdn">&#9660; ${n(-gap)} behind</span>`
-            : '<span class="glv">level</span>';
-      return (
-        `<tr${isMe ? ' class="isme"' : ''}>` +
-        `<td class="rk">${n(r.rank)}</td>` +
-        `<td class="who"><a href="/hunter/${encodeURIComponent(r.psn_online_id)}">${esc(
+        ? ''
+        : gap === 0
+          ? 'Level'
+          : `${n(Math.abs(gap))} <small>${gap > 0 ? 'ahead' : 'behind'}</small>`;
+      return `<li class="owner${isMe ? ' me' : ''}" style="--c:${TIER[tierFor(r.rank, total)].color}">
+        <span class="cap"><span>${ordinal(r.rank)}</span></span>
+        <span class="whom">${
+          r.avatar_url
+            ? `<img class="av" src="${esc(secureUrl(r.avatar_url))}" alt="" loading="lazy" width="44" height="44">`
+            : '<span class="av"></span>'
+        }<a class="who" href="/hunter/${encodeURIComponent(r.psn_online_id)}">${esc(
           r.psn_online_id,
-        )}</a>${supporterStar(r.supporter_months)}</td>` +
-        `<td class="num">${n(r.points)}</td>` +
-        `<td class="gap">${tail}</td></tr>`
-      );
+        )}</a>${supporterStar(r.supporter_months)}</span>
+        <span class="pts">${n(r.points)}</span>
+        <span class="gap${gap > 0 ? ' up' : ''}">${tail}</span></li>`;
     })
     .join('');
 
-  /**
-   * ALWAYS DRAWN, EVEN EMPTY, and that is the fix rather than a nicety.
-   *
-   * This used to render only when somebody already had rivals, which put the
-   * one line explaining how to set them INSIDE the block that only appears once
-   * you have. The instructions were visible exclusively to the people who did
-   * not need them. Martin, having watched people use the site: "most people
-   * dont know about rivals since its not on there unless you set it in discord
-   * but once you set it up at the bottom it tells you how to set it up".
-   *
-   * An empty state is the single best place to teach a feature, because the
-   * person looking at it has just gone looking for the thing.
-   */
-  const rivalsBlock = `<details class="numbers rivals">
-      <summary>Rivals<span class="soon-tag">${rivals.length} of ${MAX_RIVALS}</span></summary>
-      ${
-        rivals.length
-          ? `<div class="tablewrap"><table class="rivaltab"><tbody>${rivalRows}</tbody></table></div>
-             <p class="rivalnote">Set with <code>/rivals</code> in Discord.</p>`
-          : `<p class="rivalnote empty">Up to five hunters worth keeping an eye on. Add them
-               with <code>/rivals add</code> in Discord and they appear here as a little board
-               of just them and you: rank, points, and how far ahead or behind each one is.
-               Everybody can see everybody's, so being chased is part of it.</p>`
-      }
-    </details>`;
+  // EVERY EMPTY TAB TEACHES ITS COMMAND. Martin, having watched people use the site:
+  // "most people dont know about rivals since its not on there unless you set it".
+  const rivalsPanel = rivals.length
+    ? `<ul class="owners">${rivalRows}</ul>
+       <p class="pnote">Up to ${MAX_RIVALS}. Pick yours with <code>/rivals</code> in Discord.</p>`
+    : `<p class="pnote teach">${esc(m.psn_online_id)} has no rivals yet. Add up to ${MAX_RIVALS}
+         with <code>/rivals add</code> in Discord and they show here with how far ahead or behind
+         each one is.</p>`;
+
+  const nextPanel = wishes.length
+    ? `<ul class="games2">${wishes.map((g) => wishCard(g, m.psn_online_id)).join('')}</ul>
+       <p class="pnote flush">Add to yours with <code>/wishlist</code> in Discord.</p>`
+    : `<p class="pnote teach">Nothing lined up yet. Add games with <code>/wishlist add</code> in
+         Discord and each one shows what it pays on this board and how many of us have
+         finished it.</p>`;
 
   /**
-   * WHAT THEY MEAN TO PLAY NEXT.
-   *
-   * The only list on this site somebody typed, and it sits beside the rivals
-   * panel because they answer the two halves of the same question: who you are
-   * chasing, and what you are going to do about it.
-   *
-   * EVERY ROW CARRIES ITS PRICE. A list of game names is a list. A list where
-   * each game says what it pays here, how many of us own it and how many have
-   * finished it is the reason to read it, and it is the column nothing else on
-   * the internet can print.
-   *
-   * The empty state teaches the command, same as the rivals one: the person
-   * looking at it has just gone looking for the thing.
+   * "EVERYONE ELSE" IS NAMED CAREFULLY. `points_drift` is every re-pricing of trophies
+   * already held: other people starting and finishing the same games, plus the monthly
+   * worldwide rarity. The completion figure is almost always nothing, so it only gets
+   * a box or a column when it is something, and then the boxes still add up.
    */
-  const wishRows = wishes
-    .map((g) => {
-      const owners = Number(g.local_started) || 0;
-      const done = Number(g.finished_here) || 0;
-      const mine = Number(g.my_progress);
-      const local =
-        owners > 1
-          ? `${n(owners)} of us own it${done ? `, ${n(done)} finished` : ', none finished'}`
-          : 'nobody else here owns it';
-      return `<tr>
-        <td class="who"><a href="${esc(gameHref(g.np_comm_id, name))}">${esc(g.title)}</a>${
-          closingState(g) === 'closing'
-            ? ` <b class="closes${isUrgent(g.closes_at) ? '' : ' later'}"
-                 >${esc(closingLabel(g.closes_at))}</b>`
-            : ''
-        }</td>
-        <td class="num">${n(g.max_points)}</td>
-        <td class="rk">${
-          Number.isFinite(mine) && mine > 0 ? `${mine}%` : ''
-        }</td>
-        <td class="num">${esc(local)}</td>
-      </tr>`;
+  const anyCompletion = moves.some((x) => Math.round(x.completion) !== 0);
+  const box = (v, words) => `<div><span>${delta(v, 'big')}${words}</span></div>`;
+  const moveRow = (x) => `<li class="owner"><span class="cap"><span>${esc(
+    new Date(x.at).toLocaleDateString('en-GB', {
+      day: 'numeric', month: 'short', timeZone: 'Europe/London',
+      ...(Date.now() - x.at > 300 * DAY_MS ? { year: '2-digit' } : {}),
+    }),
+  )}</span></span>${delta(x.all, 'chg')}${delta(x.earned, 'n2')}${
+    anyCompletion ? delta(x.completion, 'n2') : ''
+  }${delta(x.others, 'n2')}<span class="pts">${n(Math.round(x.after))}</span></li>`;
+  const MOVES_SHOWN = 20;
+
+  const pointsPanel = moves.length
+    ? `<h2 class="gh2">Last ${RECENT_DAYS} days</h2>
+       <div class="p30">${box(recent.all, 'overall')}${box(recent.earned, 'their trophies')}${
+         Math.round(recent.completion) !== 0 ? box(recent.completion, 'their completion') : ''
+       }${box(recent.others, 'everyone else')}</div>
+       <h2 class="gh2">Every update</h2>
+       <div class="upd${anyCompletion ? ' five' : ''}"><div class="ownhead" aria-hidden="true"><span></span><span>Change</span><span>Trophies</span>${
+         anyCompletion ? '<span>Completion</span>' : ''
+       }<span>Everyone else</span><span>Points</span></div>
+       <ul class="owners">${moves.slice(0, MOVES_SHOWN).map(moveRow).join('')}</ul>${
+         moves.length > MOVES_SHOWN
+           ? `<details class="older"><summary class="vmore"><span>Show the older ones</span></summary>
+              <ul class="owners">${moves.slice(MOVES_SHOWN).map(moveRow).join('')}</ul></details>`
+           : ''
+       }</div>`
+    : '<p class="pnote teach">Nothing to show until the second update.</p>';
+
+  // No goals table means no tab, rather than claiming somebody has none.
+  const goals = goalRows === null ? null : goalsPanel(goalRows, m);
+
+  const panels = [
+    ['games', 'Games', null, gamesPanel, ''],
+    ['rivals', 'Rivals', rivals.length, rivalsPanel, 'riv'],
+    goals && ['goals', 'Goals', goals.count, goals.body, ''],
+    ['next', 'Playing next', wishes.length, nextPanel, 'gcovers nxt'],
+    ['points', 'Points', null, pointsPanel, ''],
+  ].filter(Boolean);
+  const here = panels.some(([k]) => k === tab) ? tab : 'games';
+
+  /** Where they sit on each console, newest first, in the metal they hold there. */
+  const ranks = BOARDS.filter((b) => b.console)
+    .map((b) => {
+      const r = consoleRanks.find((x) => x.console === b.label);
+      if (!r?.rank) return '';
+      const { name: metal, color } = TIER[tierFor(r.rank, r.total)];
+      const words = `${b.label} ${metal}, ${ordinal(r.rank)} of ${n(r.total)}`;
+      return `<a href="${b.href}" style="--c:${color}" title="${esc(words)}" aria-label="${esc(
+        words,
+      )}"><span>${ordinal(r.rank)}<small>${esc(b.label)}</small></span></a>`;
     })
     .join('');
-
-  const wishBlock = `<details class="numbers rivals wish">
-      <summary>Playing next<span class="soon-tag">${wishes.length}</span></summary>
-      ${
-        wishes.length
-          ? `<div class="tablewrap"><table class="rivaltab"><tbody>${wishRows}</tbody></table></div>
-             <p class="rivalnote">Points are what a full completion pays here.
-               Set with <code>/wishlist</code> in Discord.</p>`
-          : `<p class="rivalnote empty">Games ${esc(m.psn_online_id)} means to get to next.
-               Add them with <code>/wishlist add</code> in Discord and each one shows what it
-               pays on this board, how many of us own it and how many have finished it. It
-               feeds the Twitch panel too.</p>`
-      }
-    </details>`;
-
-  const goalsBlock = goalRows === null ? '' : goalsPanel(goalRows, m);
+  const overall = TIER[tierFor(m.rank, total)];
 
   /**
    * The dice.
@@ -1640,7 +1510,7 @@ export async function onRequestGet({ params, env, request }) {
    */
   const rollHref = `/hunter/${encodeURIComponent(m.psn_online_id)}?roll=${Date.now() % 100000}${
     platKey ? `&plat=${platKey}` : ''
-  }`;
+  }#tabs`;
 
   /**
    * A chip per platform, each one its own deal.
@@ -1652,17 +1522,17 @@ export async function onRequestGet({ params, env, request }) {
   const platHref = (key) =>
     `/hunter/${encodeURIComponent(m.psn_online_id)}?roll=${(Date.now() + 1) % 100000}${
       key ? `&plat=${key}` : ''
-    }`;
+    }#tabs`;
 
   const platChips =
     `<div class="platrow">` +
-    `<a class="tab${platKey ? '' : ' on'}" href="${esc(platHref(null))}">All</a>` +
+    `<a class="gopt${platKey ? '' : ' on'}" href="${esc(platHref(null))}"><span>All</span></a>` +
     Object.entries(PLATFORMS)
       .map(
         ([key, p]) =>
-          `<a class="tab${key === platKey ? ' on' : ''}" href="${esc(platHref(key))}">${esc(
+          `<a class="gopt${key === platKey ? ' on' : ''}" href="${esc(platHref(key))}"><span>${esc(
             p.label,
-          )}</a>`,
+          )}</span></a>`,
       )
       .join('') +
     `</div>`;
@@ -1739,172 +1609,76 @@ export async function onRequestGet({ params, env, request }) {
     '<path d="M7.6 3.4h9.2a2.4 2.4 0 0 1 2.4 2.4v10.4" stroke="currentColor" stroke-width="1.8" ' +
     'stroke-linecap="round"/></svg></span>';
 
-  const rollLink = `<a class="rollcta" href="${esc(rollHref)}">${cardMark}${
+  const rollLink = `<a class="gopt pdeal" href="${esc(rollHref)}"><span>${cardMark}${
     rolling ? 'Deal again' : 'Deal the cards'
-  }</a>`;
+  }</span></a>`;
 
   const body = `
-    ${crumb('/leaderboard', 'Leaderboard')}
-
-    <section class="hero">
-      ${
+    <section class="phero">
+      <div class="pface">${
         m.avatar_url
-          ? `<img class="bigav" src="${esc(secureUrl(m.avatar_url))}" alt="" width="76" height="76">`
-          : '<span class="bigav"></span>'
-      }
-      <h1>${country ? `${country} ` : ''}${esc(m.psn_online_id)}${supporterStar(
-        m.supporter_months,
-      )}</h1>
-      <p class="sub ranks">
-        <b>${ordinal(m.rank)}</b>
-        ${tierBadge(tierFor(m.rank, total), '', { big: true })}
-        ${consoleChips(consoleRanks)}
-      </p>
+          ? `<img src="${esc(secureUrl(m.avatar_url))}" alt="" width="240" height="240">`
+          : ''
+      }</div>
+      <div class="pwho">
+        <h1>${country ? `${country} ` : ''}<span>${esc(m.psn_online_id)}</span>${supporterStar(
+          m.supporter_months,
+        )}</h1>
+        ${
+          /**
+           * THE OVERALL PLACE SITS WITH THE OVERALL POINTS, away from the consoles.
+           * Martin: "to keep it clear what the 190k points is for and what that 31st
+           * rank is for".
+           */
+          ''
+        }<div class="pscore"><p class="gbig">${n(m.points)}<small>points</small></p>
+          <a class="pover" href="/leaderboard" style="--c:${overall.color}" title="${
+            overall.name
+          }, ${ordinal(m.rank)} of ${n(total)}"><span>${ordinal(m.rank)}<small>overall</small></span></a></div>
+        <div class="gcupbar">${METALS.map(
+          ([k, label], i) =>
+            `<span class="gcup ${k}" title="${label}"><span>${trophyGlyph()}${n(
+              [m.platinum, m.gold, m.silver, m.bronze][i],
+            )}</span></span>`,
+        ).join('')}</div>
+      </div>
+      <div class="ptwo"><div><b>${pct(m.completion)}</b><span>completion</span></div>
+        <div><b>${n(m.completed)}<i>/${n(projects)}</i></b><span>games finished</span></div></div>
     </section>
 
-    <div class="cups">
-      ${cup('p', m.platinum, 'Platinum')}
-      ${cup('g', m.gold, 'Gold')}
-      ${cup('s', m.silver, 'Silver')}
-      ${cup('b', m.bronze, 'Bronze')}
-      <dl class="facts">
-        <div><dt>Points</dt><dd>${n(m.points)}</dd></div>
-        <div><dt>Completion</dt><dd>${pct(m.completion)}</dd></div>
-        <div><dt>Finished</dt><dd>${n(m.completed)} / ${n(projects)}</dd></div>
-      </dl>
-    </div>
+    ${ranks ? `<nav class="pranks" aria-label="Places on the console boards">${ranks}</nav>` : ''}
 
-    ${splitBlock}
-
-    <div class="toolrow">${rivalsBlock}${goalsBlock}${wishBlock}${numbersBlock}${rollLink}</div>
+    <div class="ptabset">
+    <div class="gstrip ptabs" id="tabs"><nav class="ggrp" aria-label="On this page">${panels
+      .map(
+        ([key, label, count]) =>
+          `<a class="gtab word${key === here ? ' on' : ''}" data-tab="${key}" href="/hunter/${encodeURIComponent(
+            m.psn_online_id,
+          )}?tab=${key}#tabs"${key === here ? ' aria-current="true"' : ''}><span>${label}${
+            count === null ? '' : ` <em>${n(count)}</em>`
+          }</span></a>`,
+      )
+      .join('')}</nav><div class="pright">${rollLink}${vsBox('Compare with')}</div></div>
+    ${vsMiss ? `<p class="gfound psaid">${vsMiss}</p>` : ''}
 
     ${rollBlock}
 
-    ${
-      /**
-       * IT NEEDS A NAME, because it was losing to the search box underneath it.
-       *
-       * Two identical grey inputs stacked one above the other read as one
-       * control, and the eye takes the second as the real one. Martin, watching
-       * streamers use the page: "they couldnt notice the compare section".
-       *
-       * A heading and the versus mark is the whole change. It stops the two
-       * boxes being twins, it says what the box is for before you read the
-       * placeholder, and the mark ties it to the panel it opens.
-       */
-      ''
-    }
-    <section class="vsask">
-      <h2><span class="vsmark tiny"><i>VS</i></span>Head to head</h2>
-      <p>Put this library next to anybody else's, down to the individual trophy.</p>
-      <form class="find vsfind" method="get" action="/hunter/${encodeURIComponent(m.psn_online_id)}">
-        <input type="search" name="vs" value="${esc(vsName)}"
-               placeholder="Which hunter?" list="hunters"
-               autocomplete="off" spellcheck="false"
-               aria-label="Compare with another hunter" maxlength="40">
-        <input type="hidden" name="sort" value="${esc(sort)}">
-        ${q ? `<input type="hidden" name="q" value="${esc(q)}">` : ''}
-        <button type="submit">Compare</button>
-      </form>
-      ${
-        /**
-         * A NATIVE DATALIST, so the browser does the matching.
-         *
-         * It finishes on any part of the name rather than only the start, which
-         * is the whole ask: "JFL" reaches JFL__Leon and "th3fi" reaches
-         * th3finalgamer--. It is keyboard and screen reader correct for free,
-         * behaves properly on a phone, and needs no JavaScript, so it cannot
-         * break in a way the tests here would miss.
-         *
-         * THE HUNTER WHOSE PAGE THIS IS IS LEFT OUT. Comparing somebody with
-         * themselves is refused a moment later anyway, and offering a choice
-         * that is going to be rejected is worse than not offering it.
-         */
-        allNames.length
-          ? `<datalist id="hunters">${allNames
-              .filter((r) => r.psn_online_id !== m.psn_online_id)
-              .map((r) => `<option value="${esc(r.psn_online_id)}"></option>`)
-              .join('')}</datalist>`
-          : ''
-      }
-    </section>
-
-    ${vsBlock}
-
-    <form class="find" method="get" action="/hunter/${encodeURIComponent(m.psn_online_id)}">
-      <input type="search" name="q" value="${esc(q)}" placeholder="Search this library"
-             aria-label="Search this library" maxlength="60">
-      <input type="hidden" name="sort" value="${esc(sort)}">
-      <button type="submit">Search</button>
-    </form>
-
-    ${
-      q
-        ? `<p class="found">Showing games matching <b>${esc(q)}</b>.
-             <a href="/hunter/${encodeURIComponent(m.psn_online_id)}?sort=${esc(sort)}">Clear</a></p>`
-        : ''
-    }
-
-    <div class="tabs">${platformPills(listPlatKey, (k) => gamesHref({ pl: k }))}</div>
-
-    <div class="tabs">${tabs}</div>
-
-    ${
-      games.length
-        ? `<div class="tablewrap">
-             <table class="games">
-               <thead><tr>
-                 <th class="gi"></th>
-                 <th>Game</th>
-                 <th class="num">Progress</th>
-                 <th class="num" title="Earned out of what a full completion pays">Points</th>
-                 <th class="bar"></th>
-               </tr></thead>
-               <tbody>${games
-                 .map((g) =>
-                   gameRow(g, m.psn_online_id, m.completion, onStream.get(g.np_comm_id) ?? 0),
-                 )
-                 .join('')}</tbody>
-             </table>
-           </div>
-           ${pager(m.psn_online_id, sort, q, shownPage, pages, hasNext, payOnly, listPlatKey)}`
-        : `<div class="tablewrap"><p class="empty">${
-            q ? `No games matching <b>${esc(q)}</b>.` : 'No games on this page.'
-          }</p></div>`
-    }
-
-    ${
-      /**
-       * WHAT THE SEARCH FOUND THAT IS NOT THEIRS.
-       *
-       * Under the results rather than mixed into them, because the table above
-       * is their library and every row in it is a fact about them. These are
-       * not: they are games the board knows about that they have never touched,
-       * which is a different sentence and gets a different box.
-       */
-      missing.length
-        ? `<section class="panel missing">
-             <h2>Not in this library</h2>
-             <p class="vsnote">Games we know about matching <b>${esc(q)}</b> that
-               ${esc(m.psn_online_id)} has never played, biggest payout first.</p>
-             <ul class="vslist">${missing.map((g) => missingRow(g)).join('')}</ul>
-             ${
-               missingMore
-                 ? `<p class="vsnote foot">There are more. Narrow the search to see them.</p>`
-                 : ''
-             }
-           </section>`
-        : ''
-    }
-
-    <footer>
-      <a href="/leaderboard">Back to the board</a>
-    </footer>`;
+    ${panels
+      .map(
+        ([key, , , inside, cls]) =>
+          `<section${cls ? ` class="${cls}"` : ''} data-panel="${key}"${
+            key === here ? '' : ' hidden'
+          }>${inside}</section>`,
+      )
+      .join('\n    ')}
+    </div>
+    ${TAB_JS}`;
 
   return html(
     page({
       title: `${m.psn_online_id} · Platinum Intel`,
       description: `${m.psn_online_id} is ${ordinal(m.rank)} of ${total} on Platinum Intel with ${n(m.points)} points.`,
+      alive: true,
       body,
     }),
     // A ROLL IS NEVER CACHED. Five minutes in the edge cache would hand every

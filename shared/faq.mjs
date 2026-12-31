@@ -235,8 +235,8 @@ export const FAQ = [
       'everybody\'s, so being chased is part of it.\n\n' +
       '**How do goals work?**\n' +
       '`/goal` in Discord: pick points, completion, platinums, completed games or ' +
-      'trophies, a target, and a date if you want one. It shows on your page as a card ' +
-      'counting from where you were when you set it, and says whether you are on pace. ' +
+      'trophies, a target, and a date if you want one. The Goals tab on your page counts ' +
+      'from where you were when you set it, and says whether you are on pace. ' +
       'The bot posts it when you get there.\n\n' +
       '**The points on a game page look lower than the game is worth. Why?**\n' +
       'Because they are *yours*, not the game\'s. A game worth 1,400 pays you 1,400 ' +
@@ -244,12 +244,11 @@ export const FAQ = [
       'actually adds to your score. Two people with the same trophies and different ' +
       'completions see different numbers, and that is the multiplier doing its job.\n\n' +
       '**How does head to head work?**\n' +
-      'Type a name into the compare box on anybody\'s page, or on a game page for just ' +
-      'that game. You get the gap between the ' +
-      'two of you, the games you both own where they are further along, ordered by what ' +
-      'is still on the table rather than by the size of the gap, and the games they play ' +
-      'that you have never touched. Click any of those games and you get it trophy by ' +
-      'trophy: one list, each row split down the middle, one colour a side.\n\n' +
+      'Type a name into the VS box on anybody\'s page, or on a game page for just that ' +
+      'game. You get the two of you side by side, then three lists: games where they are ' +
+      'further along, games where you are, and games only they have, biggest points ' +
+      'first. Click any game and you get it trophy by trophy: one list, each row split ' +
+      'down the middle, one colour a side.\n\n' +
       '**Why does head to head not compare points game by game?**\n' +
       'Because the same trophies are worth different amounts to different people. Every ' +
       'game is multiplied by your own completion, so a points column beside one game ' +
@@ -257,7 +256,7 @@ export const FAQ = [
       'counts mean the same thing for both of you, so those are what the rows show.\n\n' +
       '**What do the colours on a progress bar mean?**\n' +
       'How far through the game you are. Bronze up to 39%, silver to 69%, gold to 99%, ' +
-      'green at 100%. A platinum turns the bar platinum blue at any percentage, because ' +
+      'teal at 100%, when the whole card lights up too. A platinum turns the bar platinum blue at any percentage, because ' +
       'having the plat with DLC still outstanding is a different thing from the same ' +
       'number without it. Purple is separate, and it is the next section.\n\n' +
       '**Can I see it on my phone?**\n' +
@@ -305,7 +304,7 @@ export const FAQ = [
       'PlayStation, and PlayStation does not move a game up your recently played list ' +
       'until you earn something in it. So until your first trophy of the session lands, ' +
       'it still thinks you are on whatever you played last.\n\n' +
-      '**What is the list on my hunter page?**\n' +
+      '**What is Playing next on my page?**\n' +
       'Games you mean to play next, set with `/wishlist add` in Discord. Each one shows what ' +
       'it pays on this board, how many of us own it and how many have finished it, so it is a ' +
       'shortlist with prices rather than a pile of names. Twelve maximum, on purpose: a list ' +

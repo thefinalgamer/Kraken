@@ -168,6 +168,42 @@ async function writeLocalCounts({ earned, started }) {
     }
   }
 
+  /**
+   * GAMES THAT FELL TO ZERO OWNERS, which the loop above cannot reach.
+   *
+   * `started` only contains games somebody still owns, so it can only ever
+   * write a count that is one or more. A game losing its last owner -- the
+   * member left, or their last trophy in it stopped counting under the "0%
+   * games shouldnt effect you" rule -- simply stops appearing in the map, and
+   * nothing ever sets it to zero. It keeps the count it had on the day it was
+   * abandoned, permanently.
+   *
+   * On 31 December that was 1,777 games claiming 1,795 owners between them that
+   * did not exist. It is not a scoring bug -- nobody holds trophies in a game
+   * nobody owns, so no member's total moves -- but `local_started` is the
+   * "N own it" on every game page, it gates the contested list, and it is what
+   * the rarity sweep queued on. Those games are also, necessarily, the stalest
+   * rows in the table: nothing scans a game with no owners, so their
+   * `refreshed_at` never moves and an oldest-first queue picks them first,
+   * every night, forever. The sweep's first run spent 89% of its budget there.
+   *
+   * Expressed in SQL rather than as "every id not in `started`", because that
+   * list is twenty-five thousand ids and the statement would be most of a
+   * megabyte of literals. The cost is that the definition of an owner now
+   * appears twice: HERE, and in the `earned_total > 0` test in countLocalRarity()
+   * above. THEY HAVE TO AGREE. If that rule ever changes, change both.
+   *
+   * One statement, guarded like the others so it writes only what changed.
+   * Measured at 225ms against the live table on 31 December.
+   */
+  statements.push(
+    `UPDATE games SET local_started = 0
+      WHERE local_started > 0
+        AND NOT EXISTS (SELECT 1 FROM member_games mg
+                         WHERE mg.np_comm_id = games.np_comm_id
+                           AND COALESCE(mg.earned_total, 0) > 0)`,
+  );
+
   const byEarned = new Map();
   for (const [key, n] of earned) {
     if (!byEarned.has(n)) byEarned.set(n, []);

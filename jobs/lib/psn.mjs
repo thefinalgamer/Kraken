@@ -57,6 +57,20 @@ export class RateLimiter {
     this.max = max;
     this.windowMs = windowMs;
     this.hits = [];
+    /**
+     * Optional wall-clock stop, in ms since epoch. Null for every caller that
+     * does not set it, which is all of them except the rarity sweep.
+     *
+     * A job that budgets its own time by checking the clock BETWEEN calls can
+     * overrun by a whole rate-limit window, because the sleep below happens
+     * INSIDE the call. The first rarity sweep ran 165 minutes against a 155
+     * minute budget for exactly that reason, and its header comment claimed the
+     * stop "guarantees" it is clear of the 03:00 rescore. It did not.
+     *
+     * With this set, a wait that would cross the deadline throws instead of
+     * sleeping through it, so the job stops at the time it said it would.
+     */
+    this.deadlineAt = null;
   }
 
   async take() {
@@ -68,6 +82,11 @@ export class RateLimiter {
         return;
       }
       const waitMs = this.windowMs - (now - this.hits[0]) + 50;
+      if (this.deadlineAt !== null && now + waitMs > this.deadlineAt) {
+        throw new PsnBudgetError(
+          `Rate-limit wait of ${Math.round(waitMs / 1000)}s would cross the time budget.`,
+        );
+      }
       await sleep(waitMs);
     }
   }
@@ -289,6 +308,20 @@ export class PsnClient {
       { npServiceName: serviceNameFor(platform) },
     );
     return res?.trophies ?? [];
+  }
+}
+
+/**
+ * The rate limiter would have had to sleep past a caller's deadline.
+ *
+ * Not a failure of the request — the request was never made. A job that sets
+ * `limiter.deadlineAt` should catch this and stop cleanly rather than counting
+ * it against the game it happened to be holding.
+ */
+export class PsnBudgetError extends Error {
+  constructor(message, opts) {
+    super(message, opts);
+    this.name = 'PsnBudgetError';
   }
 }
 

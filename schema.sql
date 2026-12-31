@@ -93,7 +93,10 @@ CREATE TABLE IF NOT EXISTS games (
   -- consecutive scans where PSN's trophy count disagreed with ours.
   -- Three or more means a mismatched record, not a DLC drop. Migration 045.
   size_disagreements INTEGER NOT NULL DEFAULT 0,
-  refreshed_at      INTEGER NOT NULL
+  /* when rarity was last READ. staleness and scan.mjs's TTL both use this. */
+  refreshed_at      INTEGER NOT NULL,
+  /* when the rarity sweep last TRIED, read or not. see migration 046. */
+  rarity_tried_at   INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_games_title     ON games(title);
 CREATE INDEX IF NOT EXISTS idx_games_refreshed ON games(refreshed_at);

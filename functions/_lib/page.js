@@ -2924,6 +2924,7 @@ footer b{color:var(--soft);font-weight:500}
   .pcon .gopt:first-child{padding-left:18px}
   .psort{flex-wrap:wrap;padding-left:7px}
   .psort .gopt,.psort .gopt.apart{flex:1 1 30%;margin-left:0;font-size:14px;letter-spacing:0}
+  .psort .gopt.apart{flex:1 1 100%}
   .psort .gopt:first-child{margin-left:0;padding:0 5px}
   .ptabset .gview{order:0}
   .lib .game{height:104px;grid-template-columns:88px minmax(0,1fr) auto;grid-template-rows:1fr auto;padding-bottom:12px;row-gap:0}

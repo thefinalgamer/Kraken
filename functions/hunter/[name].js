@@ -368,6 +368,13 @@ const MISSING = `
 /** How many of those to show. Enough to be worth reading, short enough to skim. */
 const MISSING_ROWS = 5;
 
+/** One game in this library that is worth nothing, if there is one. */
+const ANY_ZERO = `
+  SELECT 1 AS zero FROM member_games mg
+    JOIN games g ON g.np_comm_id = mg.np_comm_id
+   WHERE mg.psn_account_id = ? AND NOT COALESCE(g.max_points > 0, 0)
+   LIMIT 1`;
+
 const gamesSql = (order, search, payOnly, listPlat) => `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points,
          g.unobtainable, g.unobtainable_note, g.closes_at, g.trophy_count,
@@ -1239,6 +1246,15 @@ export async function onRequestGet({ params, env, request }) {
     offset,
   ];
 
+  /**
+   * IS THERE ANYTHING TO HIDE. Martin pressed the button on his own page and nothing
+   * happened, because all 315 of his games pay. A button that cannot do anything reads
+   * as broken, so it is only drawn for a library with a 0 point game in it, or while it
+   * is switched on. Stops at the first one it finds. If the question fails, show it.
+   */
+  const hasZero = payOnly || Boolean(await (async () =>
+    env.DB.prepare(ANY_ZERO).bind(m.psn_account_id).first())().catch(() => true));
+
   const { results: fetched = [] } = await env.DB.prepare(gamesSql(SORTS[sort].sql, !!q, payOnly, listPlat))
     .bind(...args)
     .all();
@@ -1356,13 +1372,13 @@ export async function onRequestGet({ params, env, request }) {
     .map(([k, label]) => opt(k === listPlatKey, gamesHref({ pl: k }), label))
     .join('');
 
-  // Pays points is not a sort, so it stands a little apart: those rearrange the
+  // Hiding the 0 point games is not a sort, so it stands a little apart: those rearrange the
   // library and this one changes what is in it.
   const sorts =
     Object.entries(SORTS)
       .map(([key, x]) => opt(key === sort, gamesHref({ sort: key }), esc(x.label)))
       .join('') +
-    opt(payOnly, gamesHref({ pays: payOnly ? null : '1' }), 'Pays points', ' filter apart');
+    (hasZero ? opt(payOnly, gamesHref({ pays: payOnly ? null : '1' }), 'Hide 0 point games', ' filter apart') : '');
 
   const gamesPanel = `
     <div class="gstrip pbar2"><nav class="ggrp pcon" aria-label="Console">${consoles}</nav>

@@ -178,6 +178,10 @@ const fakeEnv = ({
         if (sql.includes('NOT EXISTS')) {
           return { all: async () => ({ results: vsTheirs }) };
         }
+        // Asked before the library, and falling through would overwrite `lastGamesSql`.
+        if (sql.includes('AS zero')) {
+          return { first: async () => (games.some((g) => !g.max_points) ? { zero: 1 } : null) };
+        }
         if (sql.includes('FROM updates')) {
           return { first: async () => updates[0], all: async () => ({ results: updates }) };
         }
@@ -1398,7 +1402,15 @@ test('a profile shows the whole library by default', async () => {
   const { out } = await render('Pelzio');
 
   assert.ok(!lastGamesSql.includes('g.max_points > 0'), lastGamesSql);
-  assert.match(out, />Pays points</, 'the pill is there for anybody who wants it');
+  assert.match(out, />Hide 0 point games</, 'the box is there for anybody who wants it');
+});
+
+test('no button to hide 0 point games when there are none to hide', async () => {
+  // Martin: "i have no clue what pays points does, nothing changes when i click it".
+  const paying = GAMES.filter((g) => g.max_points > 0);
+  assert.ok(!bodyOf((await render('JFL__Leon', '', { games: paying })).out).includes('Hide 0 point games'));
+  assert.ok(bodyOf((await render('JFL__Leon', '?pays=1', { games: paying })).out).includes('Hide 0 point games'),
+    'but always there while it is on, or it could not be switched off');
 });
 
 test('pays=1 narrows a profile to what actually scored', async () => {

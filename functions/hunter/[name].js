@@ -721,7 +721,7 @@ function gameRow(g, who, completion, live = 0) {
     ${coverPic(g)}
     <span class="ti"><span class="t1"><a href="${esc(gameHref(g.np_comm_id, who))}">${esc(
       g.title,
-    )}</a>${consoleTag(g.platform)}${chip}</span><small>${last ? cap1(ago(last)) : ''}${
+    )}</a>${consoleTag(g.platform)}</span><small>${chip}${last ? cap1(ago(last)) : ''}${
       live > 0 ? ` <em class="livecount">${n(live)} live</em>` : ''
     }</small></span>
     <span class="gcups">${METALS.map(
@@ -750,7 +750,7 @@ function missingRow(g) {
     ${coverPic(g)}
     <span class="ti"><span class="t1"><a href="${esc(gameHref(g.np_comm_id))}">${esc(
       g.title,
-    )}</a>${consoleTag(g.platform)}${chip}</span><small>${
+    )}</a>${consoleTag(g.platform)}</span><small>${chip}${
       owners ? `${n(owners)} of us own it` : 'Nobody here owns it'
     }</small></span>
     <span class="pts">${n(g.max_points)}</span>

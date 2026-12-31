@@ -163,7 +163,7 @@ export const FAQ = [
       'Some of its trophies cannot be earned any more. Usually the online servers ' +
       'were switched off, sometimes an event ended or a patch broke something. The ' +
       'note tells you which. On the website it is a gold label saying how many are ' +
-      'gone, or a red one when nothing is left to earn.\n' +
+      'unobtainable, or a red one when they all are.\n' +
       'PlayStation does not publish this, so it comes from **PSNP+**, a list ' +
       'crowd-sourced by trophy hunters who hit the wall and wrote it down: ' +
       'psnp-plus.huskycode.dev. Mods can add or clear a flag with `/flag`, and a mod ' +

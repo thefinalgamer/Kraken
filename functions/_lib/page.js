@@ -2424,6 +2424,12 @@ a.dt:focus-visible{outline:none}
 @media (min-width:641px){
   .gcovers .games2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 18px;padding:0}
 }
+/* The tag sits under the name, so a long word never costs the name its room. */
+@media (min-width:641px){
+  .game .ti:has(>.gchip){flex-wrap:wrap;gap:4px 12px}
+  .game .ti:has(>.gchip) a{flex:1 1 55%}
+  .game .ti>.gchip{height:23px;font-size:13px;padding:0 10px;margin-right:50%}
+}
 .gcovers .ghead,.gcovers .game .gcups,.gcovers .game .tot{display:none}
 .gcovers .game{height:auto;padding:0;gap:0 10px;align-items:start;align-content:start;grid-template-columns:minmax(0,1fr) auto}
 .gcovers .game::before{inset:0;transform:none;display:none}
@@ -2453,8 +2459,6 @@ a.dt:focus-visible{outline:none}
 .gcovers .game .gchip>span{transform:none}
 .gcovers .game .gchip.some,.gcovers .game .gchip.all{right:0;height:40px;padding:0;justify-content:center;
   font-size:20px;font-weight:800;clip-path:none}
-.game .gchip .w{display:none}
-.gcovers .game .gchip .w{display:inline}
 
 .gfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;
   margin:26px 0 0;padding:0 9px;font-size:14px;color:#a9bcc0}
@@ -2891,6 +2895,9 @@ footer b{color:var(--soft);font-weight:500}
 .t1{display:flex;align-items:center;gap:10px;min-width:0}
 .t1+small{display:block;margin-top:2px;font-size:14px;line-height:1.3;color:#a9bcc0}
 .lib .pts small,.vlist .pts small{display:block;margin-top:4px;font-size:13px;font-weight:400;line-height:1}
+.t1+small:has(.gchip){display:flex;align-items:center;gap:0 11px}
+.t1+small .gchip{height:23px;font-size:13px;padding:0 10px;margin-left:4px}
+.t1+small:has(.gchip) .livecount{margin-left:0}
 .t1+small .livecount{display:inline;margin:0 0 0 7px;font-size:inherit;font-style:normal;font-weight:600;color:#c9a6ff}
 .pb{position:relative;display:block;height:30px;transform:skewX(-14deg);background:#0a1416;overflow:hidden}
 .pb i{position:absolute;left:0;top:0;bottom:0;background:#e07b39}
@@ -3118,13 +3125,12 @@ footer b{color:var(--soft);font-weight:500}
   .lib .game .pb{grid-area:2/2/3/4;height:22px;margin-left:2px}
   .lib .pb b,.two .pb b{font-size:15px;padding-left:10px}
   .lib .game:has(.gchip){height:112px}
-  .lib .t1:has(.gchip){flex-wrap:wrap;gap:3px 7px}
-  .lib .t1:has(.gchip) a{flex:1 1 60%;-webkit-line-clamp:1}
+  .t1+small:has(.gchip){gap:0 8px;white-space:nowrap;overflow:hidden;flex-wrap:wrap;height:20px;line-height:20px}
+  .t1+small .gchip{order:0;height:20px;font-size:12px;padding:0 8px;margin:0 0 0 3px}
   .gcovers .lib .game,.gcovers .lib .game:has(.gchip){height:auto;padding:0;grid-template-rows:none}
   .gcovers .lib .game .cv{grid-area:1/1/2/3;margin:0}
   .gcovers .lib .game .pts{grid-area:1/1/2/3;align-self:end}
   .gcovers .lib .game .ti{grid-area:2/1/3/3;margin-top:8px}
-  .gcovers .lib .t1:has(.gchip) a{-webkit-line-clamp:2}
   .gcovers .lib .game .pb{grid-area:3/1/4/3;margin:7px 4px 0}
   .gcovers .lib .game.full,.gcovers .lib .game.some,.gcovers .lib .game.all{padding-bottom:10px}
   .gcovers .game.full .ti{padding:0 9px}

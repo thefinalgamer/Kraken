@@ -439,3 +439,12 @@ test('the platform rides along with the sort, the search and the pays filter', a
   assert.match(out, /name="pl" value="ps3"/, 'and on the search form');
   assert.match(out, /pays=all/, 'without losing the other one');
 });
+
+/** Leon, 31 December: "gone" could mean anything, "unobtainable" cannot. */
+test('a label never says gone, it says unobtainable', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['games.js', 'game/[id].js', 'hunter/[name].js', 'contested.js']) {
+    const src = readFileSync(new URL('../functions/' + f, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /(\} gone[`<]|>Gone<|already gone)/, f);
+  }
+});

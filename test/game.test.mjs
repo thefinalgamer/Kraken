@@ -687,10 +687,10 @@ test('a partly broken game keeps the softer wording', async () => {
   });
   const body = bodyOf(out);
 
-  assert.ok(body.includes('1 of 4 gone'));
+  assert.ok(body.includes('1 of 4 unobtainable'));
   assert.ok(body.includes("You can't 100% this any more."));
   assert.ok(!body.includes('class="gban whole"'), 'not the red treatment');
-  assert.match(body, /<label for="goneonly"[^>]*><span>1 gone</, 'and a way to see just those');
+  assert.match(body, /<label for="goneonly"[^>]*><span>1 unobtainable</, 'and a way to see just those');
   assert.ok(body.indexOf('id="goneonly"') < body.indexOf('class="gstrip"'), 'the input stays a sibling');
 });
 

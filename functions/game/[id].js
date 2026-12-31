@@ -290,7 +290,7 @@ function clockBlock(g, trophies = []) {
       `${n(days)} ${days === 1 ? 'day' : 'days'} left`,
       `${esc(label.charAt(0).toUpperCase() + label.slice(1))}. ${
         dead
-          ? `${n(dead)} of ${n(total)} already gone.`
+          ? `${n(dead)} of ${n(total)} already unobtainable.`
           : 'Everything in it can still be earned until then.'
       }`,
       g.unobtainable_note,
@@ -310,7 +310,7 @@ function clockBlock(g, trophies = []) {
     return banner('whole', 'Unobtainable', 'Nothing here can be earned any more.', note);
   }
   return dead
-    ? banner('some', `${n(dead)} of ${n(total)} gone`, "You can't 100% this any more.", note)
+    ? banner('some', `${n(dead)} of ${n(total)} unobtainable`, "You can't 100% this any more.", note)
     : banner('some', 'Flagged', 'Some trophies here can no longer be earned.', note);
 }
 
@@ -410,7 +410,7 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
       ${secret ? '<span class="veil"><b>Hidden trophy</b></span>' : ''}
       <span class="${secret ? 'spoil' : 'open'}">
         <span class="tl"><span class="tname">${esc(t.name || 'Unnamed trophy')}</span>${
-          dead ? '<span class="gchip some"><span>Gone</span></span>' : ''
+          dead ? '<span class="gchip some"><span>Unobtainable</span></span>' : ''
         }</span>
         ${t.detail ? `<span class="tdet">${esc(t.detail)}</span>` : ''}
       </span>
@@ -830,7 +830,7 @@ export async function onRequestGet({ params, env, request }) {
         : ''
     }${
       partGone
-        ? `<label for="goneonly" class="gopt apart gonelabel"><span>${n(gone)} gone</span></label>`
+        ? `<label for="goneonly" class="gopt apart gonelabel"><span>${n(gone)} unobtainable</span></label>`
         : ''
     }</div>${nameBox}</div>`;
 
@@ -911,7 +911,7 @@ export async function onRequestGet({ params, env, request }) {
             }>
               <summary class="tgroup"><span class="caret" aria-hidden="true">${ARROW}</span>
                 <span class="gname"><b>${esc(labelOf(key))}</b>${
-                  lost ? `<span class="gchip some"><span>${n(lost)} gone</span></span>` : ''
+                  lost ? `<span class="gchip some"><span>${n(lost)} unobtainable</span></span>` : ''
                 }${complete ? '<span class="gchip full"><span>Done</span></span>' : ''}</span>
                 <span class="gcups close">${cupsIn(rows)
                   .map(

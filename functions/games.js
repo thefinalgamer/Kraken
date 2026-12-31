@@ -190,7 +190,7 @@ export function trouble(g) {
   const whole = Number(g.trophy_count) > 0 && dead >= Number(g.trophy_count);
   const words = whole
     ? 'Unobtainable'
-    : `${dead ? n(dead) : 'Some'} <i class="w">${dead === 1 ? 'trophy' : 'trophies'} </i>gone`;
+    : `${dead ? n(dead) : 'Some'} unobtainable`;
   return {
     row: whole ? ' all' : ' some',
     chip: `<span class="gchip ${whole ? 'all' : 'some'}" title="${esc(

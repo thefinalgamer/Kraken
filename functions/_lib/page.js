@@ -1539,45 +1539,8 @@ table.contested .mult{color:var(--kraken);font-weight:650;white-space:nowrap}
    the breathing room the front page gives it by being in a panel. */
 .hero.plain + .lede{margin:0 0 22px}
 
-/* A game where NOTHING can be earned, rather than some of it.
-   Same warning shape, red instead of brass. Brass is the site's "careful" and
-   this is past careful: XDefiant's servers are off, all thirteen trophies are
-   gone, and the row for it looked exactly like a game missing four out of
-   fifty-two. The colour is the difference between a caution and a verdict. */
-p.warn.dead.whole{
-  border-color:rgba(229,52,44,.45);
-  background:linear-gradient(90deg,rgba(229,52,44,.14),rgba(229,52,44,.05) 60%,transparent);
-}
-p.warn.dead.whole .mk{color:#e5342c}
-p.warn.dead.whole b{color:#ff8e86}
 /* And the same in a list: brass means some of it, red means all of it. */
 .mk.dead.whole{color:#e5342c}
-
-/* ---- a trophy nobody can earn any more ----
-   Amber, not red, and NOT struck through. The points still count for everybody
-   who got there in time, so a style that reads as "this is worthless" would be
-   lying about the one thing people care about. It is a warning to whoever comes
-   next, sitting on the trophy rather than in a note on the game, because a game
-   note cannot tell you which one to skip. */
-.tc.dead .tcin{box-shadow:inset 3px 0 0 var(--brass)}
-
-/* EARNED LIVE ON STREAM.
-   Purple is not in this site's palette anywhere else, and that is deliberate:
-   every other colour on a trophy card is about the trophy (its metal, its
-   rarity, whether it is dead) and this one is about the night somebody got it.
-   Twitch owns the colour in everybody's head already, so it needs no legend.
-
-   A LEFT EDGE, matching how a dead trophy is marked, rather than a wash across
-   the card: the card is already carrying a metal, a rarity band and a points
-   figure, and a purple background would be arguing with all three. */
-.tc.onair::before{border-left-color:var(--live)}
-.tc.onair .tcin{box-shadow:inset 3px 0 0 var(--live)}
-.livemark{
-  display:inline-flex;align-items:center;gap:5px;margin-top:5px;
-  font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;
-  color:var(--live);border:1px solid rgba(176,125,255,.42);
-  background:rgba(176,125,255,.12);border-radius:99px;padding:2px 9px;
-}
 
 /* A hunter who is on air right now, inline on a board row.
    The same purple as everywhere else, but a pill on a table row cannot carry
@@ -1601,10 +1564,6 @@ p.warn.dead.whole b{color:#ff8e86}
 /* A hunter whose live trophies are in a game nothing has priced yet. Quieter
    than a number, because it is an absence rather than a small value. */
 .unpriced{color:var(--faint);font-weight:400;font-size:12px;white-space:nowrap}
-
-.deadmark{
-  display:block;margin-top:4px;font-size:11.5px;line-height:1.35;color:var(--brass);
-}
 
 /* ---- rivals ----
    Four columns and no <thead>. Rank, who, points, gap reads without a header
@@ -1837,7 +1796,7 @@ p.warn.dead.whole b{color:#ff8e86}
      character. The close button is taken out of the flow instead and the right
      hand name reserves room for it. */
   gap:14px;margin:0 0 14px;padding:10px 16px;
-  background:var(--panel);border:1px solid var(--edge);border-radius:10px;overflow:hidden;
+  background:var(--panel);overflow:hidden;
 }
 /* The names go to the OUTSIDE, each one over the half it owns, so which colour
    belongs to whom needs no explaining. */
@@ -1845,14 +1804,14 @@ p.warn.dead.whole b{color:#ff8e86}
 .vskey .side.mine{justify-self:start}
 .vskey .side.them{justify-self:end;text-align:right;padding-right:26px}
 .vskey .side b{
-  font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .vskey .side .c{font-size:12.5px;color:var(--faint);font-variant-numeric:tabular-nums;flex:none}
 .vskey .side.mine b{color:var(--kraken)}
 .vskey .side.them b{color:var(--brass)}
 /* A swatch on each name. The colour is the thing being explained and a coloured
    word is easy to read straight past. */
-.vskey .side::before{content:"";width:11px;height:11px;border-radius:3px;flex:none;align-self:center}
+.vskey .side::before{content:"";width:11px;height:11px;flex:none;align-self:center}
 .vskey .side.mine::before{background:rgba(32,184,153,.55);border:1px solid var(--kraken)}
 .vskey .side.them::before{background:rgba(216,171,62,.5);border:1px solid var(--brass)}
 
@@ -1914,42 +1873,36 @@ p.warn.dead.whole b{color:#ff8e86}
   .vskey .side .c{display:none}
 }
 
-/* The halves. Behind the card's own content, never over it.
-
-   NAMED vspair, NOT vsrow, and that cost half an hour. .vsrow is already the
-   row class on the hunter page's compare panel, where it is display:flex, so a
-   trophy card wearing the same name became a flex container and every card
-   collapsed to half width with its numbers bunched in the middle. The CSS here
-   is one stylesheet for the whole site: a class name is global. */
-.tc.vspair{position:relative}
-.tc.vspair .tcin{position:relative;z-index:1;background:transparent;flex:1 1 auto}
-.vshalf{
-  position:absolute;top:0;bottom:0;width:50%;z-index:0;pointer-events:none;
-  border-radius:inherit;
-}
-.vshalf.mine{left:0}
-.vshalf.them{right:0}
-.vshalf.on.mine{background:linear-gradient(90deg,rgba(32,184,153,.34),rgba(32,184,153,.14))}
-.vshalf.on.them{background:linear-gradient(270deg,rgba(216,171,62,.34),rgba(216,171,62,.13))}
-
-/* THE DIMMING HAS TO STOP HERE.
-   .tlist.viewing .tc:not(.got) fades every row the viewer does not hold, which
-   is right when one hunter is highlighted and wrong the moment there are two:
-   the compare view drops the got class, so every row qualified and the whole
-   list came out at 62 per cent with the tints barely visible through it. */
-.tlist.vslist .tc{opacity:1}
-
-/* A seam at the halfway mark, always, so the row reads as two sides even when
-   only one of them is lit. Without it a single tinted half looks like a
-   gradient across the whole card rather than half of a pair. */
-.tc.vspair::after{
-  content:"";position:absolute;left:50%;top:12%;bottom:12%;width:1px;z-index:0;
-  /* The card itself is skewed -3deg by its own ::before, so an upright seam
-     leans the wrong way against every edge around it. */
-  transform:skewX(-3deg);
-  background:rgba(255,255,255,.11);
+/* The smallest phones: the short figures, so the name keeps some room. */
+@media (max-width:360px){
+  html:not(.gcovers) .game{grid-template-columns:66px minmax(0,1fr) auto;column-gap:8px;padding-right:14px}
+  html:not(.gcovers) .game::before{left:69px}
+  html:not(.gcovers) .game .fin i{display:none}
+  html:not(.gcovers) .game .fin .sl{display:inline}
+  html:not(.gcovers) .game .pts{font-size:19px}
+  html:not(.gcovers) .game .est{display:none}
+  .tgroup .gcups{gap:8px;font-size:12px}
+  .tgroup .gcups svg{width:13px;height:13px}
+  .tc .tpts small{max-width:46px;margin-left:auto}
 }
 
+/* The halves. Behind the row's own words, never over them.
+   NAMED vspair, NOT vsrow: that one belongs to the hunter page, where it is a
+   flex container, and a trophy wearing it collapsed to half width. */
+.vshalf{position:absolute;z-index:-1;top:0;bottom:0;transform:skewX(-14deg);pointer-events:none}
+.vshalf.mine{left:19px;right:calc(50% + 1px)}
+.vshalf.them{left:calc(50% + 2px);right:0}
+.vshalf.on.mine{background:#1a4a43}
+.vshalf.on.them{background:#57461b}
+/* The gap between the two, always there, so a row reads as two sides even when
+   only one of them is lit. */
+.vshalf.them{box-shadow:-3px 0 0 var(--ground)}
+@media (max-width:960px){
+  .vshalf{transform:none;clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%)}
+  .vshalf.mine{right:calc(50% - 8px)}
+  .vshalf.them{left:calc(50% - 7px)}
+}
+@media (max-width:640px){ .vshalf.mine{left:13px} }
 
 /* ---- the deep ----
    Bioluminescence at the foot of every page. The gradient does the depth; the
@@ -2118,26 +2071,26 @@ p.warn.dead.whole b{color:#ff8e86}
 /* THE ANSWER, big enough to be one. It was a line of small print with a link in
    it. Martin: "doesnt really sell it to me if im honest". The whole card opens
    their page, and the number wears the metal of the tier they are in. */
-.found{box-sizing:border-box;max-width:660px;margin:16px auto 0;padding:0 8px 0 0;text-align:left}
-.found a{display:flex;align-items:center;gap:18px;padding:16px 22px;background:var(--panel);
+#found{box-sizing:border-box;max-width:660px;margin:16px auto 0;padding:0 8px 0 0;text-align:left}
+#found a{display:flex;align-items:center;gap:18px;padding:16px 22px;background:var(--panel);
   color:var(--ink);text-decoration:none;animation:answer .22s ease-out}
-.found a:hover{background:#172a2f}
-.found a:focus-visible{outline:3px solid var(--kraken)}
+#found a:hover{background:#172a2f}
+#found a:focus-visible{outline:3px solid var(--kraken)}
 @keyframes answer{from{transform:translateY(-8px);opacity:0}}
-.found img,.found .noav{flex:0 0 64px;width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--edge)}
-.found .whom{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
-.found .whom>b{max-width:100%;font-size:21px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.found .whom>span:last-child{font-size:15px;color:var(--soft)}
+#found img,#found .noav{flex:0 0 64px;width:64px;height:64px;border-radius:50%;object-fit:cover;background:var(--edge)}
+#found .whom{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#found .whom>b{max-width:100%;font-size:21px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#found .whom>span:last-child{font-size:15px;color:var(--soft)}
 /* Their place on each console, in that board's metal. All-time is the big number. */
-.found .line{display:flex;flex-wrap:wrap;gap:3px;margin-left:4px}
-.found .at{background:var(--c);color:var(--deep);transform:skewX(-14deg);padding:3px 11px;
+#found .line{display:flex;flex-wrap:wrap;gap:3px;margin-left:4px}
+#found .at{background:var(--c);color:var(--deep);transform:skewX(-14deg);padding:3px 11px;
   font-size:14px;line-height:1.4;font-weight:600;white-space:nowrap}
-.found .at>span{display:inline-block;transform:skewX(14deg)}
-.found .at b{font-weight:800}
-.found .place{text-align:right;color:var(--c);
+#found .at>span{display:inline-block;transform:skewX(14deg)}
+#found .at b{font-weight:800}
+#found .place{text-align:right;color:var(--c);
   font:800 62px/.9 "Saira Semi Condensed",Inter,system-ui,sans-serif}
-.found svg{flex:none;width:26px;height:26px;color:var(--kraken)}
-.found .miss .whom>b{white-space:normal;overflow-wrap:anywhere}
+#found svg{flex:none;width:26px;height:26px;color:var(--kraken)}
+#found .miss .whom>b{white-space:normal;overflow-wrap:anywhere}
 .cuts{display:flex;justify-content:center;gap:3px;margin:20px 0 0}
 
 /* LIVE NOW, TUCKED LIKE THE CONSOLE TABS.
@@ -2310,7 +2263,7 @@ p.warn.dead.whole b{color:#ff8e86}
 .alive .cut{flex:none;height:50px;padding:0 24px;font-size:18px;pointer-events:none}
 .alive:hover .cut.gold{background:#ffd069}
 
-@media (prefers-reduced-motion:reduce){ .lv{transition:none} .found a{animation:none} }
+@media (prefers-reduced-motion:reduce){ .lv{transition:none} #found a{animation:none} }
 @media (max-width:960px){
   .door h1{font-size:46px}
   .tiles{grid-template-columns:repeat(3,1fr)}
@@ -2324,14 +2277,14 @@ p.warn.dead.whole b{color:#ff8e86}
   .who-am-i .cut{height:58px;padding:0 18px;margin-left:-12px}
   .cut{height:54px;font-size:18px}
   .cuts{padding:0 7px}
-  .found{padding:0}
-  .found a{gap:12px;padding:14px}
+  #found{padding:0}
+  #found a{gap:12px;padding:14px}
   /* Four positions and a face do not fit a phone. The positions are the answer. */
-  .found img,.found .noav{display:none}
-  .found .whom>b{font-size:17px}
-  .found .place{font-size:44px}
-  .found .at{padding:2px 7px;font-size:12px}
-  .found svg{display:none}
+  #found img,#found .noav{display:none}
+  #found .whom>b{font-size:17px}
+  #found .place{font-size:44px}
+  #found .at{padding:2px 7px;font-size:12px}
+  #found svg{display:none}
   .cuts .cut{flex:1;padding:0 8px}
   .lvstage{height:238px;margin:0 -12px}
   .lv{width:300px;margin-left:-150px}
@@ -2439,20 +2392,6 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
    the same furniture as a hunter — a hero, a cabinet bar, sort tabs, one table
    — and none of its own. A site where every page invents a layout is four
    sites. */
-.ghero{display:flex;align-items:center;gap:18px;margin:4px 0 16px}
-.bigico{width:96px;height:96px;border-radius:12px;flex:0 0 96px;background:var(--edge);
-  object-fit:cover;box-shadow:0 6px 18px rgba(0,0,0,.4)}
-.gh{min-width:0}
-.gh h1{margin:0;font-size:clamp(21px,3.5vw,30px);letter-spacing:-.015em;line-height:1.2}
-.gh h1 .plat-chip{vertical-align:middle;margin-right:9px}
-.gh .sub{margin:5px 0 0;color:var(--soft);font-size:14px;display:flex;align-items:center;
-  gap:9px;flex-wrap:wrap}
-.gh .sub b{color:var(--ink);font-weight:700}
-@media (max-width:520px){
-  .ghero{gap:13px}
-  .bigico{width:66px;height:66px;flex:0 0 66px}
-}
-
 /* The index and any other page with a title but no face. */
 .hero.plain{align-items:flex-start;text-align:left;gap:5px;margin:6px 0 16px}
 .hero.plain .sub{color:var(--soft)}
@@ -2465,343 +2404,465 @@ ul.faqlist li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;
   border:1px solid var(--edge);border-radius:99px;padding:2px 8px;font-weight:600}
 .est.sm{margin-left:7px;padding:1px 6px;font-size:9.5px}
 
-/* THE DEADLINE, FULL WIDTH, ABOVE EVERYTHING.
-   In a table this is an icon, because a table has forty rows and forty
-   sentences is a wall. On the page ABOUT that one game it is a sentence, at the
-   top, before the trophy list — you cannot make an informed decision about a
-   game after you have read its trophy list. Same two states as everywhere:
-   the triangle is a closed door, the clock is an invitation with a deadline. */
-p.warn{display:flex;gap:11px;align-items:flex-start;margin:0 0 16px;padding:11px 14px;
-  border:1px solid var(--edge);border-radius:10px;background:var(--panel);
-  font-size:13.5px;line-height:1.55;color:var(--soft);cursor:auto}
-p.warn .mk{font-size:17px;line-height:1.2;flex:0 0 auto}
-p.warn b{color:var(--ink);font-weight:600}
-p.warn.dead{border-color:rgba(216,171,62,.4)}
-p.warn.clock{border-color:rgba(32,184,153,.4)}
-p.warn.clock.soon{border-color:rgba(240,196,25,.45)}
-
-/* ---- the trophy list ----
-   PS5 CARDS, NOT A TABLE. The console draws a trophy as a wide card with a
-   slight lean and a hairline of dark between each one, and everybody on this
-   server has scrolled thousands of them on a DualSense. A table of the same
-   information is correct and reads like a spreadsheet; the cards read like the
-   thing people already know, and the lean is most of why.
-
-   The skew is on the CARD and unskewed on its contents, which is the only way
-   to get a parallelogram without italicising every word inside it. Three
-   degrees — enough to see, not enough to make the icons look broken. */
-.tlist{list-style:none;margin:0;padding:0 5px;display:flex;flex-direction:column;gap:5px}
-
-/* THE LEAN IS ON A BACKGROUND LAYER, AND THE TEXT NEVER MOVES.
-   The first version skewed the card and un-skewed its contents, which cancels
-   out geometrically and does NOT cancel out for the rasteriser: any transform
-   drops the text into a composited layer at fractional coordinates and turns
-   off subpixel antialiasing, so every description came out soft. It was most
-   visible on the small grey line, which is exactly the text that could least
-   afford it.
-   So the card itself is untransformed and paints nothing. A pseudo-element
-   behind it carries the whole shape — background, border, radius, the metal
-   edge, the earned wash — and only THAT is skewed. Pixels have no glyphs in
-   them, so a skewed rectangle costs nothing. The 5px padding on the list is for
-   the corners the lean pushes outward. */
-.tc{position:relative;isolation:isolate}
-.tc::before{
-  content:"";position:absolute;inset:0;z-index:-1;
-  transform:skewX(-3deg);border-radius:5px;
-  background:var(--panel);
-  border:1px solid var(--edge);
-  border-left:4px solid var(--rule);
-}
-.tcin{display:flex;align-items:center;gap:14px;padding:11px 20px 11px 16px;
-  position:relative}
-
-/* HOVER, BUT NOT A CURSOR.
-   A card is not a link and nothing happens when you click it, so it must not
-   grow a pointer or lift like a button — that promises something the page
-   cannot deliver. What it does is brighten its own edge and rise a hair, which
-   is enough to say "this is the row your eye is on" while scrolling a hundred
-   and thirty-six of them.
-
-   The scale is on the SKEWED BACKGROUND LAYER, never on the card, because the
-   card contains text and the whole reason that layer exists is that a transform
-   over glyphs turns the antialiasing to mush. 1.006 on a 70px row is under half
-   a pixel of movement — felt rather than seen, which is the right size for
-   something that happens forty times on the way down a page.
-
-   Only where a mouse actually exists. The hover:hover query keeps it off
-   phones, where
-   :hover sticks after a tap and would leave a random card lit for good. */
-@media (hover: hover) {
-  .tc::before{transition:border-color .14s ease,transform .14s ease,filter .14s ease}
-  .tc:hover::before{
-    transform:skewX(-3deg) scale(1.006);
-    border-color:var(--faint);
-    filter:brightness(1.14);
-  }
-  /* An earned card is already carrying a metal wash, so brightness alone barely
-     registers on it. It gets the same lift with a lighter touch on the colour. */
-  .tc.got:hover::before{filter:brightness(1.1);border-color:rgba(255,255,255,.3)}
-  /* A faded row brightens back toward full as you pass over it, so you can read
-     one you have not earned without turning the whole list back on. */
-  .tlist.viewing .tc:not(.got){transition:opacity .14s ease}
-  .tlist.viewing .tc:not(.got):hover{opacity:.9}
-}
-@media (prefers-reduced-motion:reduce){
-  .tc::before{transition:none}
-  .tc:hover::before{transform:skewX(-3deg)}
-}
-
-/* The metal. Same vocabulary as the accent strip on every table: colour means
-   which trophy, never how far along. */
-.tc.m-p::before{border-left-color:#4a9eff}
-.tc.m-g::before{border-left-color:#f0c419}
-.tc.m-s::before{border-left-color:#c9ccd1}
-.tc.m-b::before{border-left-color:#e08a4a}
-
-.tic{width:52px;height:52px;flex:0 0 52px;border-radius:8px;display:block;
-  background:var(--edge);object-fit:cover}
-span.tic{display:flex;align-items:center;justify-content:center}
-span.tic svg{width:26px;height:26px}
-.tcb{min-width:0;flex:1 1 auto}
-.tcb .tname{display:block;font-weight:700;font-size:15px;color:var(--soft)}
-.tcb .tdet{display:block;font-size:12.5px;color:var(--faint);margin-top:2px;
-  line-height:1.45;max-width:70ch}
-
-/* A HEADER, because the table had one and the cards do not.
-   "28 / 30" with nothing above it is a riddle. Three words once, at the top,
-   answer it for the whole page — and the widths and gaps are the same numbers
-   as .tcr below, so the labels sit over their own columns. */
-/* ABOVE THE FOLDERS, NOT INSIDE THE FIRST ONE.
-   It used to ride under the base game's heading, which read well until you
-   folded the base game away — and then the labels went with it, leaving every
-   DLC's numbers unexplained. A header that disappears when you close the one
-   section that happens to contain it is not a header. */
-.tlhead{display:flex;justify-content:flex-end;gap:22px;padding:0 20px 6px 0;
-  font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);
-  font-weight:700}
-.tlhead span{text-align:right}
-.tlhead .h-rare{min-width:82px}
-.tlhead .h-local{min-width:64px}
-.tlhead .h-pts{min-width:52px}
-@media (max-width:720px){ .tlhead{display:none} }
-
-/* BRIGHTNESS, NOT HUE, and this replaces a pink.
-   The first version ramped through pink, purple and blue. Nobody could say what
-   pink meant, because it meant nothing — PlayStation has no colour language for
-   rarity, so the ramp was inventing one and then not printing the legend. The
-   word beside the number IS the legend, and it was already there.
-   Now the only encoding is weight and brightness: the rarer it is, the more it
-   stands out, on the same three-step text hierarchy as the rest of the site.
-   Nothing to look up, and it still scans down the column. */
-.rb{display:block;font-weight:600;font-variant-numeric:tabular-nums;color:var(--soft)}
-/* THE RAMP IS NARROWER THAN IT WAS, and that is a whole-page problem rather
-   than a per-row one.
-   Pure white at weight 800 for ultra rare against --faint at 500 for common is
-   a huge spread, and rarity is not evenly spread across a game: a DLC pack is
-   often ALL ultra rares and a base game is mostly commons. So the two rendered
-   as two different designs — the pack glowing white, the base game looking
-   switched off underneath it — when the only real difference was which
-   trophies happened to be in which group.
-   Compressed to --ink at the top and --soft at the bottom, the order still
-   reads down a column and no group of trophies can make its neighbour look
-   broken. */
-.rb.ur{color:var(--ink);font-weight:800}
-.rb.vr{color:var(--ink);font-weight:700}
-.rb.r{color:var(--ink);font-weight:600}
-.rb.u{color:var(--soft);font-weight:600}
-.rb.c{color:var(--soft);font-weight:500}
-.rb.none{color:var(--faint);font-weight:500}
-.rl{display:block;font-size:11px;color:var(--faint);margin-top:3px;letter-spacing:.02em}
-.tc.got .rb.none{color:var(--soft)}
-
-/* The rarity, the local count and the points, right-aligned in fixed columns so
-   the eye can run straight down them the way it could in the table. */
-.tcr{display:flex;align-items:center;gap:22px;flex:0 0 auto;text-align:right}
-.tcr .rare{min-width:82px}
-/* NO BAR HERE ANY MORE. There was a progress bar under this count and it was
-   answering a question nobody asked: it filled with how many OTHER people had
-   the trophy, so your own finished trophy sat under a half-empty bar. The
-   fraction says the same thing and cannot be misread as your progress. */
-.tcr .local{min-width:64px;font-variant-numeric:tabular-nums;font-weight:600;
-  color:var(--soft)}
-.tcr .local .of-max{font-weight:400}
-.tcr .lcap{display:block;font-size:11px;color:var(--faint);margin-top:3px}
-.tcr .tpts{min-width:52px;font-weight:700;font-variant-numeric:tabular-nums;
-  font-size:16px;color:var(--soft)}
-
-/* EARNED. On the console an earned trophy is lit and an unearned one is not,
-   and that difference does more work than any label. The wash is the metal,
-   fading out to the right so the text stays readable over it. */
-.tc.got::before{border-color:rgba(255,255,255,.14);background:#16252a}
-.tc.got .tcb .tname{color:#fff}
-.tc.got .tcb .tdet{color:var(--soft)}
-.tc.got .tpts,.tc.got .local{color:var(--ink)}
-/* The four are NOT the same strength, because the four colours are not equally
-   loud on a dark ground. Silver at the same opacity as bronze reads brighter
-   than gold, which would make the cheapest trophies the most eye-catching thing
-   on the page — so silver is pulled well down and the rest are trimmed until a
-   screen full of earned bronzes stops looking like one brown block. */
-.tc.got.m-p::before{background:linear-gradient(100deg,rgba(74,158,255,.26),rgba(74,158,255,.04) 55%,transparent)}
-.tc.got.m-g::before{background:linear-gradient(100deg,rgba(240,196,25,.24),rgba(240,196,25,.04) 55%,transparent)}
-.tc.got.m-s::before{background:linear-gradient(100deg,rgba(201,204,209,.14),rgba(201,204,209,.03) 55%,transparent)}
-.tc.got.m-b::before{background:linear-gradient(100deg,rgba(224,138,74,.22),rgba(224,138,74,.04) 55%,transparent)}
-/* A green edge on the right, because on a phone the wash is the first thing a
-   dim screen loses. On the same skewed layer, so it leans with the card. */
-.tc.got::before{border-right:4px solid var(--up)}
-
-/* Only dim the unearned ones when somebody's trophies are actually being shown.
-   With no viewer set, nothing here is "not done" — it is just a trophy list,
-   and half-fading all of it would be a lie about a page nobody is signed in to. */
-.tlist.viewing .tc:not(.got){opacity:.62}
-
-/* WHOSE LIST THIS IS, AS A PERSON RATHER THAN A SETTING.
-   This was a sentence with a button on the end reading "Turn off", and the
-   honest verdict on that was that you could not tell what it turned off. A verb
-   with no object is not a label.
-   So the state is drawn as the person it is about: their face, their name, how
-   far they have got, and an ✕. An ✕ on a chip reads as "remove this" to
-   everybody who has ever closed a browser tab, and it needs no verb at all. */
-.viewbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;
-  font-size:12.5px;color:var(--faint)}
-.whochip{display:inline-flex;align-items:center;gap:8px;
-  padding:4px 5px 4px 5px;border:1px solid var(--edge);border-radius:99px;
-  background:var(--panel);color:var(--soft);font-size:13px}
-.whochip .av{width:24px;height:24px;flex:0 0 24px}
-.whochip b{color:var(--ink);font-weight:600}
-.whochip .pc{color:var(--faint);font-variant-numeric:tabular-nums}
-/* The ✕ is a real link with a real hit area — 26px square, which is the
-   smallest thing a thumb can reliably hit. */
-.whochip .x{display:inline-flex;align-items:center;justify-content:center;
-  width:26px;height:26px;border-radius:50%;color:var(--faint);text-decoration:none;
-  font-size:15px;line-height:1;flex:0 0 26px}
-.whochip .x:hover{background:rgba(255,255,255,.09);color:var(--ink)}
-.viewbar .why{color:var(--faint)}
-@media (max-width:520px){ .viewbar .why{flex:1 1 100%} }
-.viewbar a:hover{text-decoration:underline}
-.vchip{font-size:11.5px;color:var(--faint);border:1px solid var(--edge);border-radius:99px;
-  padding:2px 10px;text-decoration:none;white-space:nowrap}
-.vchip:hover{color:var(--kraken);border-color:var(--kraken)}
-.vchip.on{color:var(--deep);background:var(--kraken);border-color:var(--kraken);font-weight:600}
-
-/* ---- packs, as folders ----
-   A <details>, so this is HTML doing the work and not a script. It opens on a
-   tap, on a click and from a keyboard, it survives JavaScript being off, and
-   the browser's own find-in-page can open a closed one to show a match — none
-   of which is true of a div with a click handler.
-
-   The base game is open and the DLC is closed. Minecraft is a hundred and
-   thirty-six trophies across nine groups: all-open is four screens of
-   scrolling, all-closed makes a game with one small DLC cost two clicks to see
-   anything, and this is the version that is right for both. */
-.pack{margin:9px 0 0}
-.pack:first-of-type{margin-top:0}
-.pack[open]{margin-bottom:4px}
-/* THE PACK NAME IS A PROPER NOUN, SO IT IS NOT SHOUTED.
-   This row was styled as a section label — 12px, wide letter-spacing, all caps
-   — back when the only things it could say were "BASE GAME" and "DLC 1". Then
-   PSN's real names arrived and it started rendering GRAND THEFT AUTO ONLINE:
-   THE DOOMSDAY HEIST, which is a title in a shouting voice and eats the row.
-   Titles get sentence case at a readable size; only the count beside it keeps
-   the small-label treatment, because that IS a label. */
-.tgroup{
-  display:flex;align-items:center;gap:12px;padding:10px 14px 10px 12px;
-  border:1px solid var(--edge);border-radius:8px;background:var(--panel);
-  cursor:pointer;list-style:none;user-select:none;
-  font-size:14.5px;color:var(--soft);font-weight:700;letter-spacing:-.005em;
-}
-.tgroup::-webkit-details-marker{display:none}
-.tgroup:hover{border-color:var(--faint);color:var(--ink)}
-.pack[open] > .tgroup{border-bottom-left-radius:0;border-bottom-right-radius:0}
-/* Our own arrow, because the native one cannot be positioned and looks like a
-   different operating system on every browser. */
-.tgroup .caret{
-  flex:0 0 auto;color:var(--faint);font-size:10px;line-height:1;
-  transition:transform .16s ease;transform:rotate(0deg);
-}
-.pack[open] > .tgroup .caret{transform:rotate(90deg)}
-.tgroup img{width:26px;height:26px;border-radius:5px;flex:0 0 26px;object-fit:cover}
-.tgroup .gname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
-  white-space:nowrap}
-/* The reason to open it. Points first, because "is this pack worth my evening"
-   is the question, and a trophy count has never answered it. */
-.tgroup .gmeta{font-weight:500;color:var(--faint);font-size:11px;white-space:nowrap;
-  letter-spacing:.07em;text-transform:uppercase}
-.tgroup .gmeta b{letter-spacing:0}
-.tgroup .gmeta b{color:var(--soft);font-weight:700;font-variant-numeric:tabular-nums;
-  font-size:12.5px;letter-spacing:0}
-
-/* DONE. Only ever shown when somebody's trophies are lit up — with nobody
-   selected there is no such thing as finished, and a green bar claiming there
-   is would be the site inventing a fact. */
-.pack.done > .tgroup{border-color:rgba(46,204,113,.45);color:var(--up)}
-.pack.done > .tgroup .gmeta,.pack.done > .tgroup .gmeta b{color:var(--up)}
-.pack.done > .tgroup .caret{color:var(--up)}
-.tick{font-size:13px;line-height:1}
-.pack .tlist{padding-top:9px}
-@media (prefers-reduced-motion:reduce){ .tgroup .caret{transition:none} }
-
 .crumb{margin:0 0 12px;font-size:13px}
 .crumb a{color:var(--faint);text-decoration:none}
 .crumb a:hover{color:var(--kraken)}
 
-@media (max-width:720px){
-  /* The skew goes on a phone. A parallelogram costs horizontal room on both
-     sides, and there is none — the flourish is not worth clipping a name.
+/* ---- the games section ----
+   The list and the page for one game, approved as mock-ups on 31 December.
+   Same furniture as the boards: slashed boxes, chunky headings, dark gaps, and
+   nothing that leans ever has an outline. The lean on a ROW is drawn by a box
+   behind it, so the words are never skewed and stay sharp.
 
-     A GRID, NOT A WRAPPED FLEX ROW. Letting the flex line wrap put the icon
-     alone on the first line with forty pixels of nothing beside it, because a
-     flex item that is told to take the full width takes it. Two columns with
-     the icon spanning both rows keeps the name next to its own trophy — the
-     same shape the feed lists on the front page already use. */
-  .tc::before{transform:none}
-  .tcin{display:grid;grid-template-columns:auto 1fr;
-    column-gap:12px;row-gap:9px;align-items:start;padding:11px 13px}
-  .tic{grid-row:1 / span 2;width:42px;height:42px;flex:0 0 42px}
-  .tcb{min-width:0;grid-column:2}
-  .tcr{grid-column:2;justify-content:space-between;gap:10px;text-align:left;
-    align-items:flex-end}
-  .tcr .rare,.tcr .local,.tcr .tpts{min-width:0}
-  .tcr .tpts{text-align:right}
+   Three colours mean something and they mean it in both places: gold is "some
+   of it is gone", red is "all of it is gone, or going this month", teal is
+   "done". Everything starts with g so none of it can land on another page. */
+.gh1,.gh2,.gtab,.gopt,.gchip,.gbig,.gban .cap,.gsoon .left,.gcup,.gfacts b,.game .pts,.gname{
+  font-family:"Saira Semi Condensed",Inter,system-ui,sans-serif}
+.gh1{margin:0;font-size:64px;line-height:1;font-weight:800;text-transform:uppercase}
+.gh2{margin:0 0 14px;font-size:26px;line-height:1.1;font-weight:800;text-transform:uppercase}
+.gtop{display:flex;align-items:center;gap:20px 40px;margin:6px 0 36px}
+.gtop .who-am-i{flex:1;min-width:0;max-width:760px;margin:0 0 0 auto}
+.gfound{margin:-18px 0 26px;color:var(--soft);font-size:15px}
+.gfound b{color:var(--ink)}
+.gfound a,.gmore{color:var(--kraken);font-weight:600;text-decoration:none}
+.gfound a:hover,.gmore:hover{text-decoration:underline}
+
+/* a slashed label sitting on a cover or beside a name */
+.gchip{flex:none;display:inline-flex;align-items:center;height:28px;padding:0 13px;margin-left:4px;
+  transform:skewX(-14deg);font-size:14px;font-weight:700;line-height:1;letter-spacing:.03em;
+  text-transform:uppercase;white-space:nowrap;background:#8e3f3c;color:#fff}
+.gchip>span{transform:skewX(14deg)}
+.gchip i{font-style:normal}
+.gchip.hot,.gchip.all{background:#e5342c}
+.gchip.some{background:#f0b93a;color:#1c1504}
+.gchip.full{background:var(--kraken);color:var(--deep)}
+.gtag{flex:none;padding:3px 7px;background:#223f45;color:#cfe0e1;font-size:12px;line-height:1.2;
+  font-weight:700;white-space:nowrap}
+.gtag i{display:none;font-style:normal}
+
+/* closing soon */
+.gsoonhead{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.gsoonhead .gmore{font-size:14px}
+.gsoon{list-style:none;margin:0 0 44px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.gsoon a{display:block;color:var(--ink);text-decoration:none}
+.gsoon .im{position:relative;display:block;overflow:hidden;background:var(--panel)}
+.gsoon .im,.gsoon img{width:100%;aspect-ratio:16/9}
+.gsoon img{display:block;height:auto;object-fit:cover}
+.gsoon .left{position:absolute;left:-14px;bottom:0;height:44px;padding:0 20px 0 28px;display:flex;
+  align-items:center;transform:skewX(-14deg);background:#8e3f3c;color:#fff;font-size:23px;line-height:1;
+  font-weight:800;text-transform:uppercase;box-shadow:3px 0 0 var(--ground),0 -3px 0 var(--ground)}
+.gsoon .left.hot{background:#e5342c}
+.gsoon .left>span{transform:skewX(14deg)}
+.gsoon .nm{display:flex;align-items:center;gap:9px;margin-top:10px;font-size:16px;font-weight:600}
+.gsoon .nm b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gsoon small{display:block;margin-top:3px;font-size:14px;color:#a9bcc0}
+.gsoon a:hover b{color:var(--kraken)}
+
+/* the consoles, the sorts and the switches */
+.gstrip{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;
+  overflow:hidden;margin:0 0 26px;padding:0 7px 0 0;scroll-margin-top:14px}
+.ggrp{display:flex;align-items:center;gap:3px}
+.gopts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+.gtab,.gopt{display:flex;align-items:center;justify-content:center;flex:none;height:47px;
+  transform:skewX(-14deg);border:0;margin:0;padding:0;cursor:pointer;text-decoration:none;white-space:nowrap;
+  background:#1b3136;color:#c3d2d4;font-size:17px;line-height:1;font-weight:700;letter-spacing:.04em;
+  text-transform:uppercase;user-select:none}
+.gtab{width:78px}
+.gopt{padding:0 20px;font-size:16px;background:#16282c}
+.gtab>span,.gopt>span{display:inline-flex;align-items:center;gap:8px;transform:skewX(14deg)}
+.gopt svg{flex:none}
+.gtab:hover,.gopt:hover{background:#28484e;color:#fff}
+.gopt.on{background:#2f545b;color:#fff}
+.gtab.on{width:150px;height:64px;font-size:22px;background:var(--kraken);color:var(--deep)}
+.gtab:focus-visible,.gopt:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+.gtab:first-child{margin-left:-20px;padding-left:20px;box-sizing:content-box}
+.gopt.apart{margin-left:14px}
+
+/* THE LIST. One set of markup drawn two ways: a slanted row, or a cover when the
+   page wears gcovers. The switch only swaps that class, so it costs nothing. */
+.games2{list-style:none;margin:0;padding:0 9px;display:flex;flex-direction:column;gap:5px}
+.game,.ghead{display:grid;align-items:center;column-gap:18px;padding-right:32px;
+  grid-template-columns:150px minmax(0,1fr) 192px 40px 46px 92px 116px}
+.game{position:relative;isolation:isolate;height:74px;--bar:#14252a;--lit:#1d353a}
+.game::before{content:"";position:absolute;z-index:-1;inset:0 0 0 153px;background:var(--bar);transform:skewX(-14deg)}
+.game:hover::before{background:var(--lit)}
+.game.some{--bar:#2d2716;--lit:#3a321c}
+.game.all{--bar:#481c1d;--lit:#5a2425}
+.ghead{margin:0 9px;padding-bottom:9px;font-size:12px;color:#8fa5aa;text-align:right}
+.ghead span:nth-child(2),.ghead span:nth-child(3){text-align:left}
+.ghead span:nth-child(2){padding-left:11px}
+.game .cv{align-self:stretch;overflow:hidden;transform:skewX(-14deg);background:#1b3136}
+.game .cv img{display:block;width:calc(100% + 24px);height:100%;margin-left:-12px;object-fit:cover;transform:skewX(14deg)}
+.game.all .cv img{filter:grayscale(1) brightness(.62)}
+.game .ti{display:flex;align-items:center;gap:12px;min-width:0;padding-left:11px}
+.game .ti a{font-size:20px;line-height:1.3;font-weight:600;color:var(--ink);text-decoration:none;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.game .ti a::after{content:"";position:absolute;inset:0}
+.game .ti a:focus-visible{outline:0}
+.game .ti a:focus-visible::after{outline:3px solid var(--kraken)}
+.game .num{text-align:right;font-size:17px;font-variant-numeric:tabular-nums}
+.game .fin i,.game .dlc i{display:none;font-style:normal}
+.of-all{color:#a9bcc0}
+.game .zero{color:#6f868c}
+.game .pts{text-align:right;font-size:28px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.game .pts small{font-family:Inter,system-ui,sans-serif;font-size:12px;font-weight:600;color:#a9bcc0}
+.game .pts .p{display:none}
+.game .pts .est,.gbig .est{border:0;padding:0;color:var(--brass)}
+.game .pts .est{margin:0 7px 0 0;font-size:11px}
+.game.all .num,.game.all .pts{color:#d3aaa7}
+.gcups{display:grid;grid-template-columns:42px 51px 51px 48px;font-size:15px;line-height:1;font-weight:700;
+  font-variant-numeric:tabular-nums}
+.gcups.close{display:flex;gap:16px}
+.gcups span{display:flex;align-items:center;gap:5px}
+.gcups svg{width:16px;height:16px;flex:none}
+.gcups .p{color:#5fc0f0}.gcups .g{color:#f0c419}.gcups .s{color:#c6c9cc}.gcups .b{color:#ec9156}
+.gcups .none{color:#6f868c}
+.gnone{margin:0;padding:34px 9px;color:#a9bcc0;font-size:16px}
+.gnone a{color:var(--kraken)}
+
+@media (min-width:641px){
+  .gcovers .games2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px 18px;padding:0}
 }
+.gcovers .ghead,.gcovers .game .gcups,.gcovers .game .tot{display:none}
+.gcovers .game{height:auto;padding:0;gap:0 10px;align-items:start;align-content:start;grid-template-columns:minmax(0,1fr) auto}
+.gcovers .game::before{inset:0;transform:none;display:none}
+.gcovers .game.some,.gcovers .game.all{padding-bottom:13px}
+.gcovers .game.some::before,.gcovers .game.all::before{display:block}
+.gcovers .game .cv{grid-area:1/1/2/3;transform:none;aspect-ratio:16/9}
+.gcovers .game .cv img{width:100%;margin:0;transform:none}
+.gcovers .game .ti{grid-area:2/1/3/3;margin-top:11px;gap:9px;padding:0}
+.gcovers .game .ti a{font-size:17px}
+.gcovers .game .fin{grid-area:3/1;margin-top:5px;text-align:left;font-size:14px;color:#a9bcc0}
+.gcovers .game .fin b{color:var(--ink)}
+.gcovers .game .fin i{display:inline}
+.gcovers .game .fin .sl,.gcovers .game .fin .ph{display:none}
+.gcovers .game .fin .of-all{color:inherit}
+.gcovers .game .dlc{grid-area:3/2;margin-top:5px;font-size:14px;font-weight:700;color:#cfe0e1}
+.gcovers .game .dlc i{display:inline}
+.gcovers .game .dlc.zero{display:none}
+.gcovers .game .pts{margin:0 0 -1px;grid-area:1/1/2/3;align-self:end;justify-self:end;height:46px;display:flex;align-items:center;
+  padding:0 14px 0 26px;font-size:26px;background:var(--ground);clip-path:polygon(12px 0,100% 0,100% 100%,0 100%)}
+.gcovers .game.some .pts,.gcovers .game.all .pts{background:var(--bar)}
+.gcovers .game.some:hover .pts,.gcovers .game.all:hover .pts{background:var(--lit)}
+.gcovers .game .pts .p{display:inline;margin-left:5px;font-size:14px}
+.gcovers .game.some .ti,.gcovers .game.all .ti,.gcovers .game.some .fin,.gcovers .game.all .fin{padding-left:13px}
+.gcovers .game.some .ti,.gcovers .game.all .ti,.gcovers .game.some .dlc,.gcovers .game.all .dlc{padding-right:13px}
+.gcovers .game .gchip{position:absolute;left:0;top:0;height:36px;margin:0;padding:0 24px 0 16px;font-size:17px;
+  transform:none;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+.gcovers .game .gchip>span{transform:none}
+.gcovers .game .gchip.some,.gcovers .game .gchip.all{right:0;height:40px;padding:0;justify-content:center;
+  font-size:20px;font-weight:800;clip-path:none}
+.game .gchip .w{display:none}
+.gcovers .game .gchip .w{display:inline}
 
-/* ---- secret trophies ----
-   BLURRED, NOT WITHHELD. The text is in the HTML, exactly as it is on every
-   other trophy site, because a reveal that costs a round trip is a reveal
-   nobody clicks. What the blur buys is not secrecy from somebody determined —
-   it is that you cannot be spoiled BY ACCIDENT while scrolling a game you have
-   not played, which is the whole of the actual risk.
+.gfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;
+  margin:26px 0 0;padding:0 9px;font-size:14px;color:#a9bcc0}
+.gfoot a{color:var(--kraken)}
+.gfoot .pager{margin:0}
+.gfoot .pager .of{display:none}
+.gfoot .pnums{gap:0;flex-wrap:nowrap}
+.gfoot .pnums .pn,.gfoot .pnums .pv,.gfoot .jump button{border:0;border-radius:0;height:44px;color:#c3d2d4;
+  font:700 17px/1 "Saira Semi Condensed",Inter,sans-serif;text-transform:uppercase;letter-spacing:.04em;
+  background:#16282c;clip-path:polygon(11px 0,100% 0,calc(100% - 11px) 100%,0 100%)}
+.gfoot .pnums .pn,.gfoot .pnums .pv{min-width:62px;padding:0 14px;margin-left:-8px;text-decoration:none}
+.gfoot .pnums a:hover,.gfoot .pnums a:focus-visible,.gfoot .jump button:hover,.gfoot .jump button:focus-visible{background:#28484e;color:#fff}
+.gfoot .pnums .pn.on{background:var(--kraken);color:var(--deep)}
+.gfoot .pnums .gap{padding:0 14px 0 6px}
+.gfoot .pv[rel=next]{font-size:0;min-width:100px}
+.gfoot .pv[rel=next]::after{content:"Next";font-size:17px}
+.gfoot .jump input{height:44px;border:0;border-radius:0;background:var(--ink);color:var(--ground);font-weight:600}
+.gfoot .jump button{padding:0 20px}
 
-   A checkbox and a sibling selector: no JavaScript, works on a phone, and it is
-   one control for the page instead of a button on every row. The input is
-   off-screen rather than display:none, because a hidden input cannot be
-   focused and the label would stop working from a keyboard. */
+/* ---- one game ---- */
+.ghero{display:flex;align-items:stretch;gap:0 40px;margin:0 0 34px 33px}
+.bigico{flex:none;width:440px;height:248px;overflow:hidden;transform:skewX(-14deg);background:#14252a}
+.bigico img{display:block;width:calc(100% + 72px);height:100%;margin-left:-36px;object-fit:cover;transform:skewX(14deg)}
+.ghero.all .bigico img{filter:grayscale(1) brightness(.62)}
+.ghero .gh{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.ghero .gh1{font-size:clamp(38px,4.4vw,54px);margin:10px 0 18px;overflow-wrap:anywhere;text-wrap:balance}
+.gbig{display:flex;flex-wrap:wrap;align-items:baseline;gap:12px;margin:0;font-size:72px;line-height:.8;font-weight:800;color:#2ccbaa}
+.gbig small{font:600 18px/1 Inter,system-ui,sans-serif;color:#a9bcc0}
+.gbig .est{font-size:14px;letter-spacing:.05em}
+.ghero.all .gbig{color:#a9bcc0}
+.gcupbar{display:flex;flex-wrap:wrap;gap:3px;margin-top:26px;padding:0 6px}
+.gcup{height:44px;padding:0 18px;display:flex;align-items:center;transform:skewX(-14deg);color:#0a1214;
+  font-size:22px;line-height:1;font-weight:800;background:#e07b39}
+.gcup.p{background:#5fc0f0}.gcup.g{background:#f0c419}.gcup.s{background:#b9bbbe}
+.gcup>span{display:flex;align-items:center;gap:8px;transform:skewX(14deg)}
+.gcup svg{width:20px;height:20px}
+
+.gban{display:flex;gap:3px;min-height:92px;margin:0 11px 24px;position:relative;isolation:isolate}
+.gban .cap{flex:none;width:250px;display:flex;align-items:center;justify-content:center;text-align:center;
+  transform:skewX(-14deg);background:#f0b93a;color:#1c1504;font-size:27px;line-height:1.05;font-weight:800;text-transform:uppercase}
+.gban .cap>span{transform:skewX(14deg)}
+.gban::before{content:"";position:absolute;z-index:-1;inset:0 0 0 253px;transform:skewX(-14deg);background:#2d2716}
+.gban .say{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:5px;padding:14px 40px 14px 30px}
+.gban b{font-size:19px;line-height:1.3}
+.gban p{margin:0;font-size:15px;line-height:1.45;color:#d8d2c0;overflow-wrap:anywhere}
+.gban.clock .cap{background:#8e3f3c;color:#fff}
+.gban.whole .cap,.gban.soon .cap{background:#e5342c;color:#fff}
+.gban.whole::before,.gban.clock::before{background:#481c1d}
+.gban.whole p,.gban.clock p{color:#e6c9c7}
+
+.gfacts{display:flex;gap:3px;margin:0 11px 36px}
+.gfacts div{flex:1;height:84px;transform:skewX(-14deg);background:#14252a;display:flex;align-items:center;justify-content:center}
+.gfacts div>span{transform:skewX(14deg);display:flex;align-items:baseline;gap:10px;font-size:15px;color:#a9bcc0}
+.gfacts b{font-size:38px;line-height:1;font-weight:800;color:var(--ink)}
+.gfacts em{font-style:normal;color:#2ccbaa}
+
+.gcmp{display:flex;min-width:0}
+.gcmp input{width:210px;min-width:0;height:47px;padding:0 26px 0 14px;border:0;border-radius:0;
+  background:var(--ink);color:var(--ground);font:600 15px/1 Inter,system-ui,sans-serif}
+.gcmp .fillin input{width:100%}
+.gcmp .fillin{width:210px}
+.gcmp .rest{color:#73868a}
+.gcmp input::placeholder{color:#51666b;opacity:1}
+.gcmp input:focus-visible{outline:3px solid var(--kraken);outline-offset:-3px}
+.gcmp .cut{height:47px;padding:0 20px;margin:0 0 0 -10px;font-size:17px;box-shadow:-4px 0 0 var(--ground)}
+.gsay{margin:-10px 0 22px;font-size:15px;color:var(--soft)}
+.gsay b{color:var(--ink)}
+
+/* A checkbox and a sibling selector, so the reveal and the gone filter work with
+   no script. Off-screen rather than display:none, or a keyboard cannot reach it.
+   Both inputs sit directly beside the packs, because that is all a sibling
+   selector can see. */
 .spoilbox{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
-/* Sized to sit in the tab row without being mistaken for a sort — it is the odd
-   one out in that row and it should look it, so it keeps the panel background
-   the tabs do not have. */
-.spoillabel{display:inline-flex;align-items:center;gap:8px;cursor:pointer;
-  color:var(--soft);font-size:13px;border:1px solid var(--edge);border-radius:99px;
-  padding:6px 14px;background:var(--panel);user-select:none;margin-left:auto}
-@media (max-width:640px){ .spoillabel{margin-left:0} }
-.spoillabel::before{content:"\\2609";font-size:14px;line-height:1;color:var(--faint)}
-.spoillabel:hover{color:var(--ink);border-color:var(--faint)}
-.spoilbox:focus-visible + .tabs .spoillabel{outline:2px solid var(--kraken);outline-offset:2px}
-.spoilbox:checked + .tabs .spoillabel{color:var(--kraken);border-color:var(--kraken)}
-.spoilbox:checked + .tabs .spoillabel::before{content:"\\25C9";color:var(--kraken)}
+#spoilers:focus-visible~.gstrip .spoillabel,#goneonly:focus-visible~.gstrip .gonelabel{outline:3px solid #fff;outline-offset:-5px}
+#spoilers:checked~.gstrip .spoillabel,#goneonly:checked~.gstrip .gonelabel{background:#2f545b;color:#fff}
+.spoillabel .off,#spoilers:checked~.gstrip .spoillabel .show{display:none}
+#spoilers:checked~.gstrip .spoillabel .off{display:inline}
+#goneonly:checked~.tlist .tc:not(.dead),#goneonly:checked~.pack .tc:not(.dead),
+#goneonly:checked~.pack:not(:has(.tc.dead)){display:none}
+/* HIDDEN UNTIL ASKED FOR. The words are in the page, because a reveal that costs a
+   trip to the server is one nobody clicks. What it stops is being spoiled by
+   accident on the way past. */
+.secret .spoil,.secret .tic img{display:none}
+#spoilers:checked~.tlist .secret .spoil,#spoilers:checked~.pack .secret .spoil,
+#spoilers:checked~.tlist .secret .tic img,#spoilers:checked~.pack .secret .tic img{display:block}
+#spoilers:checked~.tlist .secret .veil,#spoilers:checked~.pack .secret .veil{display:none}
 
-.secret .spoil{filter:blur(5px);opacity:.75;transition:filter .18s ease,opacity .18s ease}
-/* The row keeps its shape while blurred — the text is still there, just
-   unreadable — so revealing does not reflow the table under the reader's
-   thumb. */
-/* The sibling combinator reaches every later sibling, and the packs are siblings of the input, so
-   this unblurs a secret inside a folder whether the folder is open or shut. */
-.spoilbox:checked ~ .tlist .secret .spoil,
-.spoilbox:checked ~ .pack .secret .spoil,
-.spoilbox:checked ~ .tablewrap .secret .spoil{filter:none;opacity:1}
-.secretmark{display:inline-block;margin-top:5px;font-size:10px;letter-spacing:.08em;
-  text-transform:uppercase;color:var(--brass);border:1px solid var(--edge);
-  border-radius:99px;padding:2px 8px}
-@media (prefers-reduced-motion:reduce){ .secret .spoil{transition:none} }
+/* the sections */
+.tlhead,.tgroup{display:grid;align-items:center;column-gap:24px;margin:0 9px;padding-right:32px;
+  grid-template-columns:62px minmax(0,1fr) auto 64px 100px}
+.tlhead{padding-bottom:9px;font-size:12px;color:#8fa5aa;text-align:right}
+.tlhead span:nth-child(2){text-align:left}
+.pack{margin:0 0 5px}
+.pack[open]{margin-bottom:10px}
+.pack.done{color:inherit;font-weight:inherit}
+.tgroup{position:relative;isolation:isolate;height:66px;cursor:pointer;list-style:none;user-select:none}
+.tgroup::-webkit-details-marker{display:none}
+.tgroup::before{content:"";position:absolute;z-index:-1;inset:0 0 0 65px;transform:skewX(-14deg);background:#223f45}
+.tgroup:hover::before{background:#2b4d54}
+.tgroup:focus-visible{outline:3px solid var(--kraken);outline-offset:2px}
+.tgroup .caret{align-self:stretch;display:flex;align-items:center;justify-content:center;transform:skewX(-14deg);
+  background:#2f545b;color:var(--ink)}
+.tgroup .caret svg{width:18px;height:18px;transform:skewX(14deg)}
+.pack[open]>.tgroup .caret{background:var(--kraken);color:var(--deep)}
+.pack[open]>.tgroup .caret svg{transform:skewX(14deg) rotate(90deg)}
+.gname{display:flex;align-items:center;gap:12px;min-width:0;font-size:25px;line-height:1.05;font-weight:800;text-transform:uppercase}
+.gname b{font-weight:800;min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tgroup .gtot{text-align:right;font-size:17px;font-variant-numeric:tabular-nums}
+.tgroup .gtot em{font-style:normal;color:#2ccbaa}
+.tgroup .gpts,.tc .tpts,.owner .pts{text-align:right;font:800 28px/1 "Saira Semi Condensed",Inter,sans-serif;
+  font-variant-numeric:tabular-nums}
+.pack .tlist{padding-top:5px}
+
+/* THE TROPHIES. The metal is a slim edge. A full block of it behind the picture
+   was mocked up and Martin was not sure of it. */
+.tlist{list-style:none;margin:0;padding:0 9px;display:flex;flex-direction:column;gap:5px}
+.tc{position:relative;isolation:isolate;display:grid;align-items:center;column-gap:18px;min-height:76px;
+  padding:10px 32px 10px 41px;grid-template-columns:56px minmax(0,1fr) 120px 110px 100px;--metal:#e07b39;--bar:#14252a}
+.tc.m-p{--metal:#5fc0f0}.tc.m-g{--metal:#f0c419}.tc.m-s{--metal:#b9bbbe}
+.tc::before,.tc::after{content:"";position:absolute;z-index:-2;top:0;bottom:0;transform:skewX(-14deg)}
+.tc::before{left:19px;right:0;background:var(--bar)}
+.tc::after{left:0;width:16px;background:var(--metal)}
+.tc.dead{--bar:#2d2716}
+.tic{width:56px;height:56px;display:flex;align-items:center;justify-content:center;background:#0e191c;color:var(--metal)}
+.tic img{display:block;width:100%;height:100%;object-fit:cover}
+.tic svg{width:30px;height:30px}
+.tic .veil{font:800 34px/1 "Saira Semi Condensed",Inter,sans-serif;color:#8fa5aa}
+.tc.dead .tic img,.wholegone .tic img{filter:grayscale(1) brightness(.78)}
+.wholegone .tpts{color:#a9bcc0}
+.tcb{min-width:0}
+.tl{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
+.tname,.tcb .veil b{font-size:18px;line-height:1.3;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.tcb .tdet,.tcb .veil small{display:block;margin-top:3px;font-size:14px;line-height:1.4;color:#a9bcc0;overflow-wrap:anywhere}
+.tc .gchip{height:24px;font-size:13px;padding:0 10px;margin:0 3px}
+.deadmark{display:block;margin-top:5px;font-size:14px;line-height:1.4;color:#f0b93a;overflow-wrap:anywhere}
+.tc .rare,.tc .local{text-align:right;font-size:17px;line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}
+.tc small{display:block;font-size:13px;font-weight:400;color:#a9bcc0}
+.tc .tpts small{display:none}
+/* Lit for the hunter whose page you came from. Everything else steps back. */
+.tc.got{--bar:#1a4a43}
+.tlist.viewing:not(.vslist) .tc:not(.got){opacity:.62}
+@media (hover:hover){ .tlist.viewing:not(.vslist) .tc:not(.got):hover{opacity:1} }
+
+/* EARNED LIVE ON STREAM. Purple is nowhere else on this site, and it only ever
+   appears on a page that is about one person. */
+.tc.onair{--metal:var(--live)}
+.livemark{display:inline-block;margin-top:5px;padding:3px 9px;background:rgba(176,125,255,.2);color:#c9a6ff;
+  font-size:11px;line-height:1.3;letter-spacing:.06em;text-transform:uppercase;font-weight:700}
+
+/* WHOSE TROPHIES ARE LIT. The same row they have at the bottom of the page. */
+.owners{list-style:none;margin:0;padding:0 9px;display:flex;flex-direction:column;gap:5px}
+.owner,.ownhead{display:grid;align-items:center;column-gap:18px;padding-right:32px;
+  grid-template-columns:104px minmax(0,1fr) 70px 130px 120px}
+.ownhead{margin:0 9px;padding-bottom:9px;font-size:12px;color:#8fa5aa;text-align:right}
+.ownhead span:first-child{text-align:center}
+.ownhead span:nth-child(2){text-align:left}
+.owner{position:relative;isolation:isolate;height:56px}
+.owner::before{content:"";position:absolute;z-index:-1;inset:0 0 0 107px;transform:skewX(-14deg);background:#14252a}
+.owner:hover::before{background:#1b3136}
+.owner .cap{align-self:stretch;display:flex;align-items:center;justify-content:center;transform:skewX(-14deg);
+  background:#2a474d;color:#d6e4e5;font:800 22px/1 "Saira Semi Condensed",Inter,sans-serif}
+.owner .cap.done{background:var(--kraken);color:var(--deep)}
+.owner .cap>span{transform:skewX(14deg)}
+.owner .whom{display:flex;align-items:center;gap:11px;min-width:0}
+.owner .av{width:32px;height:32px;flex:0 0 32px;background:#2a464b}
+.owner .who{font-size:17px;font-weight:600;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.owner .who:hover{color:var(--kraken)}
+.owner .when{text-align:right;font-size:15px;color:#a9bcc0}
+.owner .vchip{text-align:right;font-size:14px;font-weight:600;color:var(--kraken);text-decoration:none}
+.owner .vchip:hover{text-decoration:underline}
+.owner.on::before{background:#1a4a43}
+.viewbar .when i{font-style:normal}
+.viewbar{margin:0 9px 22px;padding:0;grid-template-columns:104px minmax(0,1fr) auto 62px}
+.viewbar .x{align-self:stretch;display:flex;align-items:center;justify-content:center;color:var(--ink);
+  text-decoration:none;font-size:26px;line-height:1}
+.viewbar .x:hover{color:#fff;background:rgba(255,255,255,.1);transform:skewX(-14deg)}
+
+@media (max-width:960px){
+  .gtop{flex-wrap:wrap}
+  .gtop .who-am-i{flex:1 1 100%;max-width:none}
+  .gsoon{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .game,.ghead{grid-template-columns:150px minmax(0,1fr) 84px 110px}
+  .game .gcups,.game .tot,.game .dlc,.ghead .wide{display:none}
+  .gtag i{display:inline}
+  .gcovers .gtag i{display:none}
+  .bigico{width:300px;height:169px}
+  .bigico img{width:calc(100% + 50px);margin-left:-25px}
+  .gbig{font-size:60px}
+  .gban .cap{width:180px;font-size:21px}
+  .gban::before{left:183px}
+  .tgroup,.tlhead{column-gap:18px}
+  .gname{font-size:22px}
+  /* A fixed lean here instead of a fixed angle. A long description makes a tall
+     row, a tall row at 14 degrees leans further, and it ran off the screen. */
+  .tlist{padding:0}
+  .tc{grid-template-columns:56px minmax(0,1fr) 104px 96px 70px}
+  .tc::before,.tc::after{transform:none;clip-path:polygon(18px 0,100% 0,calc(100% - 18px) 100%,0 100%)}
+  .tc::before{left:19px}
+  .tc::after{width:34px}
+}
+@media (min-width:641px) and (max-width:960px){ .gcovers .games2{grid-template-columns:repeat(2,minmax(0,1fr))} .gcovers .game .dlc{display:block} .gcovers .game .dlc.zero{display:none} }
+@media (max-width:640px){
+  .gh2{font-size:24px}
+  .gtop{margin-bottom:28px}
+  .gh1{font-size:46px}
+  .gsoon{display:flex;gap:12px;overflow-x:auto;margin:0 -12px 34px;padding:0 12px}
+  .gsoon li{flex:0 0 230px}
+  .gstrip{gap:10px 0}
+  .gstrip .ggrp,.gopts{flex:1 1 100%}
+  .gopts{gap:10px 0}
+  .gtab,.gopt{flex:1 1 auto;width:auto;min-width:0;height:44px}
+  .gtab.on{flex:2 1 auto;width:auto;height:56px}
+  .gopt{padding:0 5px;font-size:15px;letter-spacing:.02em}
+  .gopt.apart{margin-left:5px}
+  .gopts .ggrp .gopt:first-child{margin-left:-14px;padding-left:18px}
+  .gview{order:-1}
+  .ghead{display:none}
+  .games2{padding:0 10px}
+  .game{height:80px;column-gap:10px;padding-right:18px;grid-template-columns:88px minmax(0,1fr) auto}
+  .game::before{left:91px}
+  .game .cv{grid-area:1/1/3/2}
+  .game .ti{grid-area:1/2/3/3;flex-direction:column;align-items:flex-start;gap:5px;padding-left:7px}
+  .game .ti a{font-size:15px;line-height:1.2;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .game .gtag{order:2;font-size:11px;padding:2px 6px}
+  .game .pts{grid-area:1/3;align-self:end;font-size:21px}
+  .game .fin{grid-area:2/3;align-self:start;margin-top:5px;font-size:12px;line-height:1.2;color:#a9bcc0}
+  .game .fin b{font-weight:400}
+  .game .fin .sl,.game .fin .cw{display:none}
+  .game .fin i.ph,.game .fin i.o{display:inline}
+  .game .gchip{order:3;height:20px;font-size:12px;padding:0 8px;margin:0 0 0 3px}
+  .game:has(.gchip){height:100px}
+  .game:has(.gchip) .ti{gap:4px}
+  .gcovers .games2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px;padding:0}
+  .gcovers .game,.gcovers .game:has(.gchip){height:auto}
+  .gcovers .gtag i{display:inline}
+  .gcovers .game .dlc{display:none}
+  .gcovers .game .ti{margin-top:8px;gap:5px}
+  .gcovers .game .ti a{font-size:15px;line-height:1.25}
+  .gcovers .game .fin{grid-area:3/1/4/3;font-size:13px}
+  .gcovers .game .fin b{font-weight:700}
+  .gcovers .game .fin .cw{display:inline}
+  .gcovers .game .fin i.ph{display:none}
+  .gcovers .game .pts{height:32px;font-size:19px;padding:0 10px 0 18px;clip-path:polygon(8px 0,100% 0,100% 100%,0 100%)}
+  .gcovers .game .pts .p{display:none}
+  .gcovers .game .gchip{height:26px;font-size:13px;padding:0 16px 0 10px}
+  .gcovers .game .gchip.some,.gcovers .game .gchip.all{height:28px;font-size:14px}
+  .gcovers .game.some .ti,.gcovers .game.all .ti{padding:0 10px}
+  .gcovers .game.some .fin,.gcovers .game.all .fin{padding-left:10px}
+  .gfoot{justify-content:center;text-align:center}
+  .gfoot .pnums .pn,.gfoot .pnums .pv{min-width:42px;padding:0 9px;margin-left:-8px;font-size:15px}
+  .gfoot .pnums .gap{padding:0 8px 0 2px}
+  .gfoot .pnums .pv[rel=next]{min-width:62px;font-size:0}
+  .gfoot .pv[rel=next]::after{font-size:15px}
+
+  .ghero{flex-direction:column;margin:0 0 26px}
+  .bigico{width:auto;height:190px;margin:0 24px}
+  .bigico img{width:calc(100% + 56px);margin-left:-28px}
+  .ghero .gh{padding-top:20px}
+  .ghero .gh1{font-size:36px;margin:9px 0 16px}
+  .gbig{font-size:56px}
+  .gcupbar{align-self:stretch;flex-wrap:nowrap}
+  .gcup{flex:1;justify-content:center;padding:0;height:42px;font-size:19px}
+  .gban{flex-direction:column;margin:0 0 24px}
+  .gban .cap{width:auto;height:46px;margin:0 6px;font-size:23px}
+  .gban::before{inset:49px 0 0;transform:none}
+  .gban .say{padding:16px 18px}
+  .gfacts{margin:0 10px 30px}
+  .gfacts div{height:74px}
+  .gfacts div>span{flex-direction:column;align-items:center;gap:4px;font-size:13px}
+  .gfacts b{font-size:28px}
+  .gcmp{flex:1 1 100%}
+  .gcmp input,.gcmp .fillin{flex:1;width:auto}
+  .gsorts{flex-wrap:wrap;row-gap:8px!important}
+  .gsorts .gopt.apart{flex:1 1 auto;min-width:max-content;margin-left:0;padding:0 14px}
+  .tlhead,.ownhead{display:none}
+  .tgroup{height:auto;min-height:66px;margin:0 8px;padding:8px 18px 8px 0;column-gap:14px;row-gap:6px;
+    grid-template-columns:44px minmax(0,1fr) auto}
+  .tgroup::before{left:47px}
+  .tgroup .caret{grid-area:1/1/3/2;margin:-8px 0}
+  .gname{grid-area:1/2;font-size:20px;align-self:end}
+  .tgroup .gcups{grid-area:2/2;align-self:start;gap:12px;font-size:13px}
+  .tgroup .gtot{display:none}
+  .tgroup:has(.gtot em) .gtot{display:block;grid-area:2/3;font-size:13px;align-self:start}
+  .tgroup .gpts{grid-area:1/3/3/4;font-size:21px}
+  .tgroup:has(.gtot em) .gpts{grid-area:1/3;align-self:end}
+  .tgroup .gchip{height:20px;font-size:12px;padding:0 8px}
+  .tc{min-height:86px;column-gap:11px;padding:12px 22px 12px 32px;grid-template-columns:44px minmax(0,1fr) auto}
+  .tc::before{left:13px}
+  .tc::after{width:28px}
+  .tic{width:44px;height:44px}
+  .tic .veil{font-size:28px}
+  .tname,.tcb .veil b{font-size:15px}
+  .tcb .tdet,.tcb .veil small,.deadmark{font-size:13px;line-height:1.35}
+  .tc .rare,.tc .local{display:none}
+  .tc .tpts{font-size:21px}
+  .tc .tpts small{display:block;margin-top:5px;font:400 12px/1.2 Inter,system-ui,sans-serif}
+  .owners{padding:0 8px}
+  .owner{column-gap:10px;padding-right:18px;grid-template-columns:72px minmax(0,1fr) auto}
+  .owner::before{left:75px}
+  .owner .cap{font-size:18px}
+  .owner .av{width:26px;height:26px;flex-basis:26px}
+  .owner .who{font-size:15px}
+  .owner .when,.owner .vchip{display:none}
+  .owner .pts{font-size:20px}
+  .viewbar{margin:0 8px 22px;padding:0;grid-template-columns:72px minmax(0,1fr) auto 44px}
+  .viewbar .when{display:block;font-size:13px}
+  .viewbar .when i,.viewbar .av{display:none}
+}
 
 /* The index stripe. A game on its own has no progress, only a clock.
 

@@ -440,7 +440,8 @@ test('every game bar on the project asks the same function', async () => {
   const { readFile } = await import('node:fs/promises');
   const files = [
     'functions/hunter/[name].js',
-    'functions/game/[id].js',
+    // Not the game page any more: since 31 December it prints a percentage and
+    // draws no bar, so it has no colour to get wrong.
     'functions/overlay/[name].js',
   ];
 

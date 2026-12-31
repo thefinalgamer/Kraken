@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { bodyOf } from './helpers.mjs';
 
 /**
  * The games index, rendered against fake rows.
@@ -28,18 +29,40 @@ const ROWS = [
 let lastSql = '';
 let lastBind = [];
 let lastCountSql = '';
+let sides = [];
 
 /**
  * `listed` is the nightly count the rescore leaves in kv. It is read with
  * `.first()` and no bind, so it is routed before `lastSql` records anything:
  * lastSql is the LIST query and the assertions below are about that.
  */
-const fakeEnv = (rows, listed = null) => ({
+const fakeEnv = (rows, listed = null, { cups = [], owned = [], closing = [], broken = false } = {}) => ({
   DB: {
     prepare(sql) {
       if (sql.includes('FROM kv')) {
         lastCountSql = sql;
         return { first: async () => (listed === null ? null : { value: JSON.stringify(listed) }) };
+      }
+      // The three side queries. Routed before lastSql records anything, for the
+      // same reason as the count: the assertions below are about the LIST.
+      const side = sql.includes('OFFSET')
+        ? null
+        : sql.includes('FROM member_games')
+          ? owned
+          : sql.includes('FROM trophies')
+            ? cups
+            : closing;
+      if (side) {
+        sides.push(sql);
+        return {
+          bind: (...args) => ({
+            all: async () => {
+              if (args.length > 100) throw new Error('too many SQL variables');
+              if (broken) throw new Error('no such table');
+              return { results: side };
+            },
+          }),
+        };
       }
       lastSql = sql;
       return {
@@ -52,9 +75,10 @@ const fakeEnv = (rows, listed = null) => ({
   },
 });
 
-const render = async (rows = ROWS, query = '', listed = null) => {
+const render = async (rows = ROWS, query = '', listed = null, more = {}) => {
+  sides = [];
   const res = await mod.onRequestGet({
-    env: fakeEnv(rows, listed),
+    env: fakeEnv(rows, listed, more),
     request: new Request(`https://kraken.test/games${query}`),
   });
   return { res, out: await res.text() };
@@ -74,8 +98,6 @@ test('the index lists games and links every one of them', async () => {
     );
   }
   assert.ok(out.includes('38,522'), 'points are grouped');
-  assert.ok(out.includes('12 <span class="of-max">hunters</span>'), 'plural');
-  assert.ok(out.includes('1 <span class="of-max">hunter</span>'), 'and singular');
 });
 
 test('the pager asks for one more row than it shows and never counts', async () => {
@@ -126,6 +148,7 @@ test('a full page plus one shows Next but claims no total', async () => {
 
 test('the sort whitelist is a whitelist', async () => {
   await render(ROWS, '?sort=closing');
+  // No button for it any more. "See all" on the covers at the top lands on it.
   assert.match(lastSql, /closes_at ASC/);
   assert.match(lastSql, /CASE WHEN g\.closes_at IS NULL THEN 1/, 'undated games sort last');
 
@@ -162,19 +185,18 @@ test('only games somebody here owns are listed', async () => {
   assert.match(lastSql, /local_started > 0/);
 });
 
-test('a closing game says when, in words as well as an icon', async () => {
-  const { out } = await render();
-  assert.ok(out.includes('&#8987;') || out.includes('&#128338;'), 'the clock mark');
-  assert.match(out, /class="closes/, 'and the deadline spelled out');
+test('a closing game says how long is left, brighter inside a month', async () => {
+  const later = { ...ROWS[1], np_comm_id: 'LATER', title: 'Later', closes_at: Date.now() + 70 * DAY };
+  const { out } = await render([ROWS[1], later]);
+  assert.match(out, /class="gchip hot"[^>]*><span>9 days</, 'nine days is urgent');
+  assert.match(out, /class="gchip"[^>]*><span>70 days</, 'seventy is not');
 });
 
-test('the stripe carries the clock, and only the clock', async () => {
-  // Assert on the ROW, not on the stylesheet. The CSS is inlined into every
-  // page, so searching for "st-soon" alone passes on a page with no rows.
+test('a broken game colours its whole row, and a healthy one stays plain', async () => {
+  // Assert on the ROW, not on the stylesheet, which is inlined into every page.
   const { out } = await render();
-  assert.match(out, /<tr class="st-soon">[\s\S]{0,900}Sea of Thieves/, 'six days is urgent');
-  assert.match(out, /<tr class="st-dead">[\s\S]{0,900}Neverwinter/, 'a flagged game is dead');
-  assert.match(out, /<tr class="st-none">[\s\S]{0,900}Bloodborne/, 'no deadline, no colour');
+  assert.match(out, /<li class="game some">[\s\S]{0,900}Neverwinter/, 'flagged');
+  assert.match(out, /<li class="game">[\s\S]{0,900}Bloodborne/, 'no deadline, no colour');
 });
 
 test('an empty search says so', async () => {
@@ -208,10 +230,9 @@ test('a wholly dead game gets a red mark, a partly broken one stays brass', asyn
   ];
   const { out } = await render(rows);
 
-  assert.match(out, /XDefiant[\s\S]{0,400}?|class="mk dead whole"/, 'the dead one is marked whole');
-  assert.ok(out.includes('class="mk dead whole"'), 'red mark present');
-  assert.ok(out.includes('class="mk dead"'), 'and the brass one is still brass');
-  assert.equal((out.match(/class="mk dead whole"/g) || []).length, 1, 'exactly one of them');
+  assert.match(out, /<li class="game all">[\s\S]{0,600}XDefiant[\s\S]{0,300}class="gchip all"[^>]*><span>Unobtainable</);
+  assert.match(out, /<li class="game some">[\s\S]{0,600}WWE 2K24[\s\S]{0,300}class="gchip some"[^>]*><span>4 /);
+  assert.equal((out.match(/class="game all"/g) || []).length, 1, 'exactly one of them');
 });
 
 test('a game with no flagged trophies is never called whole', async () => {
@@ -221,8 +242,8 @@ test('a game with no flagged trophies is never called whole', async () => {
     { ...ROWS[0], unobtainable: 1, unobtainable_note: 'flagged by hand',
       trophy_count: 40, dead_trophies: null },
   ]);
-  assert.ok(out.includes('class="mk dead"'), 'still marked');
-  assert.ok(!out.includes('mk dead whole'), 'but not as wholly gone');
+  assert.match(out, /class="gchip some"[^>]*><span>Some /, 'still marked');
+  assert.ok(!out.includes('class="game all"'), 'but not as wholly gone');
 });
 
 test('the flagged count is derived, never a stored column', async () => {
@@ -243,10 +264,10 @@ test('with last night\'s count, it numbers the pages and offers a jump', async (
   // more quickly". 1,040 games at fifty a page is 21 pages.
   const { out } = await render(many, '?page=6', 1040);
   assert.match(out, /Page 6 of 21/);
-  assert.match(out, /href="\/games\?sort=owned&amp;page=21"/, 'straight to the last page');
-  assert.match(out, /href="\/games\?sort=owned&amp;page=1"/, 'and the first');
-  assert.match(out, /href="\/games\?sort=owned&amp;page=8"/, 'two either side');
-  assert.ok(!/page=12"/.test(out), 'but not every page in between');
+  assert.match(out, /href="\/games\?sort=owned&amp;page=21#list"/, 'straight to the last page');
+  assert.match(out, /href="\/games\?sort=owned&amp;page=1#list"/, 'and the first');
+  assert.match(out, /href="\/games\?sort=owned&amp;page=8#list"/, 'two either side');
+  assert.ok(!/page=12#/.test(out), 'but not every page in between');
   assert.match(out, /<form class="jump" method="get" action="\/games">/);
   assert.match(out, /name="sort" value="owned"/, 'the jump keeps the sort');
 });
@@ -280,17 +301,15 @@ test('the index hides games that pay nothing, and says so', async () => {
 
   assert.ok(lastSql.includes('g.max_points > 0'), lastSql);
   assert.ok(lastCountSql.includes('games_listed_paid'), 'and the page numbers count the same set');
-  assert.match(out, /class="tab filter on"/, 'the pill shows it is on');
-  assert.match(out, />Show all</, 'and offers the way out');
+  assert.match(out, /href="[^"]*pays=all[^"]*">Show the 0 point ones too</, 'and offers the way out');
 });
 
-test('pays=all turns it off and the pill flips back', async () => {
+test('pays=all turns it off and the link flips back', async () => {
   const { out } = await render(ROWS, '?pays=all');
 
   assert.ok(!lastSql.includes('g.max_points > 0'), lastSql);
   assert.ok(lastCountSql.includes("'games_listed'"), 'the full count comes back too');
-  assert.match(out, />Pays points</);
-  assert.ok(!/class="tab filter on"/.test(out), 'and it is not lit');
+  assert.match(out, />Hide the 0 point ones</);
 });
 
 test('every link on the page carries the filter with it', async () => {
@@ -298,26 +317,83 @@ test('every link on the page carries the filter with it', async () => {
   // index would be the filter fighting the person using it.
   const { out } = await render(ROWS, '?pays=all&q=mayo');
 
-  assert.ok(!/href="\/games\?sort=[a-z]+"/.test(out), 'no bare sort link');
+  assert.ok(!/href="\/games\?sort=[a-z]+(#list)?"/.test(out), 'no bare sort link');
   assert.match(out, /pays=all/, 'it is on the links');
   assert.match(out, /name="pays" value="all"/, 'and on the search form');
 });
 
-test('the pays filter is not a sort and does not dress like one', async () => {
-  /**
-   * A sort rearranges the list; the pays filter changes which list it is. Same
-   * reasoning as the "Left to earn" pill on a game page, and the same
-   * `.tab.filter` class, which keeps the panel background and goes brass rather
-   * than wearing the kraken fill of a chosen sort.
-   *
-   * UPDATED 7 October: two pills are lit now, not one. The platform row is a
-   * genuine choice of its own - one row, mutually exclusive, exactly one on -
-   * so it wears the plain pill. The pays filter still does not.
-   */
-  const { out } = await render();
-  const chosen = out.match(/class="tab on"/g) ?? [];
-  assert.equal(chosen.length, 2, 'one chosen sort, one chosen platform, and nothing else');
-  assert.match(out, /class="tab filter on"/, 'and the pays filter wears its own');
+test('one sort and one console are lit, and nothing else', async () => {
+  const body = bodyOf((await render()).out);
+  assert.equal((body.match(/class="gtab on"/g) ?? []).length, 1, 'one console');
+  assert.equal((body.match(/class="gopt on"/g) ?? []).length, 1, 'one sort');
+  assert.ok(!/class="gopt filter apart on"/.test(body), 'No DLC starts off');
+});
+
+/* ---- 31 December: the redesign ---- */
+
+const CUPS = [{ np_comm_id: 'NPWR1', p: 1, g: 2, s: 0, b: 37, dlc: 3 }];
+const OWNED = [{ np_comm_id: 'NPWR1', owned: 69, finished: 55 }];
+
+test('a row shows its cups, its DLC and finished out of owned', async () => {
+  const { out } = await render(ROWS, '', null, { cups: CUPS, owned: OWNED });
+  const row = bodyOf(out).split('<li class="game').find((r) => r.includes('Bloodborne'));
+  const bare = row.replace(/<svg[\s\S]*?<\/svg>/g, '');
+  assert.match(bare, /class="b" title="Bronze">37</);
+  assert.match(bare, /class="s none" title="Silver">0</, 'none is there, and faint');
+  assert.match(bare, /class="num dlc">3</);
+  assert.match(bare, /<b>55<\/b>[\s\S]{0,120}69</);
+});
+
+test('owners are counted the way the game page counts them', async () => {
+  // Or the list says 55/69 and the page behind it says something else.
+  await render();
+  const sql = sides.find((s) => s.includes('FROM member_games'));
+  assert.match(sql, /m\.rank IS NOT NULL/);
+  assert.match(sql, /mg\.progress = 100/);
+});
+
+test('the extras can fail without taking the page down', async () => {
+  const { res, out } = await render(ROWS, '', null, { broken: true });
+  assert.equal(res.status, 200);
+  assert.ok(out.includes('Bloodborne') && out.includes('4,200'));
+});
+
+test('No DLC narrows the list, says it is on, and rides along', async () => {
+  const { out } = await render(many, '?dlc=none&pl=ps4', 5000);
+  assert.match(lastSql, /NOT EXISTS[\s\S]*group_id <> 'default'/);
+  assert.match(out, /class="gopt filter apart on"/);
+  assert.match(out, /name="dlc" value="none"/, 'on the search form');
+  assert.match(out, /page=2&amp;pl=ps4&amp;dlc=none#list"/, 'and on the pager');
+  assert.ok(!out.includes('5,000 games'), 'last night counted a different list');
+
+  await render();
+  assert.ok(!lastSql.includes('NOT EXISTS'), 'and it is off until asked for');
+});
+
+const SOON = ['PS4', 'PS5'].map((platform, i) => ({
+  np_comm_id: `S${i}`, title: 'LEGO 2K Drive', platform, icon_url: null, closes_at: Date.now() + 20 * DAY,
+}));
+
+test('closing soon shows a game once, on PS5 when there is one', async () => {
+  const { out } = await render(ROWS, '', null, { closing: SOON });
+  const strip = bodyOf(out).split('class="gsoon"')[1].split('</ul>')[0];
+  assert.equal((strip.match(/<li>/g) || []).length, 1);
+  assert.ok(strip.includes('/game/S1'));
+  assert.match(strip, /20 days/);
+});
+
+test('closing soon stays out of the way of a search and of later pages', async () => {
+  for (const query of ['?q=lego', '?page=2']) {
+    const { out } = await render(ROWS, query, null, { closing: SOON });
+    assert.ok(!bodyOf(out).includes('Closing soon'), query);
+  }
+});
+
+test('list or covers is one set of markup, switched in the browser', async () => {
+  const body = bodyOf((await render()).out);
+  assert.equal((body.match(/href="\/game\/NPWR1"/g) || []).length, 1, 'each game is on the page once');
+  assert.ok(body.indexOf('id="gview"') < body.indexOf('class="games2"'), 'decided before the list draws');
+  assert.match(body, /try\{localStorage/, 'and storage that throws costs nothing');
 });
 
 /* ---- 7 October: Leon wants his PS3 games on their own ---- */

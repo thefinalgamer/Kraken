@@ -27,8 +27,8 @@
  */
 
 import {
-  page, html, esc, n, pct, cup, miniCups, trophyGlyph, crumb, gameHref,
-  closingState, closingLabel, isUrgent, barShade, secureUrl,
+  page, html, esc, n, pct, trophyGlyph, crumb, gameHref, FILL_IN_JS,
+  closingState, closingLabel, isUrgent, secureUrl, DAY_MS,
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
 
@@ -42,7 +42,8 @@ import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
  * and destroy the only structure the console shows.
  */
 const SORTS = {
-  psn: { label: 'Trophy order', sql: 't.trophy_id ASC' },
+  psn: { label: 'In order', sql: 't.trophy_id ASC' },
+  points: { label: 'Points', sql: 't.points DESC, t.trophy_id ASC' },
   here: { label: 'Rarest here', sql: 't.local_earned ASC, t.earned_rate ASC, t.trophy_id ASC' },
   /*
    * "Rarest on PSN" IS GONE, and losing it costs nothing.
@@ -54,7 +55,6 @@ const SORTS = {
    * and a decision to make for no reason. The world percentage is still on
    * every card; it just no longer gets its own way of arranging them.
    */
-  points: { label: 'Most points', sql: 't.points DESC, t.trophy_id ASC' },
 };
 
 /**
@@ -189,27 +189,45 @@ const VIEWER = `
    LIMIT 1`;
 
 /**
- * Sony's own rarity bands, not ones we invented.
+ * How rare it is in the world, in the console's own number.
  *
- * Every PlayStation owner has seen these five words attached to these five
- * ranges since 2018. Making up our own thresholds would put "Rare" on a trophy
- * the console calls Common, and the console is the thing people believe.
+ * PSN publishes nothing for some games. That is said in words, because "0.0%"
+ * would claim nobody alive has it.
  */
-const BANDS = [
-  [5, 'Ultra rare', 'ur'],
-  [10, 'Very rare', 'vr'],
-  [20, 'Rare', 'r'],
-  [50, 'Uncommon', 'u'],
-  [Infinity, 'Common', 'c'],
-];
-
-function band(rate) {
+const worldRate = (rate) => {
   const v = Number(rate);
   if (!Number.isFinite(v) || v <= 0) return null;
-  return BANDS.find(([max]) => v <= max);
-}
+  return v < 0.1 ? 'Under 0.1%' : `${(Math.floor(v * 10) / 10).toFixed(1)}%`;
+};
 
 const METALS = { platinum: 'p', gold: 'g', silver: 's', bronze: 'b' };
+const METAL_NAMES = { platinum: 'Platinum', gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
+
+const isGone = (t) => Number(t.unobtainable) === 1;
+
+/** How many of each cup is in a list of trophies, biggest first, no zeros. */
+const cupsIn = (rows) =>
+  Object.keys(METALS)
+    .map((type) => [type, rows.filter((t) => t.type === type).length])
+    .filter(([, count]) => count > 0);
+
+/**
+ * PSN's own name for a DLC pack, or null when it is no name at all.
+ *
+ * Most packs have a real one ("The Doomsday Heist") and it always wins. A few
+ * dozen games have "[ADD-ON]", or the game's own title again, or the same words
+ * on every pack, and those tell nobody which is which. They become DLC 1, DLC 2.
+ */
+const plain = (v) =>
+  String(v ?? '').replace(/[\u2122\u00ae\u00a9]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const NO_NAME = /^\W*(add[- ]?ons?|dlc|dlc pack|additional (trophies|trophy|contents?)|downloadable contents?)\W*$/;
+
+function packName(raw, title, all) {
+  const name = plain(raw);
+  if (!name || name === plain(title) || NO_NAME.test(name)) return null;
+  if (all.filter((other) => plain(other) === name).length > 1) return null;
+  return String(raw).trim();
+}
 
 /** "12 Feb 2026". */
 const on = (ms) =>
@@ -238,70 +256,69 @@ function earnedSet(raw) {
 }
 
 /**
- * The clock, matching the hunter page exactly.
+ * What is wrong with this game, across the top, before the trophy list. Nobody can
+ * decide about a game after they have read its trophy list.
  *
- * Copied rather than shared because the two pages want different wrappers
- * around it and the shared version would grow a flag argument within a week.
- * If the marks ever change they change in shared/closing.mjs, which both read.
+ * GOLD for some of it, RED for all of it. "Some" was a lie on XDefiant, whose
+ * servers closed in June 2025: JFL__Leon put the row and the page side by side
+ * and the page was the weaker of the two, when clicking in should make a dead
+ * game look MORE dead. The count comes from the rows already in hand, so it
+ * costs nothing and cannot disagree with the list underneath it.
+ *
+ * The mod's words are printed in full. The list only has room for them in a
+ * tooltip, and a phone has no tooltips.
  */
 function clockBlock(g, trophies = []) {
-  const state = closingState(g);
-  if (state === 'closing') {
-    const soon = isUrgent(g.closes_at);
-    // ONE TEXT NODE, not two. The mark and the sentence are the flex items; if
-    // the <b> is a third, "closes in 21 days" becomes its own column on a phone
-    // and wraps three words tall beside a paragraph that does not.
-    return `<p class="warn clock${soon ? ' soon' : ''}">
-      <span class="mk">${soon ? '&#8987;' : '&#128338;'}</span>
-      <span><b>${esc(closingLabel(g.closes_at))}.</b> Everything in it is still earnable
-        until then.${g.unobtainable_note ? ` ${esc(g.unobtainable_note)}` : ''}</span></p>`;
-  }
-  if (state === 'dead') {
-    /**
-     * "SOME" IS A LIE ON A GAME THAT IS WHOLLY GONE.
-     *
-     * XDefiant is entirely online, its servers closed in June 2025, and this
-     * banner told people some of it still worked. JFL__Leon put the row and the
-     * page side by side and the page was the weaker of the two, which is the
-     * wrong way round: clicking in should make a dead game look MORE dead.
-     *
-     * The count is taken from the rows already in hand, so it costs nothing and
-     * cannot disagree with the list underneath it.
-     */
-    const dead = trophies.filter((t) => Number(t.unobtainable) === 1).length;
-    const total = trophies.length;
-    const whole = total > 0 && dead === total;
+  const banner = (kind, cap, lead, note) => `<section class="gban ${kind}">
+      <span class="cap"><span>${cap}</span></span>
+      <div class="say"><b>${lead}</b>${note ? `<p>${esc(note)}</p>` : ''}</div></section>`;
 
-    return `<p class="warn dead${whole ? ' whole' : ''}">
-      <span class="mk">&#9888;</span>
-      <span><b>${
-        whole
-          ? 'Nothing here can be earned any more.'
-          : 'Some trophies here can no longer be earned.'
-      }</b> ${esc(
-        g.unobtainable_note || 'A moderator flagged this game as no longer completable.',
-      )}</span></p>`;
+  const dead = trophies.filter((t) => Number(t.unobtainable) === 1).length;
+  const total = trophies.length;
+  const state = closingState(g);
+
+  if (state === 'closing') {
+    const days = Math.max(1, Math.ceil((Number(g.closes_at) - Date.now()) / DAY_MS));
+    const label = closingLabel(g.closes_at);
+    return banner(
+      `clock${isUrgent(g.closes_at) ? ' soon' : ''}`,
+      `${n(days)} ${days === 1 ? 'day' : 'days'} left`,
+      `${esc(label.charAt(0).toUpperCase() + label.slice(1))}. ${
+        dead
+          ? `${n(dead)} of ${n(total)} already gone.`
+          : 'Everything in it can still be earned until then.'
+      }`,
+      g.unobtainable_note,
+    );
   }
-  return '';
+  if (state !== 'dead' && !dead) return '';
+
+  // When the game has no note of its own, one reason shared by every flagged
+  // trophy is the reason.
+  const reasons = [...new Set(trophies.filter(isGone).map((t) => t.unobtainable_note))];
+  const note =
+    g.unobtainable_note ||
+    (reasons.length === 1 && reasons[0]) ||
+    'A moderator flagged this game as no longer completable.';
+
+  if (total > 0 && dead === total) {
+    return banner('whole', 'Unobtainable', 'Nothing here can be earned any more.', note);
+  }
+  return dead
+    ? banner('some', `${n(dead)} of ${n(total)} gone`, "You can't 100% this any more.", note)
+    : banner('some', 'Flagged', 'Some trophies here can no longer be earned.', note);
 }
 
 /**
- * One trophy, as a card.
+ * One trophy.
  *
- * A TABLE BECAME CARDS, and that is not decoration. The console draws a trophy
- * as a wide card with a slight lean and a hairline of dark between each one,
- * and everybody on this server has scrolled thousands of them on a DualSense.
- * The same information in a table is correct and reads like a spreadsheet.
- *
- * SECRET TROPHIES ARE BLURRED, NOT WITHHELD. The name and the description are
- * in the HTML — same as PSNProfiles, and the same as any page with a reveal
- * button, because a reveal that costs a round trip is a reveal nobody clicks.
- * What the blur buys is that you cannot be spoiled BY ACCIDENT while scrolling
- * a game you have not played, which is the entire risk. Somebody determined to
- * read it through the blur has, by definition, decided to.
+ * SECRET TROPHIES ARE HIDDEN, NOT WITHHELD. The name and the description are in
+ * the HTML, because a reveal that costs a round trip is a reveal nobody clicks.
+ * What hiding buys is that you cannot be spoiled BY ACCIDENT while scrolling a
+ * game you have not played, which is the entire risk.
  */
-function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, completion = null }) {
-  const b = band(t.earned_rate);
+function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, completion = null, whole = false }) {
+  const rate = worldRate(t.earned_rate);
   const metal = METALS[String(t.type)] || 'b';
   const secret = Number(t.hidden) === 1;
   const here = Number(t.local_earned) || 0;
@@ -334,8 +351,11 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
    * from people for earning something that no longer achievable". The warning
    * is for whoever comes next, and it is on the trophy rather than buried in a
    * note on the game, because the game note cannot tell you WHICH one to skip.
+   *
+   * NOT WHEN THE WHOLE GAME IS GONE. The banner has said it once by then, and
+   * the same sentence fifty times over is a wall.
    */
-  const dead = Number(t.unobtainable) === 1;
+  const dead = isGone(t) && !whole;
 
   /**
    * EARNED IN FRONT OF AN AUDIENCE.
@@ -358,22 +378,6 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
    * that can only ever mean the name already in the header has nothing to add.
    */
 
-  /**
-   * WHOSE LIVE MOMENT IT WAS, named unless the page already says.
-   *
-   * The name came off this mark once and it was right to: on /game/x?as=JFL__Leon
-   * every purple card said "earned live by JFL__Leon" above a page whose whole
-   * header is JFL__Leon. Martin cut it. What that missed is the bare game page,
-   * which nobody is filtered to. He hit it: "this isnt his profile this is just
-   * the games profile HAHA" - an unattributed "Live" there reads as though the
-   * page belongs to whoever earned it.
-   *
-   * So the rule is not "filtered or not", it is whether the reader already
-   * knows. The mark stays bare only when the earner IS the hunter the page is
-   * filtered to. Browsing cold, or looking at Leon's page at a trophy somebody
-   * else popped on stream, both get the name.
-   */
-
   return `<li class="tc m-${metal}${secret ? ' secret' : ''}${
     // The single-hunter highlight steps aside while two are being compared: the
     // two halves already say who has it, and the amber wash underneath them
@@ -386,75 +390,57 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
            <span class="vshalf them${themHas ? ' on' : ''}" aria-hidden="true"></span>`
         : ''
     }
-    <span class="tcin">
+    <span class="tic">${
+      t.icon_url
+        ? `<img src="${esc(secureUrl(t.icon_url))}" alt="" loading="lazy" width="56" height="56">`
+        : secret
+          ? ''
+          : trophyGlyph()
+    }${secret ? '<span class="veil" aria-hidden="true">?</span>' : ''}</span>
+    <span class="tcb">
+      ${secret ? '<span class="veil"><b>Hidden trophy</b></span>' : ''}
+      <span class="${secret ? 'spoil' : 'open'}">
+        <span class="tl"><span class="tname">${esc(t.name || 'Unnamed trophy')}</span>${
+          dead ? '<span class="gchip some"><span>Gone</span></span>' : ''
+        }</span>
+        ${t.detail ? `<span class="tdet">${esc(t.detail)}</span>` : ''}
+      </span>
       ${
-        t.icon_url
-          ? `<img class="tic" src="${esc(secureUrl(t.icon_url))}" alt="" loading="lazy" width="52" height="52">`
-          : `<span class="tic cup ${metal}">${trophyGlyph()}</span>`
+        /**
+         * ONE WORD. It read "EARNED LIVE BY JFL__LEON" once, on a page whose
+         * whole header is JFL__Leon, on every row it touched. The name is in
+         * the tooltip and nowhere else.
+         */
+        onAir
+          ? `<span class="livemark" title="${esc(
+              `${whose || 'They'} earned this live on stream`,
+            )}">&#9679; Live</span>`
+          : ''
       }
-      <span class="tcb">
-        <span class="spoil">
-          <span class="tname">${esc(t.name || 'Unnamed trophy')}</span>
-          ${t.detail ? `<span class="tdet">${esc(t.detail)}</span>` : ''}
-        </span>
-        ${secret ? '<span class="secretmark">Secret</span>' : ''}
-        ${
-          /**
-           * TWO WORDS. It read "EARNED LIVE BY JFL__LEON" once, on a page whose
-           * whole header is JFL__Leon, on every card it touched. The name is in
-           * the tooltip and nowhere else.
-           */
-          onAir
-            ? `<span class="livemark" title="${esc(
-                `${whose || 'They'} earned this live on stream`,
-              )}">&#9679; Live</span>`
-            : ''
-        }
-        ${
-          dead
-            ? `<span class="deadmark" title="${esc(
-                t.unobtainable_note || 'This trophy can no longer be earned.',
-              )}">&#9888; ${esc(t.unobtainable_note || 'No longer earnable')}</span>`
-            : ''
-        }
-      </span>
-      <span class="tcr">
-        <span class="rare">${
-          b
-            ? `<span class="rb ${b[2]}">${pct(t.earned_rate)}</span><span class="rl">${esc(
-                b[1],
-              )}</span>`
-            : '<span class="rb none">&mdash;</span><span class="rl">Not published</span>'
-        }</span>
-        <span class="local">${n(here)} <span class="of-max">/ ${n(localTotal)}</span>${
-          // The word only earns its line at the two ends. "93% of us" was noise
-          // beside a fraction that already said it; "nobody here" is a fact
-          // about people you know and is the reason to open the game.
-          here === 0
-            ? '<span class="lcap">nobody here</span>'
-            : here === 1
-              ? '<span class="lcap">one of us</span>'
-              : ''
-        }</span>
-        ${
-          /**
-           * ON A HUNTER'S PAGE, WHAT IT IS WORTH TO THEM. The trophy pop on
-           * their stream has always printed the trophy times their completion
-           * -- 587 at Leon's 87% pops as +510 -- while this list printed the
-           * bare 587 under his name. Two surfaces, one trophy, one person, two
-           * numbers, and Martin checked one against the other and rightly
-           * called it wrong. The bare catalogue still shows the full value,
-           * because it is not about anybody; the full value stays in the
-           * tooltip here so nothing is hidden.
-           */
-          hasCompletion(completion)
-            ? `<span class="tpts" title="${esc(
-                `${n(t.points)} full value \u00d7 ${pct(completion)} completion`,
-              )}">${n(displayBanked(t.points, completion))}</span>`
-            : `<span class="tpts">${n(t.points)}</span>`
-        }
-      </span>
+      ${
+        dead
+          ? `<span class="deadmark">${esc(t.unobtainable_note || 'No longer earnable')}</span>`
+          : ''
+      }
     </span>
+    <span class="rare">${rate ?? 'Unknown'}<small>of PlayStation</small></span>
+    <span class="local">${n(here)} of ${n(localTotal)}<small>got it here</small></span>
+    ${
+      /**
+       * ON A HUNTER'S PAGE, WHAT IT IS WORTH TO THEM. The trophy pop on their
+       * stream has always printed the trophy times their completion -- 587 at
+       * Leon's 87% pops as +510 -- while this list printed the bare 587 under
+       * his name. Two surfaces, one trophy, one person, two numbers, and Martin
+       * checked one against the other and rightly called it wrong. The bare
+       * catalogue still shows the full value, because it is not about anybody;
+       * the full value stays in the tooltip here so nothing is hidden.
+       */
+      hasCompletion(completion)
+        ? `<span class="tpts" title="${esc(
+            `${n(t.points)} full value \u00d7 ${pct(completion)} completion`,
+          )}">${n(displayBanked(t.points, completion))}<small>${n(here)} of ${n(localTotal)} got it</small></span>`
+        : `<span class="tpts">${n(t.points)}<small>${n(here)} of ${n(localTotal)} got it</small></span>`
+    }
   </li>`;
 }
 
@@ -480,47 +466,42 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
  */
 const banked = (raw, completion) => displayBanked(raw, completion);
 
+const face = (o) =>
+  o.avatar_url
+    ? `<img class="av" src="${esc(secureUrl(o.avatar_url))}" alt="" loading="lazy" width="32" height="32">`
+    : '<span class="av"></span>';
+
 /** One member who owns it. */
 function ownerRow(o, id, viewing) {
   const width = Math.max(0, Math.min(100, Number(o.progress) || 0));
   const done = width === 100;
-  const shade = barShade(o);
   const isViewing = viewing && viewing.toLowerCase() === String(o.psn_online_id).toLowerCase();
 
-  return `<tr class="sh-${shade}">
-    <td class="gi">${
-      o.avatar_url
-        ? `<img class="av" src="${esc(secureUrl(o.avatar_url))}" alt="" loading="lazy" width="34" height="34">`
-        : '<span class="av"></span>'
-    }</td>
-    <td class="gt"><a class="who" href="/hunter/${encodeURIComponent(
+  return `<li class="owner${isViewing ? ' on' : ''}">
+    <span class="cap${done ? ' done' : ''}"><span>${width}%</span></span>
+    <span class="whom">${face(o)}<a class="who" href="/hunter/${encodeURIComponent(
       o.psn_online_id,
-    )}">${esc(o.psn_online_id)}</a>
-      <span class="meta">${miniCups(
-        o.earned_platinum, o.earned_gold, o.earned_silver, o.earned_bronze,
-      )}${
-        // The date only means something once they have stopped: mid-grind it is
-        // "when they last got one", which is already the trophy count's job.
-        done && o.last_earned_at ? ` &middot; finished ${esc(on(o.last_earned_at))}` : ''
-      }</span>
-    </td>
-    <td class="num prog" data-v="${width}">
-      <span class="${done ? 'done' : ''}">${width}%</span>
-      <span class="track"><span class="fill ${shade}" style="width:${width}%"></span></span>
-    </td>
-    <td class="num pts" data-v="${banked(o.points, o.completion)}"${
+    )}">${esc(o.psn_online_id)}</a></span>
+    <a class="vchip" href="${esc(isViewing ? gameHref(id) : gameHref(id, o.psn_online_id))}"
+       title="${esc(
+         isViewing ? 'Stop showing their trophies' : `Show what ${o.psn_online_id} has earned`,
+       )}">${isViewing ? 'Viewing' : 'View'}</a>
+    <span class="when">${
+      // Only once they have stopped. Mid-grind it is "when they last got one".
+      done && o.last_earned_at ? esc(on(o.last_earned_at)) : ''
+    }</span>
+    <span class="pts"${
       // The explainer and the multiplier appear and disappear together. A row
       // showing the raw figure must not carry a note claiming it was scaled.
       hasCompletion(o.completion)
         ? ` title="${esc(`${n(o.points)} rarity points \u00d7 ${pct(o.completion)} completion`)}"`
         : ''
-    }>${n(banked(o.points, o.completion))}</td>
-    <td class="num"><a class="vchip${isViewing ? ' on' : ''}" href="${esc(
-      isViewing ? gameHref(id) : gameHref(id, o.psn_online_id),
-    )}">${isViewing ? 'Viewing' : 'View'}</a></td>
-    <td class="bar"></td>
-  </tr>`;
+    }>${n(banked(o.points, o.completion))}</span>
+  </li>`;
 }
+
+const ARROW =
+  '<svg viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M5 1l9 8-9 8z"/></svg>';
 
 export async function onRequestGet({ params, env, request }) {
   const id = decodeURIComponent(params.id || '');
@@ -550,11 +531,11 @@ export async function onRequestGet({ params, env, request }) {
         title: 'Not found',
         here: 'games',
         body: `${crumb('/games', 'All games')}
-               <div class="tablewrap"><p class="empty">
-                 No game called <b>${esc(id)}</b> is in the index.<br>
+               <p class="gnone">
+                 No game called <b>${esc(id)}</b> is on the site.<br>
                  Games arrive here when somebody who owns one runs an update.<br>
-                 <a href="/games">Browse the index</a>
-               </p></div>`,
+                 <a href="/games">Browse the games</a>
+               </p>`,
       }),
       { status: 404, maxAge: 60 },
     );
@@ -639,14 +620,9 @@ export async function onRequestGet({ params, env, request }) {
     !!earned && !!theirs &&
     String(rival.psn_online_id).toLowerCase() !== String(viewer.psn_online_id).toLowerCase();
 
-  // The cabinet, counted from the rows already in hand rather than by asking
-  // the database for four more numbers it would have to scan for anyway.
-  const cabinet = { platinum: 0, gold: 0, silver: 0, bronze: 0 };
-  let secrets = 0;
-  for (const t of trophies) {
-    if (cabinet[t.type] !== undefined) cabinet[t.type] += 1;
-    if (Number(t.hidden) === 1) secrets += 1;
-  }
+  const secrets = trophies.filter((t) => Number(t.hidden) === 1).length;
+  const gone = trophies.filter(isGone).length;
+  const whole = trophies.length > 0 && gone === trophies.length;
 
   /**
    * The denominator on the local column.
@@ -658,7 +634,6 @@ export async function onRequestGet({ params, env, request }) {
    */
   const here = owners.length;
   const finished = owners.filter((o) => Number(o.progress) === 100).length;
-  const started = owners.filter((o) => Number(o.earned_total) > 0).length;
 
   /**
    * The DLC split.
@@ -677,7 +652,14 @@ export async function onRequestGet({ params, env, request }) {
     }
   }
   const hasPacks = grouped && byGroup.size > 1;
-  const groupName = new Map(groups.map((r) => [r.group_id, r]));
+  const packs = [...byGroup.keys()].filter((key) => key !== 'default');
+  const rawNames = new Map(groups.map((r) => [r.group_id, r.name]));
+  const allNames = packs.map((key) => rawNames.get(key));
+  /** Numbered before anything is filtered out, so DLC 2 is always DLC 2. */
+  const labelOf = (key) =>
+    key === 'default'
+      ? 'Main game'
+      : packName(rawNames.get(key), g.title, allNames) ?? `DLC ${packs.indexOf(key) + 1}`;
 
   const href = (extra = {}) => {
     const q = new URLSearchParams();
@@ -693,62 +675,76 @@ export async function onRequestGet({ params, env, request }) {
     // silently hand back the 286 trophies it was just asked to hide.
     if (extra.todo ?? todo) q.set('todo', '1');
     const s = q.toString();
-    return `/game/${encodeURIComponent(g.np_comm_id)}${s ? `?${s}` : ''}`;
+    return `/game/${encodeURIComponent(g.np_comm_id)}${s ? `?${s}` : ''}#trophies`;
   };
 
   const tabs = Object.entries(SORTS)
     .map(
       ([key, s]) =>
-        `<a class="tab${key === sort ? ' on' : ''}" href="${esc(
-          href({ sort: key }),
-        )}">${esc(s.label)}</a>`,
+        `<a class="gopt${key === sort ? ' on' : ''}" href="${esc(href({ sort: key }))}"${
+          key === sort ? ' aria-current="true"' : ''
+        }><span>${esc(s.label)}</span></a>`,
     )
     .join('');
 
   /**
-   * The sort tabs and the reveal, on ONE line.
-   *
-   * They were two rows, and the second row held a single control — which read
-   * as a second, unrelated toolbar and pushed the trophy list further down the
-   * page for no gain. The reveal is not a sort, so it keeps a filled background
-   * the tabs do not have and sits at the far end of the row rather than
-   * pretending to be a fourth option.
-   *
-   * THE CHECKBOX STAYS OUTSIDE, immediately before this row. The reveal is a
-   * sibling selector — `:checked ~ .tlist` — and a sibling combinator only
-   * reaches elements with the same parent. Inside the row it could style the
-   * label beside it and nothing else: the blur would never lift, and every test
-   * that asserted on the CSS would still pass.
-   */
-  /**
-   * The filter is NOT a fourth sort, so it does not look like one: it sits
-   * after a gap with the count of what it would leave, and it says what it does
-   * rather than what it is called. "Left to earn" with nothing left would be a
-   * button that empties the page, so it disappears at 100%.
+   * The filter is NOT a fourth sort, so it stands apart with the count of what
+   * it would leave. "Left to earn" with nothing left would be a button that
+   * empties the page, so it disappears at 100%.
    */
   const undone = earned ? trophies.filter((t) => !earned.has(Number(t.trophy_id))).length : 0;
   const filterChip =
     earned && !comparing && (undone > 0 || todo)
-      ? `<a class="tab filter${todo ? ' on' : ''}" href="${esc(href({ todo: !todo }))}">${
+      ? `<a class="gopt filter apart${todo ? ' on' : ''}" href="${esc(href({ todo: !todo }))}"><span>${
           todo ? 'Show all' : `Left to earn &middot; ${n(undone)}`
-        }</a>`
+        }</span></a>`
       : '';
 
-  const toolRow = secrets
-    ? `<input type="checkbox" id="spoilers" class="spoilbox">
-       <div class="tabs">${tabs}${filterChip}<label for="spoilers" class="spoillabel"
-         >Reveal ${n(secrets)} secret ${secrets === 1 ? 'trophy' : 'trophies'}</label></div>`
-    : `<div class="tabs">${tabs}${filterChip}</div>`;
+  /**
+   * WHO TO COMPARE. The first name lights up their trophies, the second puts
+   * another hunter beside them. A plain form, so it works with no script; the
+   * script only offers the names already on the page as you type.
+   */
+  const nameBox = comparing
+    ? ''
+    : `<form class="gcmp" method="get" action="/game/${encodeURIComponent(g.np_comm_id)}#trophies">
+        ${sort !== DEFAULT_SORT ? `<input type="hidden" name="sort" value="${esc(sort)}">` : ''}
+        ${viewer ? `<input type="hidden" name="as" value="${esc(viewer.psn_online_id)}">` : ''}
+        <input type="text" id="cmpname" name="${viewer ? 'vs' : 'as'}" required maxlength="40"
+          placeholder="${viewer ? 'Their PSN name' : 'Your PSN name'}"
+          aria-label="${viewer ? 'Their PSN name' : 'Your PSN name'}"
+          autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="submit" class="cut go"><span>Compare</span></button>
+      </form>`;
 
   /**
-   * A header, because the table had one and the cards do not. "28 / 30" with
-   * nothing above it is a riddle; three words once, at the top, answer it for
-   * the whole page. It sits above the FIRST list only — repeating it over every
-   * DLC pack would be labelling the same three columns eight times.
+   * THE CHECKBOXES STAY OUTSIDE THE STRIP, immediately before it. Both work by a
+   * sibling selector, and a sibling selector only reaches elements with the same
+   * parent. Inside the strip they could style the label beside them and nothing
+   * else, and every test that asserted on the CSS would still pass.
    */
+  const partGone = gone > 0 && !whole;
+  const toolRow = `${
+    secrets ? '<input type="checkbox" id="spoilers" class="spoilbox">' : ''
+  }${partGone ? '<input type="checkbox" id="goneonly" class="spoilbox">' : ''}
+    <div class="gstrip" id="trophies"><div class="ggrp gsorts">${tabs}${filterChip}${
+      secrets
+        ? `<label for="spoilers" class="gopt apart spoillabel"><span><b class="show">Reveal ${n(
+            secrets,
+          )} hidden ${secrets === 1 ? 'trophy' : 'trophies'}</b><b class="off">Hide ${
+            secrets === 1 ? 'it' : 'them'
+          } again</b></span></label>`
+        : ''
+    }${
+      partGone
+        ? `<label for="goneonly" class="gopt apart gonelabel"><span>${n(gone)} gone</span></label>`
+        : ''
+    }</div>${nameBox}</div>`;
+
+  /** ABOVE THE FOLDERS, not inside the first one, or closing it took them away. */
   const HEAD =
-    '<div class="tlhead"><span class="h-rare">PSN</span>' +
-    '<span class="h-local">Hunters</span><span class="h-pts">Points</span></div>';
+    '<div class="tlhead" aria-hidden="true"><span></span><span>Section</span>' +
+    '<span>Trophies</span><span>Total</span><span>Points</span></div>';
 
   /**
    * WHAT IS LEFT, which is the whole reason somebody opens this page from a
@@ -770,7 +766,9 @@ export async function onRequestGet({ params, env, request }) {
     todo && earned ? rows.filter((t) => !earned.has(Number(t.trophy_id))) : rows;
 
   const list = (rows) =>
-    `<ol class="tlist${earned ? ' viewing' : ''}${comparing ? ' vslist' : ''}">${leftToEarn(rows)
+    `<ol class="tlist${earned ? ' viewing' : ''}${comparing ? ' vslist' : ''}${
+      whole ? ' wholegone' : ''
+    }">${leftToEarn(rows)
       .map((t) =>
         trophyCard(t, {
           localTotal: here,
@@ -780,74 +778,67 @@ export async function onRequestGet({ params, env, request }) {
           whose: viewer?.psn_online_id ?? null,
           // Not when comparing: two people, two completions, one column.
           completion: comparing ? null : viewer?.completion ?? null,
+          whole,
         }),
       )
       .join('')}</ol>`;
 
   const trophyBlock = !trophies.length
-    ? `<div class="tablewrap"><p class="empty">
+    ? `<p class="gnone">
          No trophy list for this game yet. It arrives the next time somebody
          who owns it runs a deep scan.
-       </p></div>`
+       </p>`
     : todo && !undone
-      ? `<div class="tablewrap"><p class="empty">
+      ? `<p class="gnone">
            ${esc(viewer?.psn_online_id ?? 'They')} has every trophy in this game.
            <a href="${esc(href({ todo: false }))}">Show all ${n(trophies.length)}</a>.
-         </p></div>`
+         </p>`
     : hasPacks
       ? HEAD +
         [...byGroup.entries()]
           // A pack with nothing left in it is a folder that opens on nothing.
           .filter(([, rows]) => leftToEarn(rows).length > 0)
           .map(([key, rows]) => {
-            const meta = groupName.get(key);
-            const base = key === 'default';
-
-            /**
-             * "DLC 1", never "Pack 1".
-             *
-             * PSN's own name is what the console shows and what people call it
-             * in Discord — "Expansion Pack 4", "The Doomsday Heist" — so it
-             * wins whenever it has been fetched. The fallback only matters
-             * until the naming job reaches a game, and between two words that
-             * both mean "an add-on", DLC is the one every PlayStation owner
-             * already uses. The number is the group id with its zero padding
-             * removed, so '004' reads as 4.
-             */
-            const label = base
-              ? 'Base game'
-              : meta?.name || `DLC ${String(key).replace(/^0+/, '') || key}`;
-
             const done = earned ? rows.filter((t) => earned.has(Number(t.trophy_id))).length : 0;
             const complete = Boolean(earned) && done === rows.length && rows.length > 0;
+            const lost = whole ? 0 : rows.filter(isGone).length;
 
             // Points on the shut folder, because "is this pack worth an evening"
             // is the question, and a trophy count has never answered it.
-            const worth = rows.reduce((sum, t) => sum + (Number(t.points) || 0), 0);
-
-            const meta2 = earned
-              ? `<b>${n(done)}</b> of ${n(rows.length)}${
-                  complete ? ' &middot; <span class="tick">&#10003;</span> done' : ''
-                }${todo ? ` &middot; ${n(rows.length - done)} to go` : ''}`
-              : `${n(rows.length)} ${rows.length === 1 ? 'trophy' : 'trophies'} &middot; <b>${n(
-                  worth,
-                )}</b> points`;
+            const raw = rows.reduce((sum, t) => sum + (Number(t.points) || 0), 0);
+            const scale = comparing ? null : viewer?.completion ?? null;
+            const worth = hasCompletion(scale) ? displayBanked(raw, scale) : raw;
 
             // Filtering, every pack opens: the point of the click was to see
             // what is left, and a row of shut folders is the scroll again.
-            return `<details class="pack${complete ? ' done' : ''}"${base || todo ? ' open' : ''}>
-              <summary class="tgroup">
-                <span class="caret" aria-hidden="true">&#9654;</span>${
-                  meta?.icon_url
-                    ? `<img src="${esc(secureUrl(meta.icon_url))}" alt="" loading="lazy" width="26" height="26">`
-                    : ''
-                }<span class="gname">${esc(label)}</span>
-                <span class="gmeta">${meta2}</span>
+            return `<details class="pack${complete ? ' done' : ''}"${
+              key === 'default' || todo ? ' open' : ''
+            }>
+              <summary class="tgroup"><span class="caret" aria-hidden="true">${ARROW}</span>
+                <span class="gname"><b>${esc(labelOf(key))}</b>${
+                  lost ? `<span class="gchip some"><span>${n(lost)} gone</span></span>` : ''
+                }${complete ? '<span class="gchip full"><span>Done</span></span>' : ''}</span>
+                <span class="gcups close">${cupsIn(rows)
+                  .map(
+                    ([type, count]) =>
+                      `<span class="${METALS[type]}" title="${METAL_NAMES[type]}">${trophyGlyph()}${n(
+                        count,
+                      )}</span>`,
+                  )
+                  .join('')}</span>
+                <span class="gtot">${
+                  earned && !comparing
+                    ? `<em>${n(done)}</em><span class="of-all">/${n(rows.length)}</span>`
+                    : n(rows.length)
+                }</span>
+                <span class="gpts">${n(worth)}</span>
               </summary>${list(rows)}
             </details>`;
           })
           .join('')
-      : HEAD + list(trophies);
+      : list(trophies);
+
+  const total = trophies.length || Number(g.trophy_count) || 0;
 
   const body = `
     ${
@@ -859,44 +850,42 @@ export async function onRequestGet({ params, env, request }) {
         : crumb('/games', 'All games')
     }
 
-    <section class="ghero">
-      ${
-        g.icon_url
-          ? `<img class="bigico" src="${esc(secureUrl(g.icon_url))}" alt="" width="96" height="96">`
-          : '<span class="bigico"></span>'
-      }
+    <section class="ghero${whole ? ' all' : ''}">
+      <div class="bigico">${
+        g.icon_url ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" width="440" height="248">` : ''
+      }</div>
       <div class="gh">
-        <h1>${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}${esc(
-          g.title,
-        )}</h1>
-        <p class="sub">
-          <b>${n(g.max_points)}</b> points for a full completion
-          ${
-            // A guess, said out loud. PSN publishes no rarity for some games,
-            // usually brand new ones, and the bot prices those from the trophy
-            // mix alone. Printing that number without a word beside it is how a
-            // site loses the argument about its own scoring.
-            Number(g.estimated) === 1
-              ? '<span class="est" title="PSN has published no rarity for this game yet">estimated</span>'
-              : ''
-          }
-        </p>
+        ${g.platform ? `<span class="gtag">${esc(g.platform)}</span>` : ''}
+        <h1 class="gh1">${esc(g.title)}</h1>
+        <p class="gbig">${n(g.max_points)} <small>points</small>${
+          // A guess, said out loud. PSN publishes no rarity for some games,
+          // usually brand new ones, and the bot prices those from the trophy
+          // mix alone. Printing that number without a word beside it is how a
+          // site loses the argument about its own scoring.
+          Number(g.estimated) === 1
+            ? '<small class="est" title="PSN has published no rarity for this game yet">estimated</small>'
+            : ''
+        }</p>
+        <div class="gcupbar">${cupsIn(trophies)
+          .map(
+            ([type, count]) =>
+              `<span class="gcup ${METALS[type]}" title="${METAL_NAMES[type]}"><span>${trophyGlyph()}${n(
+                count,
+              )}</span></span>`,
+          )
+          .join('')}</div>
       </div>
     </section>
 
     ${clockBlock(g, trophies)}
 
-    <div class="cups">
-      ${cup('p', cabinet.platinum, 'Platinum')}
-      ${cup('g', cabinet.gold, 'Gold')}
-      ${cup('s', cabinet.silver, 'Silver')}
-      ${cup('b', cabinet.bronze, 'Bronze')}
-      <dl class="facts">
-        <div><dt>Trophies</dt><dd>${n(trophies.length || g.trophy_count)}</dd></div>
-        <div><dt>Owned here</dt><dd>${n(here)}</dd></div>
-        <div><dt>Finished here</dt><dd>${n(finished)}</dd></div>
-      </dl>
+    <div class="gfacts">
+      <div><span><b>${n(total)}</b>${total === 1 ? 'trophy' : 'trophies'}</span></div>
+      ${packs.length && hasPacks ? `<div><span><b>${n(packs.length)}</b>DLC</span></div>` : ''}
+      <div><span><b><em>${n(finished)}</em><span class="of-all">/${n(here)}</span></b>finished it</span></div>
     </div>
+
+    <h2 class="gh2">Trophies</h2>
 
     ${
       /**
@@ -911,12 +900,12 @@ export async function onRequestGet({ params, env, request }) {
         ? `<div class="vskey">
              <span class="side mine">
                <b>${esc(viewer.psn_online_id)}</b>
-               <span class="c">${n(earned.size)} of ${n(trophies.length || g.trophy_count)}</span>
+               <span class="c">${n(earned.size)} of ${n(total)}</span>
              </span>
              <span class="vsmark"><i>VS</i></span>
              <span class="side them">
                <b>${esc(rival.psn_online_id)}</b>
-               <span class="c">${n(theirs.size)} of ${n(trophies.length || g.trophy_count)}</span>
+               <span class="c">${n(theirs.size)} of ${n(total)}</span>
              </span>
              <a class="x" href="${esc(href({ vs: null }))}"
                 aria-label="Stop comparing" title="Stop comparing">&times;</a>
@@ -926,22 +915,27 @@ export async function onRequestGet({ params, env, request }) {
 
     ${
       viewer && !comparing
-        ? `<div class="viewbar">
-             <span class="whochip">${
-               viewer.avatar_url
-                 ? `<img class="av" src="${esc(secureUrl(viewer.avatar_url))}" alt="" width="24" height="24">`
-                 : '<span class="av"></span>'
-             }<b>${esc(viewer.psn_online_id)}</b><span class="pc">${
+        ? `<div class="owner viewbar on">
+             <span class="cap${Number(viewer.progress) === 100 ? ' done' : ''}"><span>${
                Number(viewer.progress) || 0
-             }%</span><a class="x" href="${esc(href({ as: null }))}"
-                 aria-label="Stop showing ${esc(viewer.psn_online_id)}'s trophies"
-                 title="Stop showing ${esc(viewer.psn_online_id)}'s trophies">&times;</a></span>
-             <span class="why">trophies they have earned are highlighted below</span>
+             }%</span></span>
+             <span class="whom">${face(viewer)}<a class="who" href="/hunter/${encodeURIComponent(
+               viewer.psn_online_id,
+             )}">${esc(viewer.psn_online_id)}</a></span>
+             <span class="when">${
+               earned ? `${n(trophies.length - undone)} of ${n(trophies.length)}<i> earned</i>` : ''
+             }</span>
+             <a class="x" href="${esc(href({ as: '' }))}"
+                aria-label="Stop showing ${esc(viewer.psn_online_id)}'s trophies"
+                title="Stop showing ${esc(viewer.psn_online_id)}'s trophies">&times;</a>
            </div>`
-        : as && !comparing
-          ? `<div class="viewbar"><span class="why"><b>${esc(
-              as,
-            )}</b> does not own this one, so there is nothing to highlight.</span></div>`
+        : ''
+    }
+    ${
+      as && !viewer
+        ? `<p class="gsay"><b>${esc(as)}</b> does not own this one, so there is nothing to light up.</p>`
+        : viewer && vsName && !rival
+          ? `<p class="gsay"><b>${esc(vsName)}</b> does not own this one, so there is nothing to compare.</p>`
           : ''
     }
 
@@ -949,36 +943,28 @@ export async function onRequestGet({ params, env, request }) {
 
     ${trophyBlock}
 
-    <section class="panel">
-      <h2>Who here has it</h2>
-      ${
-        owners.length
-          ? `<div class="tablewrap">
-               <table class="games">
-                 <thead><tr>
-                   <th class="gi"></th>
-                   <th>Hunter</th>
-                   <th class="num">Progress</th>
-                   <th class="num">Points</th>
-                   <th class="num"></th>
-                   <th class="bar"></th>
-                 </tr></thead>
-                 <tbody>${owners
-                   .map((o) => ownerRow(o, g.np_comm_id, viewer?.psn_online_id || ''))
-                   .join('')}</tbody>
-               </table>
-             </div>
-             <p class="note">${
-               finished === here
-                 ? 'Everybody here who owns it has finished it.'
-                 : `${n(finished)} of ${n(here)} finished it${
-                     started > finished ? `, ${n(started - finished)} more have started` : ''
-                   }.`
-             } <b>View</b> lights up that hunter's trophies in the list above.</p>`
-          : `<p class="note">Nobody on the board owns this one yet. It is in the
-               index because the dice can reach it.</p>`
-      }
-    </section>`;
+    <h2 class="gh2" style="margin-top:40px">Who's got it</h2>
+    ${
+      owners.length
+        ? `<div class="ownhead" aria-hidden="true"><span>Progress</span><span>Hunter</span><span></span><span
+             class="when">Finished</span><span>Points</span></div>
+           <ul class="owners">${owners
+             .map((o) => ownerRow(o, g.np_comm_id, viewer?.psn_online_id || ''))
+             .join('')}</ul>`
+        : '<p class="gnone">Nobody on the board owns this one yet.</p>'
+    }
+    <script>
+    (function(){
+      ${FILL_IN_JS}
+      var q=document.getElementById('cmpname'),gone=document.getElementById('goneonly');
+      if(q)fillIn(q,function(){
+        return Array.prototype.map.call(document.querySelectorAll('.owners .who'),function(a){return a.textContent;});
+      });
+      if(gone)gone.addEventListener('change',function(){
+        if(gone.checked)document.querySelectorAll('.pack').forEach(function(p){if(p.querySelector('.tc.dead'))p.open=true;});
+      });
+    })();
+    </script>`;
 
   return html(
     page({
@@ -987,6 +973,7 @@ export async function onRequestGet({ params, env, request }) {
         here ? `${here} on Platinum Intel own it, ${finished} have finished it.` : ''
       }`,
       here: 'games',
+      alive: true,
       body,
     }),
   );

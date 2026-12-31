@@ -147,58 +147,51 @@ test('the page renders the game, its trophies and its owners', async () => {
 });
 
 test('the cabinet counts trophy types from the rows, not from trophy_count', async () => {
-  // One platinum, two gold, zero silver, one bronze. The fixture's trophy_count
-  // agrees, but the counting must come from the list or a game with a missing
-  // trophy row would print a cabinet that does not add up to its own table.
+  // One platinum, two gold, zero silver, one bronze. The counting must come from
+  // the list or a game with a missing trophy row would not add up to its own page.
   const { out } = await render();
-  const cabinet = out.slice(out.indexOf('class="cups"'), out.indexOf('class="tabs"'));
-  assert.match(cabinet, /Platinum">.*?1</s, 'one platinum');
-  assert.match(cabinet, /Gold">.*?2</s, 'two gold');
-  assert.match(cabinet, /Silver">.*?0</s, 'no silver');
+  const cabinet = out
+    .slice(out.indexOf('class="gcupbar"'), out.indexOf('class="gfacts"'))
+    .replace(/<svg[\s\S]*?<\/svg>/g, '');
+  assert.match(cabinet, /title="Platinum"><span>1</);
+  assert.match(cabinet, /title="Gold"><span>2</);
+  assert.ok(!cabinet.includes('Silver'), 'a kind there is none of is left out');
 });
 
-test("Sony's rarity bands, and its words", async () => {
+test('world rarity is a figure, and a missing one says so', async () => {
   const { out } = await render();
-  assert.ok(out.includes('Ultra rare'), '4.21% is ultra rare');
-  assert.ok(out.includes('Uncommon'), '31.2% is uncommon');
-  assert.ok(out.includes('Rare'), '12.5% is rare');
-  assert.ok(out.includes('Not published'), 'a null rate says so rather than printing 0%');
-  assert.ok(!out.includes('0.00%'), 'and never prints it as zero percent');
+  assert.ok(out.includes('4.2%<small>of PlayStation'), 'one decimal, never rounded up');
+  assert.ok(out.includes('Unknown<small>of PlayStation'), 'a null rate says so');
+  assert.ok(!out.includes('0.0%'), 'and never prints as zero percent');
 });
 
-test('the local column counts people here, not percentages of the world', async () => {
-  const { out } = await render();
-  // Three owners in the fixture, so the denominator is three every time.
-  assert.ok(out.includes('/ 3</span>'), 'denominator is the number of owners listed');
-  assert.ok(out.includes('nobody here'), 'a trophy nobody here has says so');
-  assert.ok(out.includes('one of us'), 'and one person is named as one person');
+test('the local column counts people here, out of the owners listed', async () => {
+  // NOT the stored local_started, which counts members mid-first-scan too. "1 of
+  // 3" above a list of two people is a bug that looks exactly like a bug.
+  const three = await render();
+  assert.ok(three.out.includes('2 of 3<small>got it here'));
+  assert.ok(three.out.includes('0 of 3<small>got it here'));
+  const two = await render({ owners: OWNERS.slice(0, 2) });
+  assert.ok(two.out.includes('2 of 2<small>'), 'two owners listed means a denominator of two');
+  assert.ok(!two.out.includes(' of 3<small>'), 'the stored 3 is not used');
 });
 
-test('the denominator is the owners listed, not the stored local_started', async () => {
-  // local_started counts members mid-first-scan too, and those are not in the
-  // panel below. Printing "1 / 3" above a list of two people is a bug that
-  // looks exactly like a bug.
-  const { out } = await render({ owners: OWNERS.slice(0, 2) });
-  assert.ok(out.includes('/ 2</span>'), 'two owners listed means a denominator of two');
-  assert.ok(!out.includes('/ 3</span>'), 'the stored 3 is not used');
-});
-
-test('a secret trophy is blurred behind a real checkbox', async () => {
+test('a secret trophy is hidden behind a real checkbox', async () => {
   const { out } = await render();
 
   // THE ELEMENT, not the class. The stylesheet is inlined, so searching for
   // "spoilbox" alone would pass on a page with no checkbox on it at all.
   assert.match(out, /<input type="checkbox" id="spoilers" class="spoilbox">/, 'the input exists');
   assert.match(out, /<label for="spoilers"/, 'and its label');
-  assert.ok(out.includes('Reveal 1 secret trophy'), 'singular, and counted');
+  assert.ok(out.includes('Reveal 1 hidden trophy'), 'singular, and counted');
 
-  // The blurred row must carry the class the stylesheet blurs, AND the text
+  // The blurred row must carry the class the stylesheet hides, AND the text
   // must be inside the element that gets blurred.
   assert.match(out, /class="tc m-g secret"/, 'the secret card is marked');
   assert.match(
     out,
     /<span class="spoil">[\s\S]{0,200}Childhood/,
-    'the secret name is inside the blurred span',
+    'the secret name is inside the hidden span',
   );
 });
 
@@ -209,7 +202,7 @@ test('the checkbox is a sibling of the list, or the reveal does nothing', async 
   // other assertion in this file would still pass.
   const { out } = await render();
   const input = out.indexOf('class="spoilbox"');
-  const tabs = out.indexOf('class="tabs"');
+  const tabs = out.indexOf('class="gstrip"');
   const list = out.indexOf('class="tlist', input);
 
   assert.ok(input > -1, 'the input is rendered');
@@ -220,7 +213,7 @@ test('the checkbox is a sibling of the list, or the reveal does nothing', async 
     'the input is not nested inside the tab row',
   );
   // The label is in the tab row with the sorts, not on a second line of its own.
-  assert.match(out.slice(tabs, list), /class="spoillabel"/, 'the label rides with the tabs');
+  assert.match(out.slice(tabs, list), /for="spoilers" class="gopt apart spoillabel"/, 'the label rides with the tabs');
 });
 
 test('there is no Rarest-on-PSN sort any more', async () => {
@@ -228,8 +221,8 @@ test('there is no Rarest-on-PSN sort any more', async () => {
   // a decision to make for no reason. The world percentage is still on the card.
   const { out } = await render();
   assert.ok(!out.includes('Rarest on PSN'), 'the tab is gone');
-  assert.ok(out.includes('Rarest here') && out.includes('Most points'), 'the useful two stay');
-  assert.ok(out.includes('Ultra rare'), 'and the world rarity is still shown');
+  assert.ok(out.includes('Rarest here') && out.includes('<span>Points</span></a>'), 'the useful two stay');
+  assert.ok(out.includes('of PlayStation'), 'and the world rarity is still shown');
 });
 
 test('no secrets means no toggle', async () => {
@@ -255,7 +248,7 @@ test('a game with a deadline says so above the trophy list', async () => {
   const { out } = await render({
     game: { ...GAME, closes_at: Date.now() + 12 * DAY, unobtainable_note: 'Servers close in May' },
   });
-  const warn = out.indexOf('class="warn');
+  const warn = out.indexOf('class="gban clock');
   const table = out.indexOf('<ol class="tlist');
   assert.ok(warn > -1 && warn < table, 'the deadline is above the list, not below it');
   assert.ok(out.includes('Servers close in May'), 'the note a mod typed is shown');
@@ -263,9 +256,8 @@ test('a game with a deadline says so above the trophy list', async () => {
 
 test('a dead game gets the warning, not the clock', async () => {
   const { out } = await render({ game: { ...GAME, unobtainable: 1, unobtainable_note: 'MP closed' } });
-  assert.ok(out.includes('warn dead'), 'the dead treatment');
-  assert.ok(out.includes('&#9888;'), 'the triangle');
-  assert.ok(!out.includes('&#8987;'), 'and not the hourglass');
+  assert.ok(out.includes('class="gban some"'), 'the dead treatment');
+  assert.ok(!out.includes('class="gban clock'), 'and not the deadline');
 });
 
 test('an estimated game admits it', async () => {
@@ -324,9 +316,10 @@ test('?as= lights up that hunter\'s trophies and nobody else\'s', async () => {
   // A PERSON, not a sentence with a verb on the end. The chip carries their
   // name and an ✕; "Turn off" was a verb with no object and nobody could say
   // what it turned off.
-  assert.match(out, /class="whochip"[\s\S]{0,300}<b>JFL__Leon<\/b>/, 'the chip names them');
+  assert.match(out, /class="owner viewbar on"[\s\S]{0,400}>JFL__Leon<\/a>/, 'the bar names them');
   assert.match(out, /class="x" href="\/game\/[^"]*"/, 'and carries a way to clear it');
-  assert.ok(out.includes('highlighted below'), 'and says what the highlighting means');
+  assert.match(out, /2 of 4<i> earned</, 'and says how far they have got');
+  assert.ok(!/class="x" href="[^"]*as=/.test(out), 'and the clear link really lets go of them');
   assert.ok(!bodyOf(out).includes('Turn off'), 'the unlabelled verb is gone');
   assert.match(out, /<ol class="tlist viewing"/, 'the list is in viewing mode');
 
@@ -384,17 +377,6 @@ test('a corrupt earned_ids renders the page without the highlight', async () => 
   assert.ok(out.includes('Blood Rapture'), 'the list is still there');
 });
 
-test('the local count has no bar, and no percentage caption', async () => {
-  // The bar filled with how many OTHER people had the trophy, so your own
-  // finished trophy sat under a half-empty bar. The fraction says it better.
-  const { out } = await render();
-  assert.ok(out.includes('2 <span class="of-max">/ 3</span>'), 'the fraction stays');
-  assert.ok(!out.includes('fill here'), 'the bar is gone');
-  assert.ok(!out.includes('% of us'), 'and so is the percentage caption');
-  assert.ok(out.includes('nobody here'), 'but the two end cases keep their words');
-  assert.ok(out.includes('one of us'));
-});
-
 test('there is a way back at the top of the page, not just the bottom', async () => {
   const { out } = await render();
   const crumbAt = out.indexOf('class="crumb"');
@@ -426,7 +408,7 @@ test('a game with DLC is split into named sections', async () => {
       { group_id: '002', name: 'Expansion Pack 4', icon_url: null },
     ],
   });
-  assert.ok(out.includes('Base game'), 'the default group is never called "default"');
+  assert.ok(out.includes('Main game'), 'the default group is never called "default"');
   assert.ok(out.includes('Expansion Pack 1'), 'PSN\'s own pack name');
   assert.ok(out.includes('Expansion Pack 4'), 'including a non-sequential one');
   assert.equal((out.match(/<ol class="tlist/g) || []).length, 3, 'three lists');
@@ -437,7 +419,7 @@ test('packs with no fetched name fall back to DLC, never Pack', async () => {
   // PlayStation owner already uses. The number is the group id with its zero
   // padding stripped, so '002' reads as 2.
   const { out } = await render({ trophies: PACKED, groups: [] });
-  assert.ok(out.includes('Base game'));
+  assert.ok(out.includes('Main game'));
   assert.ok(out.includes('DLC 1') && out.includes('DLC 2'), 'a heading beats one heap');
   assert.ok(!bodyOf(out).includes('Pack 1'), 'and it is not called Pack');
 });
@@ -449,8 +431,8 @@ test('a pack is a real folder, open for the base game and shut for DLC', async (
     trophies: PACKED,
     groups: [{ group_id: '001', name: 'Expansion Pack 1', icon_url: null }],
   });
-  assert.match(out, /<details class="pack" open>[\s\S]{0,400}Base game/, 'base game opens');
-  assert.match(out, /<details class="pack">[\s\S]{0,400}Expansion Pack 1/, 'DLC starts shut');
+  assert.match(out, /<details class="pack" open>[\s\S]{0,500}Main game/, 'base game opens');
+  assert.match(out, /<details class="pack">[\s\S]{0,500}Expansion Pack 1/, 'DLC starts shut');
   assert.equal((out.match(/<summary class="tgroup">/g) || []).length, 3, 'three folders');
 });
 
@@ -458,7 +440,11 @@ test('a shut folder says what is in it and what it pays', async () => {
   const { out } = await render({ trophies: PACKED, groups: [] });
   // "Is this pack worth an evening" is the question; a trophy count alone has
   // never answered it.
-  assert.match(out, /1 trophy[\s\S]{0,80}420<\/b> points/, 'count and points, singular');
+  const bar = out.split('<summary class="tgroup">')[2].split('</summary>')[0].replace(/<svg[\s\S]*?<\/svg>/g, '');
+  assert.match(bar, /title="Gold">1</, 'the cups');
+  assert.ok(!bar.includes('Silver'), 'with no gap for the ones it has not got');
+  assert.match(bar, /class="gtot">1</);
+  assert.match(bar, /class="gpts">420</);
 });
 
 test('a finished pack goes green, but only when somebody is being viewed', async () => {
@@ -480,7 +466,7 @@ test('a game with no DLC gets no headings at all', async () => {
   // Every game has a "default" group. A heading above the only list on the page
   // is a label for a distinction that does not exist.
   const { out } = await render();
-  assert.ok(!out.includes('Base game'), 'no heading');
+  assert.ok(!out.includes('Main game'), 'no heading');
   assert.equal((out.match(/<ol class="tlist/g) || []).length, 1, 'one list');
 });
 
@@ -491,7 +477,7 @@ test('the page survives the migration not having been run', async () => {
   const { res, out } = await render({ noGroupColumn: true });
   assert.equal(res.status, 200);
   assert.ok(out.includes('Blood Rapture'), 'the trophy list renders');
-  assert.ok(!out.includes('Base game'), 'just without the pack headings');
+  assert.ok(!out.includes('Main game'), 'just without the pack headings');
 });
 
 test('the column labels survive folding the base game away', async () => {
@@ -509,10 +495,32 @@ test('the column labels survive folding the base game away', async () => {
   assert.equal((out.match(/class="tlhead"/g) || []).length, 1, 'exactly once');
 });
 
-test('the local column is headed Hunters, not Here', async () => {
+test('PSN names that say nothing become DLC 1, DLC 2', async () => {
+  const named = async (...names) => {
+    const { out } = await render({
+      trophies: PACKED,
+      groups: names.map((name, i) => ({ group_id: `00${i + 1}`, name, icon_url: null })),
+    });
+    return [...bodyOf(out).matchAll(/class="gname"><b>([^<]*)</g)].map((m) => m[1]).slice(1);
+  };
+  assert.deepEqual(await named('[ADD-ON]', 'The Old Hunters'), ['DLC 1', 'The Old Hunters']);
+  assert.deepEqual(await named('Bloodborne\u2122', 'DLC'), ['DLC 1', 'DLC 2'], 'its own title is no name');
+  assert.deepEqual(await named('Trophy Set', 'Trophy Set'), ['DLC 1', 'DLC 2'], 'nor is the same one twice');
+});
+
+test('everybody can be looked up by name, with no script', async () => {
   const { out } = await render();
-  assert.ok(out.includes('>Hunters<'), 'it counts people, so it is named after them');
-  assert.ok(!bodyOf(out).includes('>Here<'));
+  assert.match(out, /<form class="gcmp" method="get"[\s\S]{0,300}name="as"/);
+  // With one hunter up already, the box asks for the other one.
+  const two = await render({ viewer: VIEWER }, '?as=JFL__Leon&sort=points');
+  assert.match(two.out, /name="as" value="JFL__Leon"/);
+  assert.match(two.out, /name="sort" value="points"/);
+  assert.match(two.out, /id="cmpname" name="vs"/);
+});
+
+test('comparing with somebody who does not own it says so', async () => {
+  const { out } = await render({ viewer: VIEWER }, '?as=JFL__Leon&vs=Nobody');
+  assert.match(bodyOf(out), /<b>Nobody<\/b> does not own this one/);
 });
 
 /* ---------------------------------------------------------------------------
@@ -620,7 +628,7 @@ test('the game page still prints the mod note in full, which is the phone answer
   const body = bodyOf(out);
 
   assert.ok(body.includes('4 Trophies Unobtainable'), 'the mod\'s words, in full');
-  assert.match(body, /class="warn dead"/, 'as a proper banner, not a tooltip');
+  assert.match(body, /class="gban some"/, 'as a proper banner, not a tooltip');
 });
 
 test('a wholly dead game says so, rather than "some trophies"', async () => {
@@ -640,7 +648,8 @@ test('a wholly dead game says so, rather than "some trophies"', async () => {
   });
   const body = bodyOf(out);
 
-  assert.match(body, /class="warn dead whole"/, 'the banner knows the difference');
+  assert.match(body, /class="gban whole"/, 'the banner knows the difference');
+  assert.ok(!body.includes('class="deadmark"'), 'and the reason is not repeated on every trophy');
   assert.ok(body.includes('Nothing here can be earned any more.'), 'and says it plainly');
   assert.ok(!body.includes('Some trophies here'), 'the understatement is gone');
 });
@@ -656,8 +665,11 @@ test('a partly broken game keeps the softer wording', async () => {
   });
   const body = bodyOf(out);
 
-  assert.ok(body.includes('Some trophies here can no longer be earned.'));
-  assert.ok(!body.includes('class="warn dead whole"'), 'not the red treatment');
+  assert.ok(body.includes('1 of 4 gone'));
+  assert.ok(body.includes("You can't 100% this any more."));
+  assert.ok(!body.includes('class="gban whole"'), 'not the red treatment');
+  assert.match(body, /<label for="goneonly"[^>]*><span>1 gone</, 'and a way to see just those');
+  assert.ok(body.indexOf('id="goneonly"') < body.indexOf('class="gstrip"'), 'the input stays a sibling');
 });
 
 test('the count comes from the rows on the page, not a second query', async () => {
@@ -908,19 +920,19 @@ test('a hunter can hide what they already have', async () => {
 
 test('the chip counts what is left, and turns into a way back', async () => {
   const off = await render({ viewer: VIEWER }, '?as=JFL__Leon');
-  assert.match(bodyOf(off.out), /class="tab filter"[^>]*>Left to earn &middot; 2</);
+  assert.match(bodyOf(off.out), /class="gopt filter apart"[^>]*><span>Left to earn &middot; 2</);
   assert.match(off.out, /href="[^"]*todo=1/, 'and the link switches it on');
 
   const on = await render({ viewer: VIEWER }, '?as=JFL__Leon&todo=1');
-  assert.match(bodyOf(on.out), /class="tab filter on"[^>]*>Show all</);
-  assert.ok(!/href="[^"]*todo=1/.test(on.out.slice(on.out.indexOf('class="tab filter'))),
+  assert.match(bodyOf(on.out), /class="gopt filter apart on"[^>]*><span>Show all</);
+  assert.ok(!/href="[^"]*todo=1/.test(on.out.slice(on.out.indexOf('class="gopt filter')).split('</a>')[0]),
     'and the way back drops it');
 });
 
 test('the filter rides along with the sort tabs', async () => {
   // Picking a sort while filtering must not hand back the 281 it just hid.
   const { out } = await render({ viewer: VIEWER }, '?as=JFL__Leon&todo=1');
-  const tabs = [...bodyOf(out).matchAll(/class="tab(?: on)?" href="([^"]*)"/g)].map((m) => m[1]);
+  const tabs = [...bodyOf(out).matchAll(/class="gopt(?: on)?" href="([^"]*)"/g)].map((m) => m[1]);
   assert.ok(tabs.length >= 3);
   assert.ok(tabs.every((h) => h.includes('todo=1')), 'every sort keeps it on');
 });
@@ -943,7 +955,7 @@ test('a pack with nothing left in it disappears while filtering', async () => {
   );
   const body = bodyOf(out);
   assert.ok(!body.includes('Expansion Pack 1'), 'an empty folder is not a folder');
-  assert.ok(body.includes('Base game'), 'the ones with work left stay');
+  assert.ok(body.includes('Main game'), 'the ones with work left stay');
   assert.match(body, /<details class="pack" open>/, 'and they open, or it is the scroll again');
 });
 

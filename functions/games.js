@@ -19,30 +19,34 @@
  */
 
 import {
-  page, html, esc, n, crumb, closingState, closingLabel, isUrgent, deadTitle,
-  secureUrl, numberedPager, paysPill, PLATFORMS, PLATFORM_SQL, platformPills,
+  page, html, esc, n, closingState, closingLabel, isUrgent, deadTitle, DAY_MS,
+  secureUrl, numberedPager, trophyGlyph, PLATFORMS, PLATFORM_SQL,
 } from './_lib/page.js';
 import { titleMatchSql, titleContains } from '../shared/search.mjs';
 
 const PER_PAGE = 50;
 
+/**
+ * `tab: false` works from a link and has no button. Closing soon has a row of
+ * covers of its own at the top of the page, and "See all" on it lands here.
+ * "Most trophies" went on 31 December: nobody could say what it was for.
+ */
 const SORTS = {
-  owned: { label: 'Owned here', sql: 'g.local_started DESC, g.max_points DESC, g.title ASC' },
-  points: { label: 'Most points', sql: 'g.max_points DESC, g.title ASC' },
+  owned: { label: 'Popular', sql: 'g.local_started DESC, g.max_points DESC, g.title ASC' },
+  points: { label: 'Points', sql: 'g.max_points DESC, g.title ASC' },
+  title: { label: 'A to Z', sql: 'g.title ASC' },
   /**
    * Deadlines first, everything without one after.
    *
    * SQLite sorts NULL before everything, so a plain `closes_at ASC` would open
-   * this tab on twenty-six thousand games that are not closing, followed
-   * eventually by the four that are. The CASE puts the dated rows on top, which
-   * is the only reason anybody clicks this tab.
+   * on twenty-six thousand games that are not closing, followed eventually by
+   * the few that are. The CASE puts the dated rows on top.
    */
   closing: {
     label: 'Closing soon',
+    tab: false,
     sql: 'CASE WHEN g.closes_at IS NULL THEN 1 ELSE 0 END, g.closes_at ASC, g.title ASC',
   },
-  trophies: { label: 'Most trophies', sql: 'g.trophy_count DESC, g.title ASC' },
-  title: { label: 'Name', sql: 'g.title ASC' },
 };
 
 /**
@@ -65,6 +69,17 @@ const DEFAULT_SORT = 'owned';
  * they render as a grey band with a name in it.
  */
 /**
+ * Games with no DLC, for somebody who does not want to buy anything to finish.
+ *
+ * NOT A STORED COLUMN. `idx_trophies_group` is partial and holds only trophies
+ * that belong to a DLC pack, so asking it once per game is one short hop.
+ * MEASURED 31 December on the live database: 74ms against 8ms without.
+ */
+const NO_DLC = `AND NOT EXISTS (SELECT 1 FROM trophies t
+                      WHERE t.np_comm_id = g.np_comm_id
+                        AND t.group_id IS NOT NULL AND t.group_id <> 'default')`;
+
+/**
  * `dead_trophies` is what tells a wholly-gone game from a partly-broken one.
  *
  * DERIVED, NOT STORED. A column would need a migration and could drift out of
@@ -74,7 +89,7 @@ const DEFAULT_SORT = 'owned';
  *
  * LEFT JOIN, so a game with nothing flagged still appears, with a null count.
  */
-const listSql = (order, search, payOnly, plat) => `
+const listSql = (order, search, payOnly, plat, noDlc) => `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
          g.max_points, g.estimated, g.unobtainable, g.unobtainable_note,
          g.closes_at, g.local_started, d.dead AS dead_trophies
@@ -85,6 +100,7 @@ const listSql = (order, search, payOnly, plat) => `
    WHERE g.local_started > 0
      ${payOnly ? 'AND g.max_points > 0' : ''}
      ${plat ? PLATFORM_SQL : ''}
+     ${noDlc ? NO_DLC : ''}
      ${search ? `AND ${titleMatchSql('g.')}` : ''}
    ORDER BY ${order}
    LIMIT ? OFFSET ?`;
@@ -98,110 +114,216 @@ const listSql = (order, search, payOnly, plat) => `
  */
 
 /**
- * The mark beside a title, and the sentence under it. Same shape as the hunter
- * page, and for the same reason — see the note there. Short version: the popup
- * this replaced turned the table into a scroll container on every phone.
+ * The next few deadlines, for the row of covers.
+ *
+ * A dozen are asked for and four are shown, because LEGO 2K Drive has a PS4 list
+ * and a PS5 list and closing twice on the same day is one piece of news.
  */
-function clockMarks(g) {
-  const state = closingState(g);
-
-  if (state === 'closing') {
-    const soon = isUrgent(g.closes_at);
-    return {
-      mark: `<span class="mk clock${soon ? ' soon' : ''}" title="${esc(
-        closingLabel(g.closes_at),
-      )}">${soon ? '&#8987;' : '&#128338;'}</span>`,
-      note: '',
-    };
-  }
-
-  if (state === 'dead') {
-    /**
-     * THE MOD'S NOTE MOVES ONTO THE SYMBOL, and none of their work is lost.
-     *
-     * "4 Trophies Unobtainable - UGC Servers Shutdown 31st August 2026" is a
-     * good note and a bad table row: it is longer than the game title, wraps to
-     * a second line, and pushes every row below it down. In a list of forty
-     * games the exception ends up shouting louder than the games.
-     *
-     * It is a `title` attribute rather than a styled tooltip ON PURPOSE. A
-     * positioned popup inside `.tablewrap` is exactly what caused Leon's
-     * scrollbar bug: `overflow-x:auto` promotes the other axis to auto, so an
-     * absolutely positioned child made the whole table scroll vertically. The
-     * browser's own tooltip has no layout at all and cannot do that.
-     *
-     * The note is still printed IN FULL on the game page itself, so a phone,
-     * where `title` does nothing, is one tap from the whole sentence.
-     */
-    /**
-     * RED WHEN ALL OF IT IS GONE, brass when only some is. In a list of forty
-     * games the colour is the only thing separating "skip four of these" from
-     * "do not start this at all", and JFL__Leon's point was that XDefiant and
-     * WWE 2K24 looked identical while one of them was entirely dead.
-     */
-    const whole =
-      Number(g.trophy_count) > 0 && Number(g.dead_trophies || 0) >= Number(g.trophy_count);
-    return {
-      mark: `<span class="mk dead${whole ? ' whole' : ''}" title="${esc(
-        deadTitle(g),
-      )}">&#9888;</span>`,
-      note: '',
-    };
-  }
-
-  return { mark: '', note: '' };
-}
+const CLOSING = `
+  SELECT np_comm_id, title, platform, icon_url, closes_at
+    FROM games
+   WHERE closes_at > ? AND unobtainable = 0 AND local_started > 0
+   ORDER BY closes_at ASC
+   LIMIT 12`;
 
 /**
- * The stripe down the side of a row.
+ * What the rows show beyond the games table: each cup, how many DLC packs, and
+ * how many people here finished it.
  *
- * ON A HUNTER PAGE that column is their progress, because a game on a person's
- * page has one. A game on the index has no "your" in it, so the only status it
- * carries by itself is the clock — and shading by it means the "Closing soon"
- * tab is readable as a column of colour before a single date is read. Nothing
- * here contradicts the other tables; it is a different question on a different
- * page, answered in the same place.
+ * ONLY FOR THE FIFTY ON THE PAGE, by primary key, in two small queries. The
+ * owners are counted exactly the way /game/<id> counts them, so 55/69 here is
+ * 55/69 there.
  */
-const stripe = (g) => {
-  const state = closingState(g);
-  if (state === 'dead') return 'st-dead';
-  if (state === 'closing') return isUrgent(g.closes_at) ? 'st-soon' : 'st-clock';
-  return 'st-none';
+const cupsSql = (count) => `
+  SELECT np_comm_id,
+         SUM(type = 'platinum') AS p, SUM(type = 'gold') AS g,
+         SUM(type = 'silver') AS s, SUM(type = 'bronze') AS b,
+         COUNT(DISTINCT CASE WHEN group_id <> 'default' THEN group_id END) AS dlc
+    FROM trophies
+   WHERE np_comm_id IN (${Array(count).fill('?').join(',')})
+   GROUP BY np_comm_id`;
+
+const ownersSql = (count) => `
+  SELECT mg.np_comm_id, COUNT(*) AS owned, SUM(mg.progress = 100) AS finished
+    FROM member_games mg
+    JOIN members m ON m.psn_account_id = mg.psn_account_id
+   WHERE m.rank IS NOT NULL
+     AND mg.np_comm_id IN (${Array(count).fill('?').join(',')})
+   GROUP BY mg.np_comm_id`;
+
+/** A query that costs a detail, never the page, when it fails. */
+const rowsOf = async (query) => {
+  try {
+    return (await query.all()).results ?? [];
+  } catch {
+    return [];
+  }
 };
 
-function row(g) {
-  const marks = clockMarks(g);
-  const owned = Number(g.local_started) || 0;
-  const href = `/game/${encodeURIComponent(g.np_comm_id)}`;
+const daysLeft = (at) => {
+  const d = Math.max(1, Math.ceil((Number(at) - Date.now()) / DAY_MS));
+  return `${n(d)} ${d === 1 ? 'day' : 'days'}`;
+};
 
-  return `<tr class="${stripe(g)}">
-    <td class="gi">${
-      g.icon_url
-        ? `<img class="ico" src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="56" height="56">`
-        : '<span class="ico"></span>'
-    }</td>
-    <td class="gt">
-      ${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}<a
-        class="tname" href="${esc(href)}">${esc(g.title)}</a>${marks.mark}
-      <span class="meta">${n(g.trophy_count)} ${
-        Number(g.trophy_count) === 1 ? 'trophy' : 'trophies'
-      }</span>${
-        closingState(g) === 'closing'
-          ? `<span class="closes${isUrgent(g.closes_at) ? '' : ' later'}">${esc(
-              closingLabel(g.closes_at),
-            )}</span>`
-          : ''
-      }${marks.note}
-    </td>
-    <td class="num" data-v="${owned}">${n(owned)} <span class="of-max">${
-      owned === 1 ? 'hunter' : 'hunters'
-    }</span></td>
-    <td class="num pts" data-v="${Number(g.max_points) || 0}">${n(g.max_points)}${
-      Number(g.estimated) === 1 ? '<span class="est sm">est</span>' : ''
-    }</td>
-    <td class="bar"></td>
-  </tr>`;
+/**
+ * What is wrong with a game, if anything: the class for its row and the chip on
+ * it. GOLD WHEN SOME OF IT IS GONE, RED WHEN ALL OF IT IS. JFL__Leon's point was
+ * that XDefiant and WWE 2K24 looked identical while one of them was entirely
+ * dead, and Martin's was that it has to be as loud on a cover as it is in a row.
+ *
+ * The mod's reason rides along as a `title`. A phone cannot see that, which is
+ * fine only because the game page prints it in full, one tap away.
+ */
+function trouble(g) {
+  const state = closingState(g);
+  if (state === 'closing') {
+    return {
+      row: '',
+      chip: `<span class="gchip${isUrgent(g.closes_at) ? ' hot' : ''}" title="${esc(
+        closingLabel(g.closes_at),
+      )}"><span>${daysLeft(g.closes_at)}</span></span>`,
+    };
+  }
+  if (state !== 'dead') return { row: '', chip: '' };
+
+  const dead = Number(g.dead_trophies || 0);
+  const whole = Number(g.trophy_count) > 0 && dead >= Number(g.trophy_count);
+  const words = whole
+    ? 'Unobtainable'
+    : `${dead ? n(dead) : 'Some'} <i class="w">${dead === 1 ? 'trophy' : 'trophies'} </i>gone`;
+  return {
+    row: whole ? ' all' : ' some',
+    chip: `<span class="gchip ${whole ? 'all' : 'some'}" title="${esc(
+      deadTitle(g),
+    )}"><span>${words}</span></span>`,
+  };
 }
+
+const METALS = [['p', 'Platinum'], ['g', 'Gold'], ['s', 'Silver'], ['b', 'Bronze']];
+
+const consoleTag = (platform, dlc = 0) =>
+  platform
+    ? `<span class="gtag">${esc(platform)}${dlc ? `<i> &middot; ${n(dlc)} DLC</i>` : ''}</span>`
+    : '';
+
+/**
+ * One game. The same markup is a slanted row or a cover, and which one is a
+ * class on the page, so the switch asks the server for nothing.
+ */
+function gameRow(g, cups, own) {
+  const { row, chip } = trouble(g);
+  const dlc = cups ? Number(cups.dlc) || 0 : null;
+  const owned = own ? Number(own.owned) || 0 : null;
+
+  return `<li class="game${row}">
+    <span class="cv">${
+      g.icon_url
+        ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="320" height="176">`
+        : ''
+    }</span>
+    <span class="ti">${consoleTag(g.platform, dlc)}<a href="/game/${encodeURIComponent(
+      g.np_comm_id,
+    )}">${esc(g.title)}</a>${chip}</span>
+    <span class="gcups">${
+      cups
+        ? METALS.map(
+            ([k, label]) =>
+              `<span class="${k}${Number(cups[k]) ? '' : ' none'}" title="${label}">${trophyGlyph()}${n(
+                cups[k],
+              )}</span>`,
+          ).join('')
+        : ''
+    }</span>
+    <span class="num tot">${n(g.trophy_count)}</span>
+    <span class="num dlc${dlc ? '' : ' zero'}">${
+      dlc === null ? '' : `${n(dlc)}<i> DLC</i>`
+    }</span>
+    <span class="num fin">${
+      owned === null
+        ? ''
+        : `<b>${n(own.finished)}</b><span class="sl of-all">/</span><i class="o"> of </i><span class="of-all">${n(
+            owned,
+          )}</span><i class="cw"> finished it</i><i class="ph"> done</i>`
+    }</span>
+    <span class="pts">${
+      Number(g.estimated) === 1 ? '<small class="est">est</small>' : ''
+    }${n(g.max_points)}<small class="p">pts</small></span>
+  </li>`;
+}
+
+/** The row of covers at the top: what to play before it is gone. */
+function closingSoon(rows, moreHref) {
+  const best = new Map();
+  for (const g of rows) {
+    const key = String(g.title).toLowerCase();
+    const had = best.get(key);
+    if (!had || (!String(had.platform).includes('PS5') && String(g.platform).includes('PS5'))) {
+      best.set(key, g);
+    }
+  }
+  const games = [...best.values()];
+  if (!games.length) return '';
+
+  const date = (at) =>
+    new Date(Number(at)).toLocaleDateString('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      ...(Number(at) - Date.now() > 300 * DAY_MS ? { year: 'numeric' } : {}),
+    });
+
+  return `<div class="gsoonhead"><h2 class="gh2">Closing soon</h2>${
+    games.length > 4 ? `<a class="gmore" href="${esc(moreHref)}">See all</a>` : ''
+  }</div>
+    <ul class="gsoon">${games
+      .slice(0, 4)
+      .map(
+        (g) => `<li><a href="/game/${encodeURIComponent(g.np_comm_id)}">
+        <span class="im">${
+          g.icon_url ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" width="320" height="176">` : ''
+        }<span class="left${isUrgent(g.closes_at) ? ' hot' : ''}"><span>${daysLeft(
+          g.closes_at,
+        )}</span></span></span>
+        <span class="nm">${consoleTag(g.platform)}<b>${esc(g.title)}</b></span>
+        <small>Closes ${esc(date(g.closes_at))}</small></a></li>`,
+      )
+      .join('')}</ul>`;
+}
+
+const LIST_ICON =
+  '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 1h16v3H0zM0 6.5h16v3H0zM0 12h16v3H0z"/></svg>';
+const COVERS_ICON =
+  '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M0 1h7v6H0zM9 1h7v6H9zM0 9h7v6H0zM9 9h7v6H9z"/></svg>';
+
+/**
+ * List or covers. Leon asked for both and worried it would be costly; it is one
+ * class swapped in the browser, over markup that is already there.
+ *
+ * The script runs BEFORE the list is drawn, so somebody who picked covers last
+ * time never sees the list flash first. Browser storage can throw, so every
+ * touch of it is wrapped, and the worst case is starting on the list.
+ */
+const VIEW_SWITCH = `<div class="ggrp gview" id="gview" role="group" aria-label="Show as" hidden>
+    <button type="button" class="gopt"><span>${LIST_ICON}List</span></button>
+    <button type="button" class="gopt"><span>${COVERS_ICON}Covers</span></button>
+  </div>
+  <script>
+  (function(){
+    var root=document.documentElement,box=document.getElementById('gview'),b=box.querySelectorAll('button');
+    function show(covers){
+      root.classList.toggle('gcovers',covers);
+      for(var i=0;i<2;i++){
+        var on=(i===1)===covers;
+        b[i].classList.toggle('on',on);b[i].setAttribute('aria-pressed',on);
+      }
+    }
+    function pick(covers){
+      return function(){show(covers);try{localStorage.setItem('gamesview',covers?'covers':'list');}catch(e){}};
+    }
+    b[0].addEventListener('click',pick(false));b[1].addEventListener('click',pick(true));
+    var was='';try{was=localStorage.getItem('gamesview')||'';}catch(e){}
+    show(was==='covers');box.hidden=false;
+  })();
+  </script>`;
 
 /**
  * How many games the index lists, as the nightly rescore last counted them.
@@ -226,16 +348,18 @@ async function listedCount(env, payOnly) {
   return Number.isFinite(count) && count > 0 ? count : null;
 }
 
-function pager(sort, q, pageNo, hasNext, pages, payOnly, platKey) {
-  const tail = (q ? `&q=${encodeURIComponent(q)}` : '') + (payOnly ? '' : '&pays=all')
-    + (platKey ? `&pl=${platKey}` : '');
+function pager({ sort, q, pageNo, hasNext, pages, keep }) {
+  const tail = Object.entries({ q, ...keep })
+    .filter(([, v]) => v)
+    .map(([k, v]) => `&${k}=${encodeURIComponent(v)}`)
+    .join('');
   return numberedPager({
     pageNo,
     pages,
     hasNext,
-    href: (p) => `/games?sort=${sort}&page=${p}` + tail,
+    href: (p) => `/games?sort=${sort}&page=${p}${tail}#list`,
     action: '/games',
-    hidden: { sort, q, ...(payOnly ? {} : { pays: 'all' }), ...(platKey ? { pl: platKey } : {}) },
+    hidden: { sort, q, ...keep },
   });
 }
 
@@ -261,7 +385,15 @@ export async function onRequestGet({ env, request }) {
    */
   const platKey = PLATFORMS[url.searchParams.get('pl')] ? url.searchParams.get('pl') : null;
   const plat = platKey ? PLATFORMS[platKey].match : null;
+  const noDlc = url.searchParams.get('dlc') === 'none';
   const offset = (pageNo - 1) * PER_PAGE;
+
+  /** What rides along with every link and form, or it would quietly switch off. */
+  const keep = {
+    ...(payOnly ? {} : { pays: 'all' }),
+    ...(platKey ? { pl: platKey } : {}),
+    ...(noDlc ? { dlc: 'none' } : {}),
+  };
 
   // Bound in the order the fragments appear: the search LIKE, then the
   // platform LIKE, then the window.
@@ -272,102 +404,127 @@ export async function onRequestGet({ env, request }) {
     offset,
   ];
 
-  const { results: fetched = [] } = await env.DB.prepare(listSql(SORTS[sort].sql, !!q, payOnly, plat))
+  const { results: fetched = [] } = await env.DB.prepare(
+    listSql(SORTS[sort].sql, !!q, payOnly, plat, noDlc),
+  )
     .bind(...args)
     .all();
 
   const hasNext = fetched.length > PER_PAGE;
   const games = fetched.slice(0, PER_PAGE);
 
+  const ids = games.map((g) => g.np_comm_id);
+  // The covers at the top are for somebody arriving, not for page nine or a search.
+  const front = pageNo === 1 && !q && sort !== 'closing';
+
   // The total, when browsing. A search is unknown, and that is fine: the pager
-  // shows every page back to 1 and the next one if there is one.
-  // Nothing counts the platforms overnight, and four more kv keys to save one
-  // page number is not a trade worth making. Unknown, exactly as a search is.
-  const counted = q || plat ? null : await listedCount(env, payOnly);
+  // shows every page back to 1 and the next one if there is one. Nothing counts
+  // the consoles or the DLC overnight either, and more kv keys to save one page
+  // number is not a trade worth making.
+  const [counted, cupRows, ownRows, closing] = await Promise.all([
+    q || plat || noDlc ? null : listedCount(env, payOnly),
+    ids.length ? rowsOf(env.DB.prepare(cupsSql(ids.length)).bind(...ids)) : [],
+    ids.length ? rowsOf(env.DB.prepare(ownersSql(ids.length)).bind(...ids)) : [],
+    front ? rowsOf(env.DB.prepare(CLOSING).bind(Date.now())) : [],
+  ]);
+  const cups = new Map(cupRows.map((r) => [r.np_comm_id, r]));
+  const own = new Map(ownRows.map((r) => [r.np_comm_id, r]));
+
   let pages = counted ? Math.max(1, Math.ceil(counted / PER_PAGE)) : null;
   // Last night's count is only a guide. The page in hand overrules it.
   if (pages !== null && (hasNext ? pages <= pageNo : pages < pageNo)) {
     pages = hasNext ? null : pageNo;
   }
 
-  /** Every link on this page keeps the sort, the search and the filter. */
+  /** Every link on this page keeps the sort, the search and the filters. */
   const href = (over = {}) => {
-    const o = { sort, q, pays: payOnly ? null : 'all', pl: platKey, ...over };
+    const o = { sort, q, ...keep, ...over };
     const bits = [`sort=${o.sort}`];
-    if (o.q) bits.push(`q=${encodeURIComponent(o.q)}`);
-    if (o.pays) bits.push(`pays=${o.pays}`);
-    if (o.pl) bits.push(`pl=${o.pl}`);
-    return `/games?${bits.join('&')}`;
+    for (const k of ['q', 'pays', 'pl', 'dlc']) {
+      if (o[k]) bits.push(`${k}=${encodeURIComponent(o[k])}`);
+    }
+    return `/games?${bits.join('&')}#list`;
   };
 
-  const tabs = Object.entries(SORTS)
+  const consoles = [[null, 'All'], ...Object.entries(PLATFORMS).map(([k, p]) => [k, p.label])]
+    .map(
+      ([key, label]) =>
+        `<a class="gtab${key === platKey ? ' on' : ''}" href="${esc(href({ pl: key }))}"${
+          key === platKey ? ' aria-current="true"' : ''
+        }><span>${esc(label)}</span></a>`,
+    )
+    .join('');
+
+  const sorts = Object.entries(SORTS)
+    .filter(([, s]) => s.tab !== false)
     .map(
       ([key, s]) =>
-        `<a class="tab${key === sort ? ' on' : ''}" href="${esc(href({ sort: key }))}">${esc(
-          s.label,
-        )}</a>`,
+        `<a class="gopt${key === sort ? ' on' : ''}" href="${esc(href({ sort: key }))}"${
+          key === sort ? ' aria-current="true"' : ''
+        }><span>${esc(s.label)}</span></a>`,
     )
-    .join('') + paysPill(payOnly, (on) => href({ pays: on ? null : 'all' }));
+    .join('');
+
+  // Not a sort, so it stands a little apart from them: those rearrange the list
+  // and this one changes which list it is.
+  const dlcBox = `<a class="gopt filter apart${noDlc ? ' on' : ''}" href="${esc(
+    href({ dlc: noDlc ? null : 'none' }),
+  )}"><span>No DLC</span></a>`;
+
+  const paysLine = `${
+    counted ? `${n(counted)} games${payOnly ? ' worth points' : ''}. ` : ''
+  }<a href="${esc(href({ pays: payOnly ? 'all' : null }))}">${
+    payOnly ? 'Show the 0 point ones too' : 'Hide the 0 point ones'
+  }</a>`;
 
   const body = `
-    ${crumb('/', 'Home')}
-
-    <section class="hero plain">
-      <h1>The index</h1>
-      <p class="sub">Every game somebody here owns, and what finishing it pays.</p>
+    <section class="gtop">
+      <h1 class="gh1">Games</h1>
+      <form class="who-am-i" method="get" action="/games" role="search">
+        <input type="search" name="q" value="${esc(q)}" placeholder="Find a game"
+               aria-label="Find a game" maxlength="60" enterkeyhint="search">
+        ${Object.entries({ sort, ...keep })
+          .map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`)
+          .join('')}
+        <button type="submit" class="cut go"><span>Find</span></button>
+      </form>
     </section>
-
-    <form class="find" method="get" action="/games">
-      <input type="search" name="q" value="${esc(q)}" placeholder="Search every game"
-             aria-label="Search every game" maxlength="60">
-      <input type="hidden" name="sort" value="${esc(sort)}">
-      ${payOnly ? '' : '<input type="hidden" name="pays" value="all">'}
-      ${platKey ? `<input type="hidden" name="pl" value="${esc(platKey)}">` : ''}
-      <button type="submit">Search</button>
-    </form>
 
     ${
       q
-        ? `<p class="found">Showing games matching <b>${esc(q)}</b>.
+        ? `<p class="gfound">Showing games matching <b>${esc(q)}</b>.
              <a href="${esc(href({ q: '' }))}">Clear</a></p>`
         : ''
     }
 
-    <div class="tabs">${platformPills(platKey, (k) => href({ pl: k }))}</div>
+    ${front ? closingSoon(closing, href({ sort: 'closing' })) : ''}
 
-    <div class="tabs">${tabs}</div>
+    <div class="gstrip" id="list">
+      <nav class="ggrp" aria-label="Console">${consoles}</nav>
+      <div class="gopts"><nav class="ggrp" aria-label="Sort by">${sorts}${dlcBox}</nav>${VIEW_SWITCH}</div>
+    </div>
 
     ${
       games.length
-        ? `<div class="tablewrap">
-             <table class="games">
-               <thead><tr>
-                 <th class="gi"></th>
-                 <th>Game</th>
-                 <th class="num" title="Members here who own it">Owned</th>
-                 <th class="num" title="What a full completion pays">Points</th>
-                 <th class="bar"></th>
-               </tr></thead>
-               <tbody>${games.map(row).join('')}</tbody>
-             </table>
-           </div>
-           ${pager(sort, q, pageNo, hasNext, pages, payOnly, platKey)}`
-        : `<div class="tablewrap"><p class="empty">${
+        ? `<div class="ghead" aria-hidden="true"><span></span><span>Game</span><span class="wide">Trophies</span><span
+              class="wide">Total</span><span class="wide">DLC</span><span>Finished</span><span>Points</span></div>
+           <ul class="games2">${games
+             .map((g) => gameRow(g, cups.get(g.np_comm_id), own.get(g.np_comm_id)))
+             .join('')}</ul>`
+        : `<p class="gnone">${
             q
               ? `No games matching <b>${esc(q)}</b>. Only games somebody here owns are listed.`
               : 'No games on this page.'
-          }</p></div>`
+          }</p>`
     }
-
-    <footer>
-      <a href="/leaderboard">Back to the board</a>
-    </footer>`;
+    <div class="gfoot"><span>${paysLine}</span>${pager({ sort, q, pageNo, hasNext, pages, keep })}</div>`;
 
   return html(
     page({
       title: 'Games · Platinum Intel',
       description: 'Every game the Platinum Intel hunters own, and what finishing each one pays.',
       here: 'games',
+      alive: true,
       body,
     }),
   );

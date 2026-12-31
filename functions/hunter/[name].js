@@ -20,7 +20,7 @@
  */
 
 import {
-  page, html, lost, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
+  page, html, lost, linkCard, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
   gameHref, supporterStar, barShade, secureUrl, numberedPager, PLATFORM_SQL,
   FILL_IN_JS,
 } from '../_lib/page.js';
@@ -1153,6 +1153,10 @@ export async function onRequestGet({ params, env, request }) {
 
   const totalRow = await env.DB.prepare(TOTAL).first();
   const total = Number(totalRow?.c) || 0;
+  // A comparison is not one hunter's page, so it does not wear one hunter's picture.
+  const card = vsName
+    ? undefined
+    : await linkCard(env, `hunter:${m.psn_account_id}`, `hunter/${encodeURIComponent(m.psn_online_id)}`);
 
   /**
    * Wrapped, because a decoration must never be able to take the page down.
@@ -1729,6 +1733,7 @@ export async function onRequestGet({ params, env, request }) {
     page({
       title: `${m.psn_online_id} · Platinum Intel`,
       description: `${m.psn_online_id} is ${ordinal(m.rank)} of ${total} on Platinum Intel with ${n(m.points)} points.`,
+      card,
       alive: true,
       body,
     }),

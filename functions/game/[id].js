@@ -27,7 +27,7 @@
  */
 
 import {
-  page, html, lost, esc, n, pct, trophyGlyph, crumb, gameHref, FILL_IN_JS,
+  page, html, lost, linkCard, esc, n, pct, trophyGlyph, crumb, gameHref, FILL_IN_JS,
   closingState, closingLabel, isUrgent, secureUrl, DAY_MS,
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
@@ -1004,6 +1004,10 @@ export async function onRequestGet({ params, env, request }) {
       description: `${g.title} is worth ${n(g.max_points)} points. ${
         here ? `${here} on Platinum Intel own it, ${finished} have finished it.` : ''
       }`,
+      // Only a game with an end date has one, and only until it closes.
+      card: closingState(g) === 'closing'
+        ? await linkCard(env, `game:${g.np_comm_id}`, `game/${encodeURIComponent(g.np_comm_id)}`)
+        : undefined,
       here: 'games',
       alive: true,
       body,

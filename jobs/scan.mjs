@@ -38,6 +38,7 @@ import {
 } from '../shared/on-stream.mjs';
 import { settleLocalRarity } from './lib/settle.mjs';
 import { settleConsoles } from './lib/consoles.mjs';
+import { drawCards } from './lib/cards.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { titleProgress } from './lib/progress.mjs';
 import { searchKey } from '../shared/search.mjs';
@@ -429,6 +430,16 @@ async function main() {
         set: (k, v) => db.setState(k, v),
       });
     });
+
+    /**
+     * The picture on a link to their page, last because nobody is waiting for it. This
+     * hunter only: anybody they overtook is caught up tonight.
+     */
+    try {
+      await drawCards(db, { accountId: member.psn_account_id });
+    } catch (err) {
+      console.error('Could not draw their link picture (the scan is saved):', err?.message ?? err);
+    }
 
     const daysLeft = psn.daysUntilReauth();
     if (daysLeft !== null && daysLeft <= 3) {

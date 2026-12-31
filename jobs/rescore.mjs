@@ -31,6 +31,7 @@ import {
 } from './lib/discord.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
+import { drawCards } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
   CONTESTED_MIN_OWNERS,
@@ -681,6 +682,15 @@ async function main() {
     console.log(`#contested updated — ${stuck.length} game(s) in play.`);
   } catch (err) {
     console.error('\nCould not update #leaderboard (the scores are saved regardless):', err.message);
+  }
+
+  // The pictures Discord shows with a link. Last, because it is the slowest thing here
+  // and the only one nobody would miss.
+  try {
+    const c = await drawCards(db);
+    console.log(`link pictures: ${c.drawn} drawn, ${c.same} unchanged, ${c.failed} failed, ${c.removed} removed`);
+  } catch (err) {
+    console.error('Could not draw the link pictures (everything else is saved):', err.message);
   }
 
   console.log(`\nDone in ${Math.round((Date.now() - started) / 1000)}s.`);

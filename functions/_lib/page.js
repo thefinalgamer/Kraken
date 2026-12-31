@@ -15,6 +15,21 @@
 
 import { MATCH_NAMES_JS } from './names.js';
 
+/**
+ * The address of the picture for a link, or nothing, which means the ordinary one.
+ *
+ * It asks for the stamp alone, never the picture. Best effort: the table may not be there
+ * yet, and no page is worth losing over what it looks like in Discord.
+ */
+export async function linkCard(env, key, path) {
+  try {
+    const row = await env.DB.prepare('SELECT stamp FROM link_cards WHERE key = ?').bind(key).first();
+    return row?.stamp ? `/card/${path}.jpg?v=${encodeURIComponent(row.stamp)}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Anything from the database goes through this before it reaches the page. */
 export const esc = (s) =>
   String(s ?? '')

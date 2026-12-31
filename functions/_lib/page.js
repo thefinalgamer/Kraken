@@ -766,13 +766,6 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 /* Search. A form, submitted with Enter — never on keystroke. Every search is a
    full scan of that member's library, so live filtering would be thirty
    queries for one word. */
-.find{display:flex;gap:8px;margin:0 0 12px}
-.find input{flex:1 1 auto;min-width:0;background:var(--panel);color:var(--ink);
-  border:1px solid var(--edge);border-radius:8px;padding:7px 11px;font:inherit;font-size:14px}
-.find input:focus{outline:none;border-color:var(--kraken)}
-.find button{background:var(--panel);color:var(--soft);border:1px solid var(--edge);
-  border-radius:8px;padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer}
-.find button:hover{color:var(--ink);border-color:var(--faint)}
 /* The rest of a name, in grey, as you type it. See FILL_IN_JS. */
 .fillin{position:relative;flex:1 1 auto;min-width:0;display:flex}
 .fillin .rest{position:absolute;inset:0;display:flex;align-items:center;box-sizing:border-box;
@@ -798,11 +791,12 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 .boardhead .names{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
 .boardhead .sub{margin:0;color:var(--soft);font-size:15px}
 .boardhead .sub b{color:var(--ink)}
-.boardhead .findbox{flex:0 1 330px;min-width:0}
-.boardhead .find{margin:0;gap:0;max-width:none}
-.boardhead .find input{border-radius:0;border-right:0;height:44px;padding:0 14px}
-.boardhead .find button{border-radius:0;height:44px;padding:0 20px;color:var(--ink)}
-.boardhead .bfnote{margin:8px 0 0}
+/* The same white box as the front page and the games list, a size down. */
+.boardhead .findbox{flex:0 1 460px;min-width:0}
+.boardhead .who-am-i{max-width:none;margin:0}
+.boardhead .who-am-i input{width:100%;height:54px;font-size:17px;padding:0 32px 0 16px}
+.boardhead .who-am-i .cut{height:54px;padding:0 26px;font-size:19px}
+.boardhead .bfnote{margin:10px 0 0}
 .board .tablewrap{border-radius:0}
 
 .tierb{display:inline-flex;transform:skewX(-14deg);
@@ -824,7 +818,6 @@ td.rank{color:var(--faint);font-size:13px;width:1%}
 }
 /* Find a hunter on a board. The row it lands on gets the site's own teal edge,
    the same mark the hunter page uses for "this is you" in the rivals table. */
-.boardfind{max-width:420px;margin:0 0 10px}
 .bfnote{margin:-2px 0 12px;font-size:13px;color:var(--soft)}
 .bfnote a{color:var(--kraken);text-decoration:none;font-weight:600}
 .bfnote a:hover{text-decoration:underline}
@@ -1338,18 +1331,18 @@ a.dt:focus-visible{outline:none}
    .livemark's margin and uppercase tracking without shoving the name off its
    baseline, so it is its own smaller thing. Purple is allowed on this board for
    the standing reason: it only ever appears on a page that is about a person,
-   and every row here is one person. */
+   and every row here is one person. Solid and slashed like the cap in front. */
 .livedot{
-  display:inline-block;margin-left:6px;vertical-align:1px;
-  font-size:9.5px;letter-spacing:.05em;font-weight:700;white-space:nowrap;
-  color:var(--live);border:1px solid rgba(176,125,255,.42);
-  background:rgba(176,125,255,.12);border-radius:99px;padding:1px 6px;
+  display:inline-block;margin-left:12px;vertical-align:1px;padding:4px 11px;
+  font:800 14px/1 "Saira Semi Condensed",Inter,system-ui,sans-serif;letter-spacing:.05em;white-space:nowrap;
+  color:var(--deep);background:var(--live);transform:skewX(-14deg);
 }
-/* On a phone the pill drops under the name. Beside a long name and a supporter
+.livedot>span{display:inline-block;transform:skewX(14deg)}
+/* On a phone the label drops under the name. Beside a long name and a supporter
    star it made the hunter cell wide enough to push POINTS off the right edge,
    and a board whose score needs a sideways scroll is not a board. */
 @media (max-width:640px){
-  .livedot{display:block;margin:3px 0 0;width:max-content}
+  .livedot{display:block;margin:3px 0 0 3px;width:max-content;padding:2px 8px;font-size:12px}
 }
 
 /* A hunter whose live trophies are in a game nothing has priced yet. Quieter
@@ -2303,6 +2296,37 @@ a.dt:focus-visible{outline:none}
 .gcups .p{color:#5fc0f0}.gcups .g{color:#f0c419}.gcups .s{color:#c6c9cc}.gcups .b{color:#ec9156}
 .gcups .none{color:#6f868c}
 .gnone{margin:0;padding:34px 9px;color:#a9bcc0;font-size:16px}
+
+/* NOTHING HERE. A wrong address, a hunter who is not on the board, a game nobody
+   owns. One long leaning bar with the bad news, then the way out of it. */
+.lost{max-width:820px;margin:0 auto;padding:44px 0 12px}
+.lostbar{display:grid;grid-template-columns:230px minmax(0,1fr);align-items:center;column-gap:26px;
+  position:relative;min-height:148px;padding-right:56px;--lean:37px}
+/* Cut to a fixed lean and not skewed, so a long name making the bar taller cannot
+   push its corners past the box underneath. */
+.lostbar::before{content:"";position:absolute;inset:0 0 0 calc(233px - var(--lean));background:#14252a;
+  clip-path:polygon(var(--lean) 0,100% 0,calc(100% - var(--lean)) 100%,0 100%)}
+.lostbar .cap{align-self:stretch;display:flex;align-items:center;justify-content:center;position:relative;
+  isolation:isolate;color:#fff;font:800 88px/1 "Saira Semi Condensed",Inter,system-ui,sans-serif}
+.lostbar .cap::before{content:"";position:absolute;inset:0;z-index:-1;background:#e5342c;
+  clip-path:polygon(var(--lean) 0,100% 0,calc(100% - var(--lean)) 100%,0 100%)}
+.lostbar .say{position:relative;min-width:0;padding:20px 0}
+.lost h1{margin:0 0 8px;font:800 52px/1 "Saira Semi Condensed",Inter,system-ui,sans-serif;text-transform:uppercase}
+.lost .say p{margin:0;color:#cfdcde;font-size:17px;line-height:1.45;overflow-wrap:anywhere}
+.lost h2{margin:0 0 12px;font:800 24px/1.1 "Saira Semi Condensed",Inter,system-ui,sans-serif;text-transform:uppercase}
+.lost .maybe{margin:36px 0 0}
+.lost .who-am-i{max-width:none;margin:36px 0 0}
+.lost .cuts{margin-top:24px}
+@media (max-width:640px){
+  .lost{padding:8px 0 0}
+  .lostbar{grid-template-columns:112px minmax(0,1fr);column-gap:14px;min-height:112px;padding-right:26px;--lean:28px}
+  .lostbar::before{left:calc(115px - var(--lean))}
+  .lostbar .cap{font-size:44px}
+  .lostbar .say{padding:14px 0}
+  .lost h1{font-size:31px}
+  .lost .say p{font-size:15px}
+  .lost .maybe,.lost .who-am-i{margin-top:26px}
+}
 .gnone a{color:var(--kraken)}
 
 @media (min-width:641px){
@@ -3186,10 +3210,10 @@ export const FILL_IN_JS = `function fillIn(q,list){
  * "leon" finds JFL__Leon and "th3fi" finds th3finalgamer--.
  */
 export const boardFind = () => `<div class="findbox">
-<form class="find boardfind" role="search" action="#">
+<form class="who-am-i boardfind" role="search" action="#">
   <input type="text" id="bfq" placeholder="Find a hunter" aria-label="Find a hunter on this board"
          enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40">
-  <button type="submit">Find</button>
+  <button type="submit" class="cut go"><span>Find</span></button>
 </form>
 <p class="bfnote" id="bfnote" hidden></p>
 </div>
@@ -3221,6 +3245,9 @@ export const boardFind = () => `<div class="findbox">
     note.appendChild(go);
   }
   f.addEventListener('submit',function(e){e.preventDefault();find();});
+  /* Sent here by the box on a page that was not there: /leaderboard?find=leon */
+  var asked='';try{asked=new URLSearchParams(location.search).get('find')||'';}catch(e){}
+  if(asked){q.value=asked.slice(0,40);document.addEventListener('DOMContentLoaded',find);}
 })();
 </script>`;
 
@@ -3288,6 +3315,40 @@ export const boardHead = (title, sub, { find = true } = {}) =>
   `<section class="boardhead">
     <div class="names"><h1>${esc(title)}</h1><p class="sub">${sub}</p></div>
     ${find ? boardFind() : ''}
+  </section>`;
+
+/**
+ * The page for something that is not there: a wrong address, a hunter who is not on
+ * the board, a game nobody owns. They were a line of small print in an empty box, and a
+ * wrong address was the browser's own blank error with no way back.
+ *
+ * `note` and `extra` are markup, so whatever was typed is escaped by the caller.
+ * With no script the search still lands on the right page, just without the highlight.
+ */
+export const lost = ({
+  cap = '?', title, note, extra = '', join = false,
+  find = { action: '/leaderboard', name: 'find', words: 'Find a hunter', value: '' },
+}) => `<section class="lost">
+    <div class="lostbar">
+      <b class="cap">${esc(cap)}</b>
+      <div class="say"><h1>${esc(title)}</h1><p>${note}</p></div>
+    </div>
+    ${extra}
+    <form class="who-am-i" method="get" action="${esc(find.action)}" role="search">
+      <input type="text" name="${esc(find.name)}" value="${esc(find.value ?? '')}" placeholder="${esc(find.words)}"
+        aria-label="${esc(find.words)}" enterkeyhint="search" autocomplete="off" autocapitalize="off"
+        spellcheck="false" maxlength="60" required>
+      <button type="submit" class="cut go"><span>Find</span></button>
+    </form>
+    <div class="cuts">
+      <a class="cut" href="/leaderboard"><span>Leaderboards</span></a>
+      <a class="cut" href="/games"><span>Games</span></a>
+      ${
+        join
+          ? `<a class="cut join" href="${esc(NAV.find((x) => x.key === 'discord').href)}" target="_blank" rel="noopener noreferrer"><span>Join on Discord</span></a>`
+          : '<a class="cut" href="/contested"><span>Contested</span></a>'
+      }
+    </div>
   </section>`;
 
 /** The words go in a span because the box leans and they must not. */

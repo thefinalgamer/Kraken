@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "include": [
+    "/*"
+  ],
+  "exclude": [
+    "/fonts/*",
+    "/trophy/*",
+    "/Kraken.png",
+    "/icon-180.png",
+    "/icon.png",
+    "/logo-mark.png",
+    "/logo-square.png",
+    "/logo-word.png",
+    "/og.png",
+    "/robots.txt",
+    "/favicon.ico",
+    "/.well-known/*",
+    "/wp-admin/*",
+    "/wp-includes/*",
+    "/wp-content/*",
+    "/wp-login.php",
+    "/xmlrpc.php"
+  ]
+}

@@ -37,7 +37,7 @@ for (const [label, path, url] of [
     const mod = await import(path);
     const res = await mod.onRequestGet({ env: envCounting(), request: new Request(url) });
     const out = await res.text();
-    assert.match(out, /<form class="find boardfind" role="search"/);
+    assert.match(out, /<form class="who-am-i boardfind" role="search"/);
     assert.match(out, /id="bfq"/);
     assert.ok(!/<datalist/.test(out), 'no browser list, which swallows Enter');
     // Asked for on focus: this script sits above the table it reads names from.

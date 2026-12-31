@@ -27,7 +27,7 @@
  */
 
 import {
-  page, html, esc, n, pct, trophyGlyph, crumb, gameHref, FILL_IN_JS,
+  page, html, lost, esc, n, pct, trophyGlyph, crumb, gameHref, FILL_IN_JS,
   closingState, closingLabel, isUrgent, secureUrl, DAY_MS,
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
@@ -535,12 +535,16 @@ export async function onRequestGet({ params, env, request }) {
       page({
         title: 'Not found',
         here: 'games',
-        body: `${crumb('/games', 'All games')}
-               <p class="gnone">
-                 No game called <b>${esc(id)}</b> is on the site.<br>
-                 Games arrive here when somebody who owns one runs an update.<br>
-                 <a href="/games">Browse the games</a>
-               </p>`,
+        alive: true,
+        body: lost({
+          title: 'No game here',
+          note: `No game called <b>${esc(id)}</b> is on the site.`,
+          // A list number means nothing in a search box. A name is worth another go.
+          find: {
+            action: '/games', name: 'q', words: 'Find a game',
+            value: /^NPWR/i.test(id) ? '' : id.slice(0, 60),
+          },
+        }),
       }),
       { status: 404, maxAge: 60 },
     );

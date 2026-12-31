@@ -40,13 +40,7 @@ export async function onRequestGet({ env }) {
        ${boardTabs('all')}
 
        ${boardTable(results)}
-       </div>
-       <footer>
-         Every trophy is priced on how rare it is worldwide, multiplied by how many of
-         us are still stuck on that game, and the lot is scaled by your completion.
-         Click a column to sort, or a name to see what they are playing.<br>
-         Joining happens in Discord. This page is the window, not the door.
-       </footer>`
+       </div>`
     : `<div class="tablewrap"><p class="empty">Nobody has finished a scan yet.</p></div>`;
 
   return html(

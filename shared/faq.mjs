@@ -57,6 +57,9 @@ export const FAQ = [
       'It reads your entire library. Minutes for most people, hours if you own thousands of ' +
       'games. It happens once. Every update after is two or three minutes, and you can close ' +
       'Discord while it runs.\n\n' +
+      '**How do I get on the Streamers board?**\n' +
+      'Run `/twitch`, then earn a trophy while you are live. Nothing from before that ' +
+      'counts, because PlayStation does not say what was on screen.\n\n' +
       '**Do I have to keep running /update?**\n' +
       'No. Everyone is refreshed automatically once a week, and the whole board is re-priced ' +
       'every night. `/update` is for when you want your new trophies showing *now*.',

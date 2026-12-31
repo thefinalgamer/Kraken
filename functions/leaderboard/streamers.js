@@ -167,6 +167,20 @@ function points(m) {
   return m.points === 0 && earned > 0 ? '&lt;1' : n(m.points);
 }
 
+/**
+ * The two things a figure here can be missing, said on the figure itself. They were a
+ * paragraph under the board, which nobody reads and Martin does not want.
+ */
+function caveat(m) {
+  const waiting = Number(m.unpriced) || 0;
+  const says = [];
+  if (!hasCompletion(m.completion)) says.push('Raw total until their first scan finishes');
+  if (waiting > 0 && waiting < Number(m.live_trophies)) {
+    says.push(`${n(waiting)} of these ${waiting === 1 ? 'is' : 'are'} not priced yet`);
+  }
+  return says.length ? ` title="${esc(says.join('. '))}"` : '';
+}
+
 function row(m, rank) {
   const country = flag(m.country);
   const live = liveNow(m);
@@ -179,11 +193,11 @@ function row(m, rank) {
         <span class="name">${country ? `${country} ` : ''}<a href="/hunter/${encodeURIComponent(
           m.psn_online_id,
         )}">${esc(m.psn_online_id)}</a>${supporterStar(m.supporter_months)}${
-          live ? ' <span class="livedot" title="Live on Twitch now">&#9679; LIVE</span>' : ''
+          live ? ' <span class="livedot" title="Live on Twitch now"><span>LIVE</span></span>' : ''
         }</span>
       </span>
     </td>
-    <td role="cell" class="num pts" data-v="${m.points}">${points(m)}</td>
+    <td role="cell" class="num pts" data-v="${m.points}"${caveat(m)}>${points(m)}</td>
     <td role="cell" class="num tro hide-s" data-v="${Number(m.live_trophies) || 0}">${n(m.live_trophies)}</td>
     <td role="cell" class="num hide-s" data-v="${Number(m.completion) || 0}">${pct(m.completion)}</td>
     <td role="cell" class="num tro hide-s" data-v="${Number(m.last_live_at) || 0}">${esc(when(m.last_live_at))}</td>
@@ -235,7 +249,7 @@ export async function onRequestGet({ env }) {
    * NOBODY IS LISTED AT ZERO. A member who has never streamed has no marked
    * trophies and so no row, which is the honest shape: sixty-seven people tied
    * on nil is not a board, it is a membership list with a column of noughts. The
-   * footer says how to get on it instead.
+   * FAQ says how to get on it instead.
    */
   const body = total
     ? `<div class="board">
@@ -254,7 +268,7 @@ export async function onRequestGet({ env }) {
            <thead role="rowgroup"><tr role="row">
              <!-- Points is the ranking, so it is the one column that never
                   stands down. Everything else here has a hide-s: four columns
-                  plus a LIVE pill pushed it off the right of a phone, and a
+                  plus a LIVE label pushed it off the right of a phone, and a
                   board whose score needs a sideways scroll is not a board. -->
              <th role="columnheader" class="rank">Rank</th><th role="columnheader">Hunter</th>
              <th role="columnheader" class="num" aria-sort="descending">Points</th>
@@ -266,25 +280,6 @@ export async function onRequestGet({ env }) {
          </table>
        </div>
        </div>
-       <footer>
-         Only trophies earned while the hunter was live on Twitch count here. The points are
-         the same ones the all-time board pays, rarity and completion and all; the difference
-         is what gets in, and a backlog cleared off camera does not.
-         ${
-           rows.some((m) => !hasCompletion(m.completion))
-             ? 'A hunter part-way through their first scan shows their raw total until their completion lands.<br>'
-             : '<br>'
-         }
-         ${
-           rows.some((m) => Number(m.unpriced) > 0)
-             ? 'A game nobody here has scanned yet has no prices on its trophies, so they count ' +
-               'as earned but not yet as points. They start paying the moment the game is priced.<br>'
-             : ''
-         }
-         To appear here, run <b>/twitch</b> in the Discord so the bot knows when you are live.
-         Nothing earned before you did that can be counted, because PSN does not say what was
-         on screen.
-       </footer>
        <script>${SORT_JS}
 ${MINE_JS}</script>`
     : `<div class="board">

@@ -211,7 +211,7 @@ const consolesOf = (platform) =>
  * One row of the top ten: the leaderboard's own row, without the columns there is no
  * room for. The place sits in the colour of its tier, so the tier is not said twice.
  */
-function topRow(m, total) {
+export function topRow(m, total) {
   const country = flag(m.country);
   return `<tr role="row" style="--c:${TIER[tierFor(m.rank, total)].color}">
     <td role="cell" class="rank">${ordinal(m.rank)}</td>

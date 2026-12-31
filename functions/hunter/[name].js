@@ -20,12 +20,13 @@
  */
 
 import {
-  page, html, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
+  page, html, lost, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
   gameHref, supporterStar, barShade, secureUrl, numberedPager, PLATFORM_SQL,
   FILL_IN_JS,
 } from '../_lib/page.js';
 import { matchNames, MATCH_NAMES_JS, PICK_JS } from '../_lib/names.js';
 import { whoIs } from '../_lib/board.js';
+import { topRow } from '../index.js';
 import { trouble, consoleTag, VIEW_SWITCH } from '../games.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
@@ -1073,6 +1074,11 @@ function goalsPanel(rows, m) {
 const TABS = ['games', 'rivals', 'goals', 'next', 'points'];
 const VS_TABS = ['ahead', 'behind', 'theirs'];
 
+/** For the page when a name is wrong: enough of everybody to draw a row for the near ones. */
+const EVERYBODY = `
+  SELECT rank, psn_online_id, country, avatar_url, points, supporter_months
+    FROM members WHERE rank IS NOT NULL ORDER BY rank`;
+
 export async function onRequestGet({ params, env, request }) {
   const name = decodeURIComponent(params.name || '');
   const url = new URL(request.url);
@@ -1121,13 +1127,25 @@ export async function onRequestGet({ params, env, request }) {
 
   const m = await env.DB.prepare(MEMBER).bind(name).first();
   if (!m) {
+    /* Whoever they probably meant. A nicety, so a failed read just leaves it out. */
+    const board = await env.DB.prepare(EVERYBODY).all().then((r) => r?.results ?? []).catch(() => []);
+    const close = matchNames(name, board.map((r) => r.psn_online_id), true)
+      .slice(0, 3)
+      .map((id) => board.find((r) => r.psn_online_id === id));
     return html(
       page({
-        title: 'Not found',
-        body: `<div class="tablewrap"><p class="empty">
-                 No hunter called <b>${esc(name)}</b> is on the board.<br>
-                 <a href="/leaderboard">Back to the board</a>
-               </p></div>`,
+        title: 'Not found \u00b7 Platinum Intel',
+        alive: true,
+        body: lost({
+          title: 'Not on the board',
+          note: `No hunter called <b>${esc(name)}</b> is on the board.`,
+          join: true,
+          extra: close.length
+            ? `<div class="maybe"><h2>Did you mean</h2><div class="tablewrap slants lead"><table role="table" aria-label="Did you mean"><tbody role="rowgroup">${close
+                .map((r) => topRow(r, board.length))
+                .join('')}</tbody></table></div></div>`
+            : '',
+        }),
       }),
       { status: 404, maxAge: 60 },
     );

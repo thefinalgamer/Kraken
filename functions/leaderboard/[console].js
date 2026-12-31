@@ -16,7 +16,7 @@
  * page.js, so a tab and its page cannot exist without each other.
  */
 
-import { page, html, n, BOARDS, boardHead, boardTabs } from '../_lib/page.js';
+import { page, html, n, lost, BOARDS, boardHead, boardTabs } from '../_lib/page.js';
 import { boardTable } from '../_lib/board.js';
 
 const BOARD = `
@@ -36,10 +36,8 @@ export async function onRequestGet({ env, params }) {
       page({
         title: 'Not found',
         here: 'board',
-        body: `<div class="tablewrap"><p class="empty">
-                 There is no board here.<br>
-                 <a href="/leaderboard">Back to the board</a>
-               </p></div>`,
+        alive: true,
+        body: lost({ cap: '404', title: 'No board here', note: 'There is no leaderboard at this address.' }),
       }),
       { status: 404, maxAge: 60 },
     );

@@ -126,7 +126,7 @@ test('a hunter with no completion yet shows their raw total, not zero', async ()
    */
   const { out } = await render([{ ...hunters[0], completion: null, live_raw: 640 }]);
   assert.ok(out.includes('data-v="640"'), 'the raw total stands in');
-  assert.match(out, /raw total until their completion lands/, 'and the footer says why');
+  assert.match(out, /data-v="640" title="Raw total until their first scan finishes"/, 'and the figure says why');
 });
 
 test('a completion tick cannot drag the backlog onto this board', async () => {
@@ -232,7 +232,6 @@ test('a hunter is never dropped for owning a game nobody has priced', async () =
   assert.ok(out.includes('Pelziowo'), 'he is on the board');
   assert.match(out, /not priced yet/, 'and the reason is on the row');
   assert.ok(!/&lt;1/.test(out), 'never "<1", which would claim we weighed them and found them wanting');
-  assert.match(out, /start paying the moment the game is priced/, 'the footer explains it');
 });
 
 test('"<1" and "not priced yet" are different states and stay different', async () => {
@@ -259,14 +258,14 @@ test('a partly priced hunter still shows the points they have earned', async () 
     { ...hunters[0], live_trophies: 10, live_raw: 400, unpriced: 3, completion: 90 },
   ]);
   assert.ok(!/not priced yet/.test(out.split('<tbody>')[1] ?? ''), 'no label on the row');
-  assert.match(out, /data-v="360"/, 'and the priced half still pays');
+  assert.match(out, /data-v="360" title="3 of these are not priced yet"/, 'and the priced half still pays');
 });
 
 test('nobody is listed at zero', async () => {
   /**
    * Sixty-seven people tied on nil is not a board, it is a membership list with
    * a column of noughts. A member who has never streamed has no marked trophies
-   * and so no row at all, and the footer says how to get one.
+   * and so no row at all, and the page says how to get one.
    */
   const { out } = await render([]);
   assert.match(out, /Nobody on the board yet/);

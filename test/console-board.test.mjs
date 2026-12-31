@@ -36,7 +36,7 @@ test('each console board asks one question, for its own console', async () => {
     assert.match(out, new RegExp(`<title>${c} leaderboard`));
     assert.match(out, /<b>40<\/b> hunters/);
     assert.ok(out.includes('15,888') && out.includes('326 / 385') && out.includes('92.41%'));
-    assert.match(out, /class="find boardfind"/, 'and the find box works here too');
+    assert.match(out, /class="who-am-i boardfind"/, 'and the find box works here too');
   }
 });
 

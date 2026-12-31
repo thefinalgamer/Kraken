@@ -1,15 +1,11 @@
-# One-off check: does PSN hand over real playtime for our members?
+# How long do games take us? Reads every member's playtime from PSN and saves
+# the middle time per game. See jobs/playtime-board.mjs. Changes no scores.
 #
-#   Actions -> Playtime test -> Run workflow
+#   Actions -> Playtime board -> Run workflow
 #
-# Reads three members' played games from PSN. Changes no points, games or
-# members. The only things it saves are the answer, in kv under
-# 'playtime_test', and the refreshed PSN login, exactly as every scan does.
-# Nobody's hours are printed here, because this repo's logs are public.
-#
-# Delete this file once we have the answer.
+# Takes a few hours, on purpose: it stays inside the slow lane of Sony's budget.
 
-name: Playtime test
+name: Playtime board
 
 on:
   workflow_dispatch:
@@ -25,7 +21,7 @@ permissions:
 jobs:
   playtime:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,72 +36,4 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_D1_DATABASE_ID: ${{ secrets.CF_D1_DATABASE_ID }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-        run: |
-          node --input-type=module <<'SCRIPT'
-          import { getUserPlayedGames } from 'psn-api';
-          import { D1 } from './jobs/lib/d1.mjs';
-          import { PsnClient } from './jobs/lib/psn.mjs';
-
-          const env = process.env;
-          const WHO = ['th3finalgamer--', 'Pelziowo', 'JFL__Leon'];
-          const GAMES = ['ASTRO BOT', "ASTRO's PLAYROOM", 'A Way Out', 'Unpacking',
-            'ELDEN RING', 'Trails in the Sky 2nd Chapter', 'Ghost of Tsushima'];
-          const PAGE = 200;
-
-          const plain = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          const wanted = GAMES.map((g) => [g, plain(g)]);
-          const hours = (iso) => {
-            const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/.exec(iso ?? '');
-            if (!m) return null;
-            const [d, h, min, s] = m.slice(1).map((n) => Number(n || 0));
-            return Math.round((d * 24 + h + min / 60 + s / 3600) * 10) / 10;
-          };
-
-          const db = new D1({ accountId: env.CF_ACCOUNT_ID,
-            databaseId: env.CF_D1_DATABASE_ID, apiToken: env.CF_API_TOKEN });
-          const stored = await db.getState('psn_tokens');
-          const psn = new PsnClient({ npsso: env.PSN_NPSSO || undefined,
-            refreshToken: stored?.refreshToken,
-            onTokens: (state) => db.setState('psn_tokens', state) });
-          await psn.authenticate();
-
-          const result = { at: Date.now(), members: [] };
-          let failed = 0;
-          for (const name of WHO) {
-            const out = { name, listed: 0, total: null, withHours: 0, games: [] };
-            result.members.push(out);
-            try {
-              const row = await db.one(
-                'SELECT psn_account_id FROM members WHERE psn_online_id = ? COLLATE NOCASE', [name]);
-              if (!row) throw new Error('not on the board');
-              for (let offset = 0; ;) {
-                await psn.limiter.take();
-                const page = await getUserPlayedGames(psn.auth, row.psn_account_id, { limit: PAGE, offset });
-                const titles = page?.titles ?? [];
-                out.total = page?.totalItemCount ?? out.total;
-                out.listed += titles.length;
-                for (const t of titles) {
-                  const h = hours(t.playDuration);
-                  if (h > 0) out.withHours++;
-                  const names = [t.name, t.localizedName, t.concept?.name].map(plain);
-                  // Starts-with, so special editions are caught. Real names are
-                  // saved, so a wrong match is visible rather than counted.
-                  const hit = wanted.find(([, w]) => names.some((n) => n.startsWith(w)));
-                  if (hit) out.games.push({ game: hit[0], name: t.name, id: t.titleId,
-                    category: t.category, hours: h, plays: t.playCount,
-                    first: t.firstPlayedDateTime, last: t.lastPlayedDateTime });
-                }
-                offset += titles.length;
-                if (!titles.length || (out.total != null && offset >= out.total)) break;
-              }
-              console.log(`${name}: ${out.listed} games listed, ${out.withHours} with playtime, ${out.games.length} matches`);
-            } catch (err) {
-              failed++;
-              out.error = String(err?.message ?? err).slice(0, 200);
-              console.log(`${name}: could not read (${out.error})`);
-            }
-          }
-          await db.setState('playtime_test', result);
-          console.log('Saved. Tell Claude it has finished.');
-          if (failed === WHO.length) process.exitCode = 1;
-          SCRIPT
+        run: node jobs/playtime-board.mjs

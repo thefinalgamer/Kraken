@@ -71,6 +71,8 @@ const fakeEnv = (o = {}) => ({
           return kind === 'new' ? (o.started ?? STARTED) : (o.finished ?? FINISHED);
         }
         if (sql.includes('JOIN trophies')) return o.contested ?? CONTESTED;
+        if (sql.includes('ROW_NUMBER')) return o.racers ?? [];
+        if (sql.includes('earned_platinum')) return o.crowd ?? [];
         // The live strip. Routed explicitly, because falling through to TOP
         // would hand it rows with no twitch_login on them and the strip would
         // render nonsense while every assertion still passed.
@@ -118,9 +120,9 @@ test('the search knows every hunter, while the board still shows ten', async () 
   }));
   const body = bodyOf((await render({ top: many })).out);
   assert.equal([...body.matchAll(/<option /g)].length, 30, 'all thirty can find themselves');
-  assert.match(body, /<option value="hunter21" data-r="21st" data-t="silver"/, 'with the answer on it');
-  const board = body.slice(body.indexOf('class="box top"'), body.indexOf('Most contested'));
-  assert.equal([...board.matchAll(/<li>/g)].length, 10);
+  assert.match(body, /<option value="hunter21" data-r="21st" data-p="8,980" data-t="silver"/, 'with the answer on it');
+  const board = body.slice(body.indexOf('slants lead"'), body.indexOf('Most contested'));
+  assert.equal([...board.matchAll(/<tr /g)].length, 10);
   assert.ok(!body.includes('"><b>x'), 'and a hostile name stays a name');
 
   // Nobody outside the board can be looked up, so a miss is an invitation.
@@ -164,21 +166,69 @@ test('the panels are still there, and level with the board they sit under', asyn
   assert.ok(!bodyOf(out).includes('Newest hunters'), 'that panel is gone');
 });
 
-test('games come with their cover, and contested ones with their console', async () => {
+test('a game with two lists is one card, with every console it is on', async () => {
+  // LEGO 2K Drive took two of the six places, once for PS5 and once for PS4.
   const icon = 'https://x.test/lego.png';
+  const lego = { ...CONTESTED[0], title: 'LEGO 2K Drive', icon_url: icon };
   const { out } = await render({
     contested: [
-      { ...CONTESTED[0], title: 'LEGO 2K Drive', platform: 'PS4', icon_url: icon },
-      { ...CONTESTED[0], title: 'LEGO 2K Drive', platform: 'PS5', icon_url: icon },
-      { ...CONTESTED[0], title: 'Shared', platform: 'PS3,PSVITA,PS4', icon_url: null },
+      { ...lego, np_comm_id: 'A', platform: 'PS4', local_started: 8, platted_here: 3 },
+      { ...lego, np_comm_id: 'B', platform: 'PS5', local_started: 13, platted_here: 5 },
+      { ...CONTESTED[0], np_comm_id: 'C', title: 'Shared', platform: 'PS3,PSVITA,PS4', icon_url: null },
+    ],
+    // Somebody with both lists is one person, and finished once is finished.
+    crowd: [
+      { np_comm_id: 'A', psn_account_id: 1, earned_platinum: 0 },
+      { np_comm_id: 'B', psn_account_id: 1, earned_platinum: 1 },
+      { np_comm_id: 'B', psn_account_id: 2, earned_platinum: 0 },
+      { np_comm_id: 'A', psn_account_id: 3, earned_platinum: 0 },
     ],
   });
-  // Same game, two lists. Without the tag it reads as a mistake.
-  assert.match(out, /class="con">PS4<\/span>/);
-  assert.match(out, /class="con">PS5<\/span>/);
-  assert.match(out, /class="con">PS3 \/ Vita \/ PS4<\/span>/);
-  assert.equal([...out.matchAll(/class="cv" src="https:\/\/x\.test\/lego\.png"/g)].length, 2);
-  assert.match(out, /<span class="cv"><\/span>/, 'no cover leaves a plain tile');
+  const body = bodyOf(out);
+  assert.equal(body.match(/>LEGO 2K Drive</g).length, 1);
+  assert.match(body, /class="gtag">PS5<\/span><span class="gtag">PS4<\/span><span><b>2<\/b> of 3 still in it/);
+  assert.match(body, /class="gtag">PS4<\/span><span class="gtag">PS3<\/span><span class="gtag">Vita</);
+  assert.match(body, /src="https:\/\/x\.test\/lego\.png"/);
+});
+
+test('a game somebody owns and never started does not count them, like everywhere else', async () => {
+  let seen = '';
+  const env = fakeEnv({ contested: ['A', 'B'].map((id) => ({ ...CONTESTED[0], np_comm_id: id })) });
+  await mod.onRequestGet({ env: { DB: { prepare(sql) {
+    if (sql.includes('earned_platinum')) seen = sql;
+    return env.DB.prepare(sql);
+  } } } });
+  assert.match(seen, /mg\.progress > 0/);
+});
+
+test('closing games come first, the soonest is big, and the last month is red', async () => {
+  const day = 86400000;
+  const game = (id, days) => ({ ...CONTESTED[0], np_comm_id: id, title: `Game ${id}`, plat_points: 355,
+    closes_at: days ? Date.now() + days * day - 1000 : null });
+  const { out } = await render({
+    contested: [game('A', 28), game('B', 72), game('C'), game('D'), game('E')],
+    racers: [{ np_comm_id: 'A', progress: 78, psn_online_id: 'ShindigKage' }],
+  });
+  const body = bodyOf(out);
+  assert.match(body, /<h2>Running out of time<\/h2>/);
+  const cards = body.slice(body.indexOf('class="race ends"')).split('<li class="rcard').slice(1);
+  assert.equal(cards.length, 4, 'four, whatever there is');
+  assert.ok(cards[0].startsWith(' big urgent"') && cards[0].includes('<span>28 days</span>'));
+  assert.ok(cards[0].includes('ShindigKage') && cards[0].includes('78%'), 'with who is nearest');
+  assert.ok(cards[1].startsWith('"') && cards[1].includes('<b>72</b>days'));
+  assert.ok(cards[2].includes('left calm') && cards[2].includes('<b>6</b>stuck'), 'then what we are most stuck on');
+});
+
+test('with nothing closing it is the most contested list, and never empty', async () => {
+  const body = bodyOf((await render()).out);
+  assert.match(body, /<h2>Most contested<\/h2>/);
+  assert.ok(!/days<\/span>/.test(body));
+});
+
+test('your own row is copied from one that is there, and only ever as text', async () => {
+  const { out } = await render();
+  assert.match(out, /body\.rows\[0\]\.cloneNode\(true\)/);
+  assert.match(out, /a\.textContent=opt\.value/);
 });
 
 test('asking for money is one box, at the very bottom, naming no supporters', async () => {
@@ -252,10 +302,9 @@ test('the top five link through to their pages, with tiers', async () => {
   assert.ok(out.includes('1st') && out.includes('3rd'), 'ordinals');
   assert.ok(out.includes('847,332'), 'points');
 
-  // The tier badge was cut once for squeezing names. The row has room for both
-  // now, and on a phone it is the avatar that goes, never the name.
-  assert.match(bodyOf(out), /class="tierb"/);
-  assert.match(out, /\.box:not\(\.cvs\) \.av\{display:none\}/);
+  // The place wears the colour of the tier, so the tier is not said again.
+  assert.match(bodyOf(out), /--c:#5fc0f0"[\s\S]{0,80}class="rank">1st</);
+  assert.ok(!bodyOf(out).includes('class="tierb"'));
   assert.ok(out.includes('RobThanatos'), 'names print in full');
 });
 
@@ -284,8 +333,8 @@ test('contested prints two stored numbers and works nothing out', async () => {
   const { out } = await render();
   // 9 own it, 3 have platted it. The page subtracts, and that is the whole of
   // its arithmetic — no multiplier, no re-pricing.
-  assert.ok(out.includes('6 of 9 still in it'), 'Sea of Thieves');
-  assert.ok(out.includes('5 of 5 still in it'), 'nobody has finished Neverwinter');
+  assert.ok(out.includes('<b>6</b> of 9 still in it'), 'Sea of Thieves');
+  assert.ok(out.includes('<b>5</b> of 5 still in it'), 'nobody has finished Neverwinter');
   // The flag markup still exists for anywhere else it is needed; the board
   // itself simply never selects a flagged game any more.
 });
@@ -571,7 +620,7 @@ test('only the five headline figures roll', async () => {
   const body = bodyOf((await render()).out);
   assert.equal([...body.matchAll(/class="odo"/g)].length, 5);
 
-  const board = body.slice(body.indexOf('class="box top"'));
+  const board = body.slice(body.indexOf('slants lead"'));
   assert.ok(!board.includes('class="odo"'), 'nothing in the leaderboard rolls');
 });
 

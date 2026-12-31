@@ -1993,29 +1993,48 @@ a.dt:focus-visible{outline:none}
    right share out the height of the ten on the left. */
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:44px 32px}
 .cols>section{min-width:0;display:flex;flex-direction:column}
-.cols .box{flex:1;display:flex;flex-direction:column}
 @media (max-width:960px){ .cols{grid-template-columns:1fr} }
-.box{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--edge)}
-.box li{flex:1 0 auto;display:flex;align-items:center;gap:12px;min-height:46px;padding:0 16px;
-  border-bottom:1px solid var(--rule)}
-.box li:last-child{border-bottom:0}
-.box .pos{flex:0 0 34px;font-size:13px;color:var(--faint)}
-.box .av{width:28px;height:28px;flex:0 0 28px}
-.box .who,.tiles .t{font-size:15px;font-weight:600;text-decoration:none;
+.tiles .t{font-size:15px;font-weight:600;text-decoration:none;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.box .who{flex:1;min-width:0}
-.box .who:hover,.tiles .t:hover{color:var(--kraken)}
-.box .val{min-width:68px;text-align:right;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
-.box.cvs li{gap:14px;padding:12px 16px 12px 12px}
-.box .cv{flex:0 0 92px;width:92px;height:52px;object-fit:cover;background:var(--deep)}
-.box .gt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tiles .t:hover{color:var(--kraken)}
+
+/* THE TOP TEN, in the leaderboard's own rows. They share out whatever height the games
+   beside them need, so the pair ends level with your own row under it or without. */
+.lead{--cols:92px minmax(0,1fr) auto;flex:1;display:flex;margin:0;background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
+.lead table{flex:1;display:flex}
+.lead tbody{flex:1;display:flex;flex-direction:column}
+.lead tbody tr{flex:1 0 47px;height:auto;margin:0 6px 4px}
+.lead tbody tr:last-child{margin-bottom:0}
+.lead tbody .you{flex-grow:0;margin-top:8px}
+
+/* WHAT IS CLOSING. The first is the contested page's big card made to fit half a page,
+   the rest are rows with the days left as a cap, to line up with the places opposite. */
+.ends{flex:1;display:flex;flex-direction:column;gap:4px}
+.ends .rcard{flex:none;min-height:98px}
+.ends .rcard .pic{width:250px;clip-path:polygon(0 0,100% 0,calc(100% - 25px) 100%,0 100%)}
+.ends .rcard .pic img{left:74px;width:calc(100% - 74px);object-position:50% 50%}
+.ends .rcard .left{left:-14px;top:0;bottom:0;height:auto;width:104px;padding:0 0 0 12px;justify-content:center;
+  box-shadow:4px 0 0 var(--ground)}
+.ends .left.calm{background:#2f545b}
+.dd{text-align:center;font:600 13px/1.1 Inter,system-ui,sans-serif;text-transform:none}
+.dd b{display:block;font:800 31px/1 "Saira Semi Condensed",Inter,sans-serif}
+.ends .rcard .rbody{justify-content:center;margin-left:0;padding:0 20px 0 8px}
+.ends .rcard .rhead{padding-left:0}
+.ends .rcard .rname p{margin-top:6px}
+.ends .rworth{font-size:27px}
+.ends .rcard.big{flex:1 0 auto;min-height:265px}
+.ends .rcard.big .pic{width:252px;clip-path:polygon(0 0,100% 0,calc(100% - 66px) 100%,0 100%)}
+.ends .rcard.big .pic img{left:0;width:100%;object-position:35% 50%}
+.ends .rcard.big .left{top:auto;width:auto;height:60px;padding:0 24px 0 30px;font-size:34px;box-shadow:3px 0 0 var(--ground),0 -3px 0 var(--ground)}
+.ends .rcard.big .rbody{justify-content:space-between;margin-left:-44px;padding:20px 20px 20px 0}
+.ends .rcard.big .rhead{padding-left:56px}
+.ends .rcard.big .rgame{font-size:22px}
+.ends .rcard.big .rworth{font-size:36px}
+.ends .rcard.big .rname p{margin-top:8px;font-size:14.5px}
+.ends .rcard.big .lanes li{height:33px;font-size:15px}
 .sub{font-size:13px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sub a{color:inherit;text-decoration:none}
 .sub a:hover{color:var(--kraken)}
-/* Which list it is. LEGO 2K Drive has one on PS4 and one on PS5, and without
-   this the same name twice reads as a mistake. */
-.con{margin-right:8px;padding:1px 6px;background:#264349;color:#dbe7e8;font-size:11px;font-weight:700}
-.box .closes{flex:none;max-width:150px;margin:0;font-size:13px;text-align:right}
 
 /* What people just finished and just picked up, as covers. */
 .tiles{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
@@ -2085,20 +2104,34 @@ a.dt:focus-visible{outline:none}
   .totals div:nth-child(-n+2){grid-column:span 3}
   .totals dt{font-size:12px}
   .totals dd{font-size:26px}
-  /* The picture goes before the name does. A cut-off name is the one thing in
-     the row nobody can guess. */
-  .box li{padding:0 12px;gap:8px}
-  .box:not(.cvs) .av{display:none}
-  .box .pos{flex-basis:30px}
-  .box .val{min-width:58px;font-size:14px}
-  .box.cvs li{padding:10px 12px 10px 10px;gap:12px}
-  .box .cv{flex-basis:72px;width:72px;height:41px}
-  .box .closes{max-width:82px;font-size:12px;line-height:1.35}
+  .lead{--cols:66px minmax(0,1fr) auto}
+  .lead tbody tr{flex-basis:44px;margin:0 5px 4px}
+  .ends .rcard{flex-direction:row;min-height:84px}
+  .ends .rcard .pic{width:154px;height:auto;clip-path:polygon(0 0,100% 0,calc(100% - 21px) 100%,0 100%)}
+  .ends .rcard .pic img{left:50px;width:calc(100% - 50px)}
+  .ends .rcard .left{width:76px;padding:0 0 0 10px}
+  .dd{font-size:12px}
+  .dd b{font-size:25px}
+  .ends .rcard .rbody{padding:0 12px 0 2px}
+  .ends .rcard.big{flex-direction:column}
+  .ends .rcard.big .pic{width:auto;height:170px;clip-path:polygon(0 0,100% 0,100% calc(100% - 26px),0 100%)}
+  .ends .rcard.big .left{top:0;bottom:auto;height:52px;font-size:30px;box-shadow:3px 0 0 var(--ground),0 3px 0 var(--ground)}
+  .ends .rcard.big .rbody{margin:0;padding:12px 14px 14px}
+  .ends .rcard.big .rhead{padding:0 0 10px}
+  .ends .rcard:not(.big) .rgame{font-size:15px}
+  .ends .rcard:not(.big) .rworth{font-size:22px}
+  .ends .rcard .rname p{gap:4px 7px}
   .tiles{display:flex;overflow-x:auto;margin:0 -12px;padding:0 12px}
   .tiles li{flex:0 0 164px}
   .alive{padding:22px 20px}
   .alive ul{justify-content:space-between;gap:8px}
   .alive .cut{margin:0 7px}
+}
+@media (max-width:360px){
+  .ends .rcard:not(.big) .pic{width:72px;clip-path:none}
+  .ends .rcard:not(.big) .pic img{display:none}
+  .ends .rcard:not(.big) .left{box-shadow:none}
+  .ends .rcard:not(.big) .rbody{padding-left:12px}
 }
 /* A column, so the note underneath can be pushed to the floor of the stretched
    panel rather than leaving a gap below itself. */

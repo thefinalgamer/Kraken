@@ -21,10 +21,10 @@
 
 import {
   page, html, esc, n, flag, ordinal, NAV, tierFor,
-  closingState, closingLabel, isUrgent,
+  closingState, closingLabel, isUrgent, DAY_MS, supporterStar,
   gameHref, chevron, odometer, secureUrl, TIER, FILL_IN_JS,
 } from './_lib/page.js';
-import { tierBadge } from './_lib/board.js';
+import { LANES, lane, racersSql } from './contested.js';
 import { MATCH_NAMES_JS } from './_lib/names.js';
 
 const TOTALS = `
@@ -42,7 +42,7 @@ const TOTALS = `
  * ten are simply the first ten of it.
  */
 const TOP = `
-  SELECT rank, prev_rank, psn_online_id, country, avatar_url, points, completion
+  SELECT rank, prev_rank, psn_online_id, country, avatar_url, points, supporter_months
     FROM members
    WHERE rank IS NOT NULL AND last_update_at IS NOT NULL
    ORDER BY rank ASC
@@ -90,7 +90,7 @@ function consolePlaces(rows) {
  */
 const CONTESTED = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.local_started, g.unobtainable,
-         g.closes_at, t.local_earned AS platted_here
+         g.closes_at, g.estimated, t.local_earned AS platted_here, t.points AS plat_points
     FROM games g
     JOIN trophies t
       ON t.np_comm_id = g.np_comm_id AND t.type = 'platinum'
@@ -103,11 +103,23 @@ const CONTESTED = `
             (g.local_started + 0.5) / (t.local_earned + 0.5) DESC,
             g.local_started DESC,
             g.max_points DESC
-   LIMIT 6`;
-/* Six, matching the two feed panels beside it rather than the ten Discord's
-   /contested shows. The ORDERING is what must stay byte-identical with
-   shared/contested.mjs — how many of the same list you print is a layout
-   choice, and four rows left a visible hole under a ten-row leaderboard. */
+   LIMIT 30`;
+/* Thirty to draw four, because the ones that are closing come first and a game with
+   a PS5 and a PS4 list is two rows here and one on the page. The ORDERING is what
+   must stay byte-identical with shared/contested.mjs. How many of the same list you
+   print is a layout choice, and four fill the height of the ten rows beside them. */
+const ENDS_SHOWN = 4;
+
+/**
+ * Everybody in these lists and whether they have the platinum, to count people once.
+ * Started, not owned: `local_started` does not count a library entry at nought either.
+ */
+const crowdSql = (count) => `
+  SELECT mg.np_comm_id, mg.psn_account_id, mg.earned_platinum
+    FROM member_games mg
+    JOIN members m ON m.psn_account_id = mg.psn_account_id
+   WHERE mg.np_comm_id IN (${Array.from({ length: count }, () => '?').join(',')})
+     AND mg.progress > 0 AND m.rank IS NOT NULL`;
 
 /**
  * Ordered by update_id rather than by a timestamp, so SQLite walks the
@@ -186,29 +198,94 @@ const cover = (url) =>
     ? `<img class="cv" src="${esc(secureUrl(url))}" alt="" loading="lazy" width="320" height="180">`
     : '<span class="cv"></span>';
 
+const CONSOLE_ORDER = ['PS5', 'PS4', 'PS3', 'Vita'];
+
 /** "PS3,PSVITA,PS4" is one shared list on three consoles. Say all of them. */
-const consoleTag = (platform) => {
-  const on = String(platform || '')
+const consolesOf = (platform) =>
+  String(platform || '')
     .split(',')
     .map((x) => x.trim().replace('PSVITA', 'Vita'))
     .filter(Boolean);
-  return on.length ? `<span class="con">${esc(on.join(' / '))}</span>` : '';
-};
 
 /**
- * The tier badge is back. It was cut once for squeezing names into "RobTha...",
- * and the row has the width for both now. On a phone the avatar goes instead.
+ * One row of the top ten: the leaderboard's own row, without the columns there is no
+ * room for. The place sits in the colour of its tier, so the tier is not said twice.
  */
 function topRow(m, total) {
   const country = flag(m.country);
-  return `<li>
-    <span class="pos">${ordinal(m.rank)}</span>
-    ${avatar(m.avatar_url, 28)}
-    <a class="who" href="${esc(hunterLink(m.psn_online_id))}">${
-      country ? `${country} ` : ''
-    }${esc(m.psn_online_id)}</a>
-    ${tierBadge(tierFor(m.rank, total))}
-    <span class="val">${n(m.points)}</span>
+  return `<tr role="row" style="--c:${TIER[tierFor(m.rank, total)].color}">
+    <td role="cell" class="rank">${ordinal(m.rank)}</td>
+    <td role="cell"><span class="hunter">${avatar(m.avatar_url, 32)}<span class="name"><a href="${esc(
+      hunterLink(m.psn_online_id),
+    )}">${country ? `${country} ` : ''}${esc(m.psn_online_id)}</a>${supporterStar(
+      m.supporter_months,
+    )}</span></span></td>
+    <td role="cell" class="num pts">${n(m.points)}</td>
+  </tr>`;
+}
+
+/**
+ * The four games on the right: what is closing, soonest first, and if there are not
+ * four of those then whatever we are most stuck on.
+ *
+ * SAME NAME, ONE CARD. LEGO 2K Drive has a PS5 list and a PS4 list and took two of the
+ * six places. The first of the pair leads, which the canonical order makes the one
+ * more people here are stuck on, and the consoles of both are shown.
+ */
+function ending(rows, now = Date.now()) {
+  const byName = new Map();
+  for (const g of rows) {
+    const closing = closingState(g, now) === 'closing';
+    const key = `${closing}|${String(g.title).trim().toLowerCase()}`;
+    const had = byName.get(key);
+    if (had) {
+      had.ids.push(g.np_comm_id);
+      had.on.push(...consolesOf(g.platform));
+    } else {
+      byName.set(key, { ...g, closing, ids: [g.np_comm_id], on: consolesOf(g.platform) });
+    }
+  }
+  const all = [...byName.values()];
+  return [...all.filter((g) => g.closing), ...all.filter((g) => !g.closing)].slice(0, ENDS_SHOWN);
+}
+
+/** One of them. The first is big and shows who is nearest to finishing it. */
+function endCard(g, i, { crowd, racers }) {
+  const big = i === 0;
+  const urgent = g.closing && isUrgent(g.closes_at);
+  const days = Math.max(1, Math.ceil((Number(g.closes_at) - Date.now()) / DAY_MS));
+  // One list, and the two stored numbers. Two lists, and people counted once.
+  const owners = crowd ? crowd.owners : Number(g.local_started) || 0;
+  const stuck = crowd ? crowd.stuck : owners - (Number(g.platted_here) || 0);
+  const word = days === 1 ? 'day' : 'days';
+  const tags = CONSOLE_ORDER.filter((c) => g.on.includes(c))
+    .map((c) => `<span class="gtag">${c}</span>`)
+    .join('');
+  const cap = g.closing
+    ? `<span class="left${urgent ? ' hot' : ''}" title="${esc(closingLabel(g.closes_at))}"><span${
+        big ? `>${n(days)} ${word}` : ` class="dd"><b>${n(days)}</b>${word}`
+      }</span></span>`
+    : big
+      ? ''
+      : `<span class="left calm"><span class="dd"><b>${n(stuck)}</b>stuck</span></span>`;
+
+  return `<li class="rcard${big ? ' big' : ''}${urgent ? ' urgent' : ''}">
+    <div class="pic">${
+      g.icon_url
+        ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="320" height="176">`
+        : ''
+    }${cap}</div>
+    <div class="rbody"><div class="rhead">
+      <div class="rname"><a class="rgame" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
+        <p>${tags}<span><b>${n(stuck)}</b> of ${n(owners)} still in it</span></p></div>
+      <p class="rworth" title="What the platinum pays">${
+        Number(g.estimated) === 1 ? '<small class="est">est</small>' : ''
+      }${n(g.plat_points)}<small class="bonus">points</small></p>
+    </div>${
+      big && racers.length
+        ? `<ol class="lanes">${Array.from({ length: LANES }, (_, x) => lane(racers[x])).join('')}</ol>`
+        : ''
+    }</div>
   </li>`;
 }
 
@@ -236,7 +313,7 @@ const whoAmI = (all, total, places) => `<section class="door">
           .map(
             (m) =>
               `<option value="${esc(m.psn_online_id)}" data-r="${ordinal(m.rank)}"` +
-              ` data-t="${tierFor(m.rank, total)}" data-c="${esc((places.get(m.psn_online_id) ?? []).join(','))}"${
+              ` data-p="${n(m.points)}" data-t="${tierFor(m.rank, total)}" data-c="${esc((places.get(m.psn_online_id) ?? []).join(','))}"${
                 m.avatar_url ? ` data-a="${esc(secureUrl(m.avatar_url))}"` : ''
               }>`,
           )
@@ -244,7 +321,10 @@ const whoAmI = (all, total, places) => `<section class="door">
         <button type="submit" class="cut go"><span>Find me</span></button>
       </form>
       <div class="found" id="found" role="status" hidden></div>
-      <template id="goarrow">${chevron('fwd')}</template>
+      ${all
+        .filter((m) => m.supporter_months)
+        .map((m) => `<template data-star="${esc(m.psn_online_id)}">${supporterStar(m.supporter_months)}</template>`)
+        .join('')}<template id="goarrow">${chevron('fwd')}</template>
       <div class="cuts">
         <button type="button" class="cut go" id="thatsme" hidden><span>That's me</span></button>
         <a class="cut join" href="${esc(DISCORD)}" target="_blank" rel="noopener noreferrer"><span>Join on Discord</span></a>
@@ -286,8 +366,35 @@ const HOME_JS = `(function(){
   mine.addEventListener('click',function(){
     var d=function(k){return shown.getAttribute('data-'+k)||'';};
     me.set({n:shown.value,a:d('a'),r:d('r'),c:TIERS[d('t')].color});
-    mine.firstChild.textContent='You\u2019re set';
+    mine.firstChild.textContent='You\u2019re set';you();
   });
+  /* Your own row: lit in the top ten, or added underneath it. Copied from a row that is
+     already there, so it can never look different. */
+  function you(){
+    var x=me.get(),body=document.querySelector('.lead tbody'),had=document.querySelector('.lead .you'),
+        opt=x&&[].filter.call(document.querySelectorAll('#hunters option'),function(o){return o.value===x.n;})[0];
+    if(had)had.parentNode.removeChild(had);
+    if(!body)return;
+    var on=false;
+    [].forEach.call(body.rows,function(tr){
+      var hit=!!x&&tr.querySelector('.name a').textContent.trim()===x.n;
+      tr.classList.toggle('mine',hit);on=on||hit;
+    });
+    if(on||!opt||!body.rows.length)return;
+    var d=function(k){return opt.getAttribute('data-'+k)||'';},tr=body.rows[0].cloneNode(true),
+        a=tr.querySelector('.name a'),star=tr.querySelector('.name .star'),pic=el('span','av'),was=tr.querySelector('.av');
+    tr.className='mine you';tr.style.setProperty('--c',TIERS[d('t')].color);
+    tr.querySelector('.rank').textContent=d('r');tr.querySelector('.pts').textContent=d('p');
+    a.textContent=opt.value;a.href='/hunter/'+encodeURIComponent(opt.value);
+    if(star)star.parentNode.removeChild(star);
+    [].forEach.call(document.querySelectorAll('template[data-star]'),function(t){
+      if(t.getAttribute('data-star')===opt.value)a.parentNode.appendChild(document.importNode(t.content,true));
+    });
+    if(d('a')){pic=el('img','av');pic.alt='';pic.src=d('a');}
+    was.parentNode.replaceChild(pic,was);
+    body.appendChild(tr);
+  }
+  you();
   if(f)f.addEventListener('submit',function(e){
     e.preventDefault();
     if(!q.value.trim()){out.hidden=true;return;}
@@ -543,6 +650,40 @@ export async function onRequestGet({ env }) {
     env.DB.prepare(CONSOLES).all().catch(() => ({ results: [] })),
   ]);
 
+  /**
+   * Two small lookups about the four games on show: who is nearest to finishing the first
+   * one, and how many PEOPLE own a game that has two lists. Adding up the lists counted
+   * anybody with both of them twice. Either can fail and cost only itself.
+   */
+  const ends = ending(contested?.results ?? []);
+  const twice = ends.filter((g) => g.ids.length > 1);
+  const ids = twice.flatMap((g) => g.ids);
+  const soft = async (ask) => {
+    try {
+      return (await ask())?.results ?? [];
+    } catch {
+      return [];
+    }
+  };
+  const [racers, crowdRows] = await Promise.all([
+    ends.length ? soft(() => env.DB.prepare(racersSql(1)).bind(ends[0].np_comm_id).all()) : [],
+    ids.length ? soft(() => env.DB.prepare(crowdSql(ids.length)).bind(...ids).all()) : [],
+  ]);
+  const crowds = new Map();
+  for (const g of twice) {
+    const people = new Map();
+    for (const r of crowdRows) {
+      if (!g.ids.includes(r.np_comm_id)) continue;
+      people.set(r.psn_account_id, people.get(r.psn_account_id) || Number(r.earned_platinum) > 0);
+    }
+    if (people.size) {
+      crowds.set(g.np_comm_id, {
+        owners: people.size,
+        stuck: [...people.values()].filter((done) => !done).length,
+      });
+    }
+  }
+
   const finished = perUpdate(finishedRows?.results);
   const started = perUpdate(startedRows?.results);
 
@@ -596,33 +737,21 @@ export async function onRequestGet({ env }) {
         <div class="hd"><h2>Leading the board</h2><a href="/leaderboard">All ${n(hunters)} hunters</a></div>
         ${
           rows.length
-            ? `<ol class="box top">${rows.map((m) => topRow(m, hunters)).join('')}</ol>`
+            ? `<div class="tablewrap slants lead"><table role="table" aria-label="Top ten"><tbody role="rowgroup">${rows
+                .map((m) => topRow(m, hunters))
+                .join('')}</tbody></table></div>`
             : '<p class="empty">Nobody has finished a scan yet.</p>'
         }
       </section>
 
       <section>
-        <div class="hd"><h2>Most contested</h2><a href="/contested">See them all</a></div>
+        <div class="hd"><h2>${
+          ends[0]?.closing ? 'Running out of time' : 'Most contested'
+        }</h2><a href="/contested">See them all</a></div>
         ${
-          contested?.results?.length
-            ? `<ul class="box cvs">${contested.results
-                .map(
-                  (g) => `<li>
-                    ${cover(g.icon_url)}
-                    <span class="gt">
-                      <a class="who" href="${esc(gameHref(g.np_comm_id))}">${esc(g.title)}</a>
-                      <span class="sub">${consoleTag(g.platform)}${n(
-                        (Number(g.local_started) || 0) - (Number(g.platted_here) || 0),
-                      )} of ${n(g.local_started)} still in it</span>
-                    </span>${
-                      closingState(g) === 'closing'
-                        ? `<b class="closes${isUrgent(g.closes_at) ? '' : ' later'}">${esc(
-                            closingLabel(g.closes_at),
-                          )}</b>`
-                        : ''
-                    }
-                  </li>`,
-                )
+          ends.length
+            ? `<ul class="race ends">${ends
+                .map((g, i) => endCard(g, i, { crowd: crowds.get(g.np_comm_id), racers }))
                 .join('')}</ul>`
             : '<p class="empty">Nothing contested right now.</p>'
         }

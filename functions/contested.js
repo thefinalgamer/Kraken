@@ -32,7 +32,7 @@ import { CONTESTED_MIN_OWNERS } from '../shared/contested.mjs';
 const PER_PAGE = 24;
 
 /** How many hunters are drawn on a card. */
-const LANES = 3;
+export const LANES = 3;
 
 /**
  * The hunter furthest along who has not finished.
@@ -94,7 +94,7 @@ const listSql = (extra, order) => `
  * says about them. Nobody on nought is drawn either, because an empty lane says
  * the same thing without naming them.
  */
-const racersSql = (count) => `
+export const racersSql = (count) => `
   SELECT np_comm_id, progress, psn_online_id, avatar_url FROM (
     SELECT mg.np_comm_id, mg.progress, m.psn_online_id, m.avatar_url,
            ROW_NUMBER() OVER (PARTITION BY mg.np_comm_id
@@ -115,7 +115,7 @@ const cover = (g) =>
     ? `<img src="${esc(secureUrl(g.icon_url))}" alt="" loading="lazy" width="320" height="176">`
     : '';
 
-const lane = (r) =>
+export const lane = (r) =>
   r
     ? `<li><i style="width:${pctOf(r)}%"></i><a href="${hunterHref(r.psn_online_id)}">${esc(
         r.psn_online_id,

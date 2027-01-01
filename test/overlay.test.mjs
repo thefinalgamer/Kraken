@@ -7,7 +7,6 @@ import { bodyOf } from './helpers.mjs';
 
 /** Same thousands separator the page uses, so expectations read like the bar. */
 const n = (v) => Number(v).toLocaleString('en-GB');
-import { localMultiplier } from '../shared/scoring.mjs';
 import { displayBanked, applyCompletion } from '../shared/scoring.mjs';
 
 /**
@@ -31,19 +30,26 @@ const PLAYING = {
   np_comm_id: 'NPWR_INDY', title: 'Indiana Jones and the Great Circle',
   platform: 'PS5', icon_url: 'https://x.test/indy.png', trophy_count: 46,
   max_points: 3948, local_started: 9, unobtainable: 0,
-  points: 1410, progress: 90, earned_total: 43, plat_local: 3,
+  points: 1410, progress: 90, earned_total: 43,
 };
 
 let lastPlayingSql = '';
 let lastPlayingBind = [];
+let lastConsole = null;
+let priced = 0;
 
-const fakeEnv = ({ member = MEMBER, playing = PLAYING, total = 70, ahead = null, onStream = 0 } = {}) => ({
+const fakeEnv = ({ member = MEMBER, playing = PLAYING, total = 70, ahead = null, onStream = 0,
+  elsewhere = 0, prices = [], place = null } = {}) => ({
   DB: {
     prepare(sql) {
       return {
         bind: (...args) => ({
           first: async () => {
-            if (sql.includes('FROM member_trophies')) return { c: onStream };
+            if (sql.includes('FROM member_trophies')) return { c: onStream + elsewhere, here: onStream };
+            if (sql.includes('FROM member_consoles')) {
+              lastConsole = args[1];
+              return place;
+            }
             // The rank lookup and the member lookup are both FROM members, so
             // the stub has to tell them apart by what they select.
             if (sql.includes('SELECT rank, points')) return ahead;
@@ -51,6 +57,10 @@ const fakeEnv = ({ member = MEMBER, playing = PLAYING, total = 70, ahead = null,
             lastPlayingSql = sql;
             lastPlayingBind = args;
             return playing;
+          },
+          all: async () => {
+            priced += 1;
+            return { results: prices };
           },
         }),
         // Only the ranked-count query is bound to nothing.
@@ -155,30 +165,16 @@ test('the hours slot is gone, and so is the clock that drew it', async () => {
   assert.ok(!/const CLOCK =/.test(src), 'the icon it used went with it');
 });
 
-test('the multiplier only appears when it is doing something', async () => {
-  // Three of nine finished, so it is genuinely paying more here.
-  const busy = bodyOf((await render()).out);
-  const mult = localMultiplier(3, 9);
-  assert.ok(mult > 1.005, 'the fixture is a live multiplier');
-  assert.match(busy, new RegExp(`&times;${mult.toFixed(2)}`), 'and it is printed');
+test('what nobody watching could read is not on the bar', async () => {
   /**
-   * THE NUMBER ALONE. It printed "x1.13 7 stuck" and Martin cut the tail:
-   * seven words of explanation on a bar with no room to spare, for something
-   * chat asks about anyway. The number is the hook, the streamer is the answer.
+   * The multiplier and the game's own cups, both off since 1 January. Martin, on his own
+   * overlay: "whats the bronze 17 trophy?" If he had to ask, so does everybody watching.
    */
-  assert.ok(!/stuck/.test(busy), 'and nothing explaining it');
-
-  // Everybody who owns it has finished it, so the chip is noise.
-  const settled = bodyOf(
-    (await render({ playing: { ...PLAYING, plat_local: 9 } })).out,
-  );
-  assert.ok(!settled.includes('class="mult"'), 'a flat 1.00 chip takes space to say nothing');
-
-  // Two owners is below the contested floor, so there is no local evidence yet.
-  const lonely = bodyOf(
-    (await render({ playing: { ...PLAYING, local_started: 2, plat_local: 0 } })).out,
-  );
-  assert.ok(!lonely.includes('class="mult"'), 'no multiplier off two owners');
+  const { out } = await render({ playing: { ...PLAYING, earned_gold: 3, earned_bronze: 40 } });
+  const body = bodyOf(out);
+  assert.ok(!/boost|&times;/.test(body));
+  assert.ok(!body.includes('gcups'));
+  assert.ok(!lastPlayingSql.includes('plat_local'), 'and nothing is read for them');
 });
 
 test('points are banked through the completion, like every other surface', async () => {
@@ -319,27 +315,106 @@ test('nothing on the bar is grey', async () => {
   assert.match(out, /text-shadow:0 1px 2px rgba\(0,0,0,\.9\)/, 'and it carries its own edge');
 });
 
-test('the four metals show for the game on screen', async () => {
-  // The board has always shown a person's cabinet; nothing showed the same
-  // breakdown for the thing they are actually playing.
-  const body = bodyOf((await render({
-    playing: {
-      ...PLAYING, earned_platinum: 0, earned_gold: 3, earned_silver: 8, earned_bronze: 32,
-    },
-  })).out);
+const LIVE = () => ({
+  ...MEMBER, live_since: Date.now() - 3600000, live_checked_at: Date.now() - 20000,
+});
 
-  // Scoped to the GAME's cups. The account cabinet on the right always carries
-  // a platinum count, so checking the whole document for "c-plat" would be
-  // asserting against the wrong half of the bar.
-  const i = body.indexOf('class="cups gcups"');
-  assert.ok(i > 0, 'the game cups are drawn');
-  const gcups = body.slice(i, body.indexOf('</span>', body.indexOf('</span>', i) + 1));
+test('the bar says how the stream is going, across every game', async () => {
+  const t = { earned_at: Date.now() - 60000, points: 100, local_earned: null, local_started: null };
+  const on = { member: LIVE(), onStream: 2, elsewhere: 1, prices: [t, t, t] };
+  const body = bodyOf((await render(on)).out);
+  assert.match(body, /This stream<\/span><span class="tally">\+3</, 'not only the game on screen');
+  assert.match(body, new RegExp(`\\+${3 * displayBanked(100, MEMBER.completion)} pts`), 'banked, like the pops');
 
-  assert.match(gcups, /class="c-gold">.*?3/s);
-  assert.ok(/class="c-bron"/.test(body.slice(i)), 'and the bronzes');
-  // A game with no platinum earned must not print a blank platinum: half the
-  // width of the bar would go on noughts.
-  assert.ok(!/class="c-plat"/.test(gcups), 'zeroes are left out');
+  const hidden = bodyOf((await render(on, '?mid=0')).out);
+  assert.match(hidden, /This stream/);
+  assert.ok(!hidden.includes(' pts'), 'the points are ours, so they go with the middle');
+
+  assert.ok(!bodyOf((await render({ member: LIVE() })).out).includes('This stream'), 'never a nought');
+  assert.ok(!bodyOf((await render({ onStream: 9 })).out).includes('This stream'), 'nor off air');
+});
+
+test('their place on the console they are playing', async () => {
+  const place = { rank: 27, total: 85 };
+  const body = bodyOf((await render({ place })).out);
+  assert.match(body, /<b>27th<\/b> on PS5/);
+  assert.match(body, /class="con" style="--t:#b9bbbe"/, 'in the colour of that tier');
+  await render({ place, playing: { ...PLAYING, platform: 'PS3,PSVITA' } });
+  assert.equal(lastConsole, 'PS3', 'a shared list counts on the newest, as the boards do');
+  assert.ok(!bodyOf((await render()).out).includes('class="con"'), 'not on that board, not shown');
+});
+
+/* ---- a trophy landing ---- */
+
+const nextOf = (out) =>
+  /http-equiv="refresh" content="\d+;url=([^"]+)"/.exec(out)?.[1].replace(/&amp;/g, '&') ?? null;
+const qsOf = (url) => url.slice(url.indexOf('?'));
+
+test('each repaint tells the next one what it showed, and a new trophy plays once', async () => {
+  const before = { ...PLAYING, progress: 36, earned_total: 17, points: 200 };
+  const after = { ...PLAYING, progress: 43, earned_total: 18, points: 320 };
+  const first = await render({ member: LIVE(), playing: before, onStream: 2 }, '?pos=top&scale=125');
+  const go = nextOf(first.out);
+  assert.match(go, /^\/overlay\/Pelzio\?pos=top&scale=125&was=/, 'the settings ride along');
+  assert.ok(!bodyOf(first.out).includes('class="dg'), 'nothing to roll from on the first');
+
+  const same = await render({ member: LIVE(), playing: before, onStream: 2 }, qsOf(go));
+  assert.ok(!/class="dg|level [^"]* up"/.test(bodyOf(same.out)), 'nothing landed, nothing plays');
+
+  const hit = await render({ member: LIVE(), playing: after, onStream: 3 }, qsOf(go));
+  const body = bodyOf(hit.out);
+  assert.match(body, /class="level lv-s streaming up"/, '43 is silver');
+  assert.match(body, /class="before lv-b"/, 'and it was bronze');
+  assert.match(body, /<s>8<\/s><em><q style="--k:0">7<\/q><q style="--k:1">8<\/q>/, '17 rolls to 18');
+
+  const settled = await render({ member: LIVE(), playing: after, onStream: 3 }, qsOf(nextOf(hit.out)));
+  assert.ok(!/class="dg|level [^"]* up"/.test(bodyOf(settled.out)), 'and it is over');
+});
+
+test('another game, or a made up note, plays nothing', async () => {
+  const note = (id) => `?was=${id}~1~1~1~1~1~1~1~1~1~1~1~1`;
+  for (const was of [note('NPWR_OTHER'), '?was=junk', '?was=NPWR_INDY~1~2', '?was=%3Cscript%3E']) {
+    const { out } = await render({ member: LIVE(), onStream: 5 }, was);
+    assert.ok(!/class="dg/.test(bodyOf(out)), was);
+    assert.ok(!out.includes('<script'), was);
+  }
+});
+
+test('the gap counts down, and a number getting longer makes room', async () => {
+  const was = `?was=NPWR_INDY~42~88~4~900~1~1~50~3900~143~1050~1203~2201`;
+  const body = bodyOf((await render({ member: LIVE(), onStream: 2, ahead: { rank: 1, points: 152000 } }, was)).out);
+  const gap = body.slice(body.indexOf('s-gap'), body.indexOf('to 1st'));
+  // 3,900 to 3,780: the 9 goes 9, 8, 7.
+  assert.match(gap, /<q style="--k:0">9<\/q><q style="--k:1">8<\/q><q style="--k:2">7<\/q>/);
+  assert.match(body, /class="wider">,</, '900 to 1,304');
+});
+
+test('the note comes off again once nobody is watching', async () => {
+  const note = '?was=NPWR_INDY~1~1~1~1~1~1~1~1~1~1~1~1';
+  const { out } = await render({}, note);
+  assert.equal(nextOf(out), '/overlay/Pelzio', 'or one old trophy plays all day');
+  assert.ok(!bodyOf(out).includes('class="dg'));
+});
+
+test('the stream is only priced when something has landed', async () => {
+  const on = { member: LIVE(), onStream: 2, prices: [] };
+  priced = 0;
+  const { out } = await render(on);
+  assert.equal(priced, 1);
+  await render(on, qsOf(nextOf(out)));
+  assert.equal(priced, 1, 'three hundred trophies is nine hundred rows, every ten seconds');
+  await render({ ...on, onStream: 3 }, qsOf(nextOf(out)));
+  assert.equal(priced, 2);
+});
+
+test('it is see-through, and nothing solid sits on it', async () => {
+  // "the overlay was faded so it looked apart of the game not slapped on top"
+  const { out } = await render();
+  const rule = /\.bar\{[^}]*\}/.exec(out)[0];
+  const alphas = [...rule.matchAll(/rgba\(8,16,15,(\.\d+)\)/g)].map((m) => Number(m[1]));
+  assert.equal(alphas.length, 2);
+  assert.ok(alphas.every((a) => a < 1) && alphas[0] < alphas[1], 'and it fades');
+  assert.ok(!/\.(cups|pts|rank|num|onstream|gap)[^{]*\{[^}]*background/.test(out));
 });
 
 test('the rank and the chase are one segment, and the chase wins the space', async () => {
@@ -396,33 +471,33 @@ test('the bar climbs through the bands, and matches the website exactly', async 
    * overriding at any percentage because no percentage can say it.
    */
   const at = (progress, cups = {}) => render({ playing: { ...PLAYING, progress, ...cups } });
-  const fillOf = (out) => /class="fill"[^>]*background:([^"]+)"/.exec(bodyOf(out))?.[1];
+  const fillOf = (out) => /class="level lv-(\w+)/.exec(bodyOf(out))?.[1];
 
   const cups = { earned_platinum: 0, earned_gold: 4, earned_silver: 6, earned_bronze: 20 };
 
-  assert.equal(fillOf((await at(4, cups)).out), 'var(--bronze)', '4% is bronze despite the golds');
-  assert.equal(fillOf((await at(39, cups)).out), 'var(--bronze)', '39 is the top of bronze');
-  assert.equal(fillOf((await at(40, cups)).out), 'var(--silver)', '40 is the floor of silver');
-  assert.equal(fillOf((await at(69, cups)).out), 'var(--silver)', '69 is the top of silver');
-  assert.equal(fillOf((await at(70, cups)).out), 'var(--gold)', '70 is the floor of gold');
-  assert.equal(fillOf((await at(99, cups)).out), 'var(--gold)', '99 is the top of gold');
+  assert.equal(fillOf((await at(4, cups)).out), 'b', '4% is bronze despite the golds');
+  assert.equal(fillOf((await at(39, cups)).out), 'b', '39 is the top of bronze');
+  assert.equal(fillOf((await at(40, cups)).out), 's', '40 is the floor of silver');
+  assert.equal(fillOf((await at(69, cups)).out), 's', '69 is the top of silver');
+  assert.equal(fillOf((await at(70, cups)).out), 'g', '70 is the floor of gold');
+  assert.equal(fillOf((await at(99, cups)).out), 'g', '99 is the top of gold');
 
   /**
    * THE GAP THIS CLOSED. There was no green case on this bar at all, so a
    * finished game sat here in platinum blue while the hunter page two tabs
    * across showed it green.
    */
-  assert.equal(fillOf((await at(100, cups)).out), 'var(--accent)', '100 is green, as on the site');
+  assert.equal(fillOf((await at(100, cups)).out), 'ok', '100 is teal, as on the site');
 
   assert.equal(
     fillOf((await at(84, { ...cups, earned_platinum: 1 })).out),
-    'var(--plat)',
+    'p',
     'the platinum outranks the band',
   );
   assert.equal(
     fillOf((await at(0, { earned_platinum: 0, earned_gold: 0, earned_silver: 0, earned_bronze: 0,
       earned_total: 0 })).out),
-    'var(--accent)',
+    'none',
     'and a game with nothing earned yet is not painted bronze',
   );
 });
@@ -500,31 +575,35 @@ test('segments hold their size instead of sliding over each other', async () => 
 });
 
 test('the bar sheds what it cannot fit, in order, and says so in the CSS', async () => {
-  const { out } = await render({}, '?scale=150');
+  const { out } = await render({
+    member: LIVE(), onStream: 3, place: { rank: 27, total: 85 }, ahead: { rank: 1, points: 152000 },
+  }, '?scale=150');
   const css = out.slice(out.indexOf('--s:'));
-
-  const at = (rule) => css.indexOf(rule);
-  assert.ok(at('padding:0 .55em') > -1, 'padding tightens first');
-  assert.ok(at('.seg.s-mult') > at('padding:0 .55em'), 'then the boost, which is ours but not read');
-  assert.ok(at('.seg.s-gcups') > at('.seg.s-mult'), 'then the game cups');
-  assert.ok(at('.s-gap') > at('.seg.s-gcups'), 'then the chase');
+  const order = ['padding:0 .46em', '.con{display', '.seg.s-comp .num', '.game{max-width',
+    '.seg.s-comp{display', '.plat-chip{display', '.seg.s-stream{display', '.s-gap{display',
+    '.seg.s-cab{display', '.pts .max{display'].map((rule) => css.indexOf(rule));
+  assert.ok(order.every((at) => at > -1), String(order));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), 'padding first');
 
   /**
-   * THE CABINET IS LAST, and this assertion is the point of the test.
-   *
-   * Value per pixel put it third, because it is the biggest thing on the bar
-   * and the same figures are on the profile page. It went, Martin saw his own
-   * overlay without it, and: "the trophies need to be on the right where they
-   * were!" It is the thing a viewer actually looks at, so it outranks every
-   * other droppable on the bar regardless of what it costs in pixels.
+   * THE CABINET IS LAST of the things a viewer looks for. Value per pixel put it third,
+   * because it is the biggest thing on the bar. It went, Martin saw his own overlay
+   * without it, and: "the trophies need to be on the right where they were!"
    */
-  assert.ok(at('.seg.s-cab') > at('.seg.s-gap'), 'the cabinet outlasts the chase');
-  assert.ok(at('.seg.s-cab') > at('.seg.s-comp'), 'and the completion figure');
-  assert.ok(at('.seg.s-cab') > at('.seg.s-mult'), 'and the boost, which now goes early');
+  // The game, the progress, its points and the rank are never in the ladder at all.
+  for (const kept of ['.game', '.rank', '.level', '.pts']) {
+    assert.ok(!css.includes(`${kept}{display:none`), `${kept} is never dropped`);
+  }
+});
 
-  // The game, the progress and the rank are never in the ladder at all.
-  assert.ok(!css.includes('.game{display:none'), 'the game is never dropped');
-  assert.ok(!css.includes('.rank{display:none'), 'nor the rank');
+test('what does not fit is worked out from the numbers on this bar', async () => {
+  // RobThanatos has 121,055 golds. A ladder measured on one person spills for another.
+  const first = (out) => Number(/@media \(max-width:(\d+)px\)/.exec(out)?.[1]);
+  const small = first((await render()).out);
+  const big = first((await render({
+    member: { ...MEMBER, platinum: 15143, gold: 121055, silver: 84897, bronze: 167802 },
+  })).out);
+  assert.ok(big > small + 60);
 });
 
 test('the breakpoints are in real pixels, because a media query cannot see the scale', async () => {
@@ -586,8 +665,8 @@ test('a fresh live note beats the scan, but only for the counts', async () => {
   const body = bodyOf((await render({ member: { ...MEMBER, live_play: live } })).out);
 
   assert.match(body, />11\/46</, 'the counts are the poll\'s, seconds old');
-  assert.match(body, /61\.00%/, 'and so is the progress');
-  assert.match(body, /width:61\.00%/);
+  assert.match(body, />61%</, 'and so is the progress');
+  assert.equal((body.match(/class="on/g) ?? []).length, 7, 'six blocks lit and a bit of the seventh');
 
   // The price list is untouched: still the scan's banked figure.
   const got = displayBanked(PLAYING.points, MEMBER.completion);
@@ -607,7 +686,7 @@ test('a stale live note is ignored and the scan takes over again', async () => {
   });
   const body = bodyOf((await render({ member: { ...MEMBER, live_play: stale } })).out);
   assert.match(body, />43\/46</, 'back to the stored counts');
-  assert.match(body, /90\.00%/);
+  assert.match(body, />90%</);
 });
 
 test('a live note that is not valid JSON is simply no note', async () => {
@@ -647,32 +726,27 @@ test('the bar shows how much of it happened tonight', async () => {
   const live = { ...MEMBER, live_since: Date.now() - 3600000, live_checked_at: Date.now() - 20000 };
   const body = bodyOf((await render({ member: live, onStream: 6 })).out);
 
-  assert.match(body, /class="live" style="width:13\.95%"/, 'six of the forty three earned');
-  assert.match(body, /\+6 live/, 'and it says how many in words too');
+  // Six of the forty three earned is 12.6 of the 90, so purple starts at 77.4.
+  assert.match(body, /class="had" style="width:74\.4%"><\/i><i class="live" style="left:74\.4%;width:25\.6%"/);
+  assert.match(body, /This stream/, 'and it says so in words too');
 
-  // The total width is still the percentage printed beside it. Only the split
+  // What is lit still adds up to the percentage printed beside it. Only the split
   // inside it is by count.
-  assert.match(body, /width:90\.00%/);
-  assert.match(body, /90\.00%<\/span>/);
+  assert.equal((body.match(/class="on full/g) ?? []).length, 9);
+  assert.match(body, />90%<\/span>/);
 });
 
 test('no purple when nothing landed tonight, and none when they are off air', async () => {
   const live = { ...MEMBER, live_since: Date.now() - 3600000, live_checked_at: Date.now() - 20000 };
   const quiet = bodyOf((await render({ member: live, onStream: 0 })).out);
   assert.ok(!quiet.includes('class="live"'), 'a stream with no trophies yet is just the bar');
-  assert.ok(!quiet.includes('live</span>'), 'and no count either');
+  assert.ok(!quiet.includes('This stream'), 'and no count either');
 
   // Off air there is no "tonight" to count at all.
   const off = bodyOf((await render({ onStream: 9 })).out);
   assert.ok(!off.includes('class="live"'));
 });
 
-test('the boost pill says what it is', async () => {
-  // "x1.13 7 stuck" was an explanation nobody had room for. Bare "x1.13" meant
-  // nothing to a stranger. One word does both jobs.
-  const body = bodyOf((await render()).out);
-  assert.match(body, /class="mult">&times;[\d.]+ <small>boost<\/small>/);
-});
 
 test('the bar rings the poll, not just the trophy pop', async () => {
   /**
@@ -790,7 +864,7 @@ test('overtaking on points says so, and does not award the rank', async () => {
 
   assert.match(body, /class="gap s-gap past"/, 'the segment changes state');
   assert.match(body, /<b>past<\/b> 1st/, 'and says what happened');
-  assert.match(body, /class="rank">2<sup>/, 'while the rank itself stays put');
+  assert.match(body, /class="rank"[^>]*>2<sup>/, 'while the rank itself stays put');
 });
 
 /* ---- 13 September: a white error page on a live stream ---- */
@@ -933,7 +1007,7 @@ test('a pin typed seconds ago refreshes in ten, not in five minutes', async () =
    * the backoff caught the exact case it should have exempted.
    */
   const { out } = await render({ member: { ...MEMBER, ...DARK, live_pin_at: Date.now() - 5000 } });
-  assert.match(out, /http-equiv="refresh" content="10"/, 'ten seconds, which is what he expected');
+  assert.match(out, /http-equiv="refresh" content="10[;"]/, 'ten seconds, which is what he expected');
 });
 
 test('a pin a few minutes old is still on ten seconds', async () => {
@@ -947,7 +1021,7 @@ test('a pin a few minutes old is still on ten seconds', async () => {
    * ninety requests to do it.
    */
   const { out } = await render({ member: { ...MEMBER, ...DARK, live_pin_at: Date.now() - 5 * 60000 } });
-  assert.match(out, /http-equiv="refresh" content="10"/);
+  assert.match(out, /http-equiv="refresh" content="10[;"]/);
 });
 
 test('an old pin lets the backoff come back', async () => {
@@ -972,7 +1046,7 @@ test('being on air is itself a reason to refresh fast', async () => {
   const { out } = await render({
     member: { ...MEMBER, twitch_login: 'pelzio', live_since: Date.now() - 3600000, live_checked_at: Date.now() - 5000 },
   });
-  assert.match(out, /http-equiv="refresh" content="10"/);
+  assert.match(out, /http-equiv="refresh" content="10[;"]/);
 });
 
 test('nothing is cached while somebody is watching it change', async () => {
@@ -1153,10 +1227,10 @@ test('the cabinet counts the session the poll has seen', async () => {
     playing: { ...PLAYING, earned_platinum: 0, earned_gold: 2, earned_silver: 4, earned_bronze: 7 },
   })).out);
 
-  assert.match(body, /class="c-plat"[^>]*>(?:<svg[\s\S]*?<\/svg>)?144</, 'one platinum this session');
-  assert.match(body, /class="c-gold"[^>]*>(?:<svg[\s\S]*?<\/svg>)?1,051</, 'and one gold');
-  assert.match(body, /class="c-silv"[^>]*>(?:<svg[\s\S]*?<\/svg>)?1,204</);
-  assert.match(body, /class="c-bron"[^>]*>(?:<svg[\s\S]*?<\/svg>)?2,202</);
+  assert.match(body, /class="c-plat"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*(?:<[a-z][^>]*>)*144</, 'one platinum this session');
+  assert.match(body, /class="c-gold"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*(?:<[a-z][^>]*>)*1,051</, 'and one gold');
+  assert.match(body, /class="c-silv"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*(?:<[a-z][^>]*>)*1,204</);
+  assert.match(body, /class="c-bron"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*(?:<[a-z][^>]*>)*2,202</);
 });
 
 test('a note about another game never touches the cabinet', async () => {
@@ -1168,7 +1242,7 @@ test('a note about another game never touches the cabinet', async () => {
       live_play: cabNote({ platinum: 9, gold: 9, silver: 9, bronze: 9 }, 'NPWR_OTHER'),
     },
   })).out);
-  assert.match(body, /class="c-plat"[^>]*>(?:<svg[\s\S]*?<\/svg>)?143</, 'the stored cabinet stands');
+  assert.match(body, /class="c-plat"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*(?:<[a-z][^>]*>)*143</, 'the stored cabinet stands');
 });
 
 test('a scan that got ahead of the poll never takes trophies away', async () => {
@@ -1181,7 +1255,7 @@ test('a scan that got ahead of the poll never takes trophies away', async () => 
     member: { ...MEMBER, live_play: cabNote({ platinum: 0, gold: 0, silver: 0, bronze: 0 }) },
     playing: { ...PLAYING, earned_platinum: 1, earned_gold: 9, earned_silver: 9, earned_bronze: 9 },
   })).out);
-  assert.match(body, /class="c-plat"[^>]*>(?:<svg[\s\S]*?<\/svg>)?143</, 'never below the scan');
+  assert.match(body, /class="c-plat"[^>]*>(?:<svg[\s\S]*?<\/svg>)?\s*(?:<[a-z][^>]*>)*143</, 'never below the scan');
 });
 
 /* ---- 9 October: the failure that would not come back ---- */
@@ -1209,7 +1283,7 @@ test('a failed render recovers at the speed of the bar it replaced', async () =>
   const out = await res.text();
 
   assert.equal(res.status, 200, 'never an error status, which browser sources draw over');
-  assert.match(out, /http-equiv="refresh" content="10"/, 'one tick is a flicker, a minute is a question in chat');
+  assert.match(out, /http-equiv="refresh" content="10[;"]/, 'one tick is a flicker, a minute is a question in chat');
   assert.doesNotMatch(out, /class="bar/, 'and it still draws nothing rather than something wrong');
 });
 

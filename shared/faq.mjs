@@ -283,9 +283,8 @@ export const FAQ = [
       '**How do I get it?**\n' +
       '`/overlay` in Discord. It hands you both links privately, with the sizes to set.\n\n' +
       '**Does it brand my channel?**\n' +
-      'No. There is no logo, no server name and no website address anywhere on ' +
-      'it. They are your numbers. The only way anybody finds out where they come from is ' +
-      'you telling them.\n\n' +
+      'No. There is no server name or website address anywhere on it, and no logo on the ' +
+      'bar. Ours shows for about a second as a trophy pops, then turns into the trophy.\n\n' +
       '**How do I make it bigger?**\n' +
       'Add `&scale=125` to the end of the bar link for a quarter bigger, anything up to ' +
       '`&scale=200`. Set the browser source to the same size as your canvas, 1920 by ' +
@@ -296,9 +295,8 @@ export const FAQ = [
       'Transform.\n\n' +
       '**Things vanish off the bar when I make it bigger.**\n' +
       'On purpose. At 150% there is more on the bar than fits across a 1920 canvas, so ' +
-      'it drops the least useful things first: the boost, then your trophy counts for ' +
-      'the game, then the gap to the next rank. The game, your progress, your points ' +
-      'and your rank never go.\n\n' +
+      'it drops the least useful things first: your console rank, then your completion, ' +
+      'then this stream. The game, your progress, your points and your rank never go.\n\n' +
       '**The bar is showing the wrong game.**\n' +
       'Run `/setgame` and pick the right one. It changes on the next refresh, about ten ' +
       'seconds, and you can run it before you go live. This happens when you go back to ' +
@@ -320,7 +318,7 @@ export const FAQ = [
       'PlayStation says you are playing, not what your stream is labelled. Changing your ' +
       'category does nothing to it either way.\n\n' +
       '**What is the purple?**\n' +
-      'Trophies earned in front of an audience. On the overlay it means tonight; on the ' +
+      'Trophies earned in front of an audience. On the overlay it means this stream; on the ' +
       'website it means ever, on your progress bars and on the trophy cards themselves. ' +
       'It is the one colour here that means nothing else.\n\n' +
       '**How does it know I am live?**\n' +

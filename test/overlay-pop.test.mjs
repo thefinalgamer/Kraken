@@ -123,20 +123,76 @@ test('the card removes itself rather than sitting there until the refresh', asyn
   const { out } = await render();
   // One run, filling forwards, so the last keyframe (invisible) is what sticks.
   assert.match(out, /animation:popin [\d.]+s [^;]*1 forwards/, 'plays once and stays gone');
-  assert.match(out, /100%\{opacity:0/, 'ending invisible');
+  const popin = /@keyframes popin\{.*/.exec(out)[0];
+  assert.match(popin, /100\.00%\{opacity:0/, 'ending invisible');
+  // And it is over before the page reloads, or the end would be cut off.
+  const secs = Number(/animation:popin ([\d.]+)s/.exec(out)[1]);
+  assert.ok(secs < Number(/content="(\d+)"/.exec(out)[1]), 'inside one refresh');
 });
 
-test('the climb shows only when they actually moved up', async () => {
-  const up = bodyOf((await render()).out);
-  assert.match(up, /class="climb"/, '3rd to 2nd is worth saying');
-  assert.match(up, /3<sup>rd<\/sup>/);
-  assert.match(up, /2<sup>nd<\/sup>/);
+let DatabaseSync = null;
+try {
+  ({ DatabaseSync } = await import('node:sqlite'));
+} catch {
+  /* An older Node. */
+}
 
-  const flat = bodyOf((await render({ member: { ...MEMBER, prev_rank: 2 } })).out);
-  assert.ok(!flat.includes('class="climb"'), 'standing still is not a climb');
+test('the climb is the one this trophy won, and no other', { skip: !DatabaseSync && 'no SQLite' }, async () => {
+  /**
+   * Martin, 1 January: it "shows a new rank if they push to a new one". It used to show
+   * whatever their last update had moved, on every trophy until the next one.
+   *
+   * Real SQL. Full completion, so a point is a point. Ahead of him: 1,000 and 1,300.
+   */
+  const d = new DatabaseSync(':memory:');
+  d.exec(`CREATE TABLE members (psn_account_id TEXT, psn_online_id TEXT, completion REAL, rank INTEGER,
+      prev_rank INTEGER, points INTEGER, raw_points INTEGER, overlay_seen_at INTEGER, last_update_at INTEGER,
+      twitch_login TEXT, live_since INTEGER, live_checked_at INTEGER);
+    CREATE TABLE trophies (np_comm_id TEXT, trophy_id INTEGER, name TEXT, type TEXT, points INTEGER,
+      earned_rate REAL, local_earned INTEGER);
+    CREATE TABLE games (np_comm_id TEXT, title TEXT, local_started INTEGER);
+    CREATE TABLE member_trophies (psn_account_id TEXT, np_comm_id TEXT, trophy_id INTEGER, earned_at INTEGER);
+    INSERT INTO games VALUES ('G', 'Game', NULL);`);
+  const who = d.prepare('INSERT INTO members VALUES (?,?,100,?,?,?,?,?,?,NULL,NULL,NULL)');
+  who.run('top', 'Top', 1, 1, 1300, 1300, 0, 0);
+  who.run('mid', 'Mid', 2, 2, 1000, 1000, 0, 0);
+  // prev_rank 9: the last update moved him six places, which is not this trophy's doing.
+  who.run('me', 'Pelzio', 3, 9, 800, 800, NOW - 60 * MIN, NOW - 60 * MIN);
+  const env = { DB: { prepare: (sql) => ({ bind: (...a) => ({
+    first: async () => d.prepare(sql).get(...a) ?? null,
+    run: async () => d.prepare(sql).run(...a),
+  }) }) } };
+  let id = 0;
+  const earn = async (points, minutesAgo, type = 'silver') => {
+    id += 1;
+    d.prepare('INSERT INTO trophies VALUES (?,?,?,?,?,5,NULL)').run('G', id, `T${id}`, type, points);
+    d.prepare('INSERT INTO member_trophies VALUES (?,?,?,?)').run('me', 'G', id, NOW - minutesAgo * MIN);
+    const res = await mod.onRequestGet({
+      env, request: new Request('https://x/overlay/Pelzio/pop'), params: { name: 'Pelzio' },
+    });
+    return bodyOf(await res.text());
+  };
+  const climb = (body) => /<s>(\w+)<\/s><u><\/u><span>(\w+)<\/span>/.exec(body)?.slice(1).join(' to ') ?? null;
 
-  const down = bodyOf((await render({ member: { ...MEMBER, prev_rank: 1, rank: 2 } })).out);
-  assert.ok(!down.includes('class="climb"'), 'and losing a place is not announced');
+  assert.equal(climb(await earn(100, 9)), null, '900: nobody passed, so nothing said');
+  assert.equal(climb(await earn(150, 8)), '3rd to 2nd', '1,050: past the 1,000');
+  assert.equal(climb(await earn(50, 7)), null, '1,100: still 2nd, and not said twice');
+  assert.equal(climb(await earn(400, 6)), '2nd to 1st', '1,500: top');
+
+  // They ran /update: the total now holds everything, and is not added up again.
+  d.prepare('UPDATE members SET raw_points = 1310, last_update_at = ? WHERE psn_account_id = ?').run(NOW, 'me');
+  assert.equal(climb(await earn(20, 5)), '2nd to 1st', '1,290 without it, 1,310 with');
+
+  // Two in the same second, which is how a platinum always lands.
+  d.prepare('INSERT INTO trophies VALUES (?,?,?,?,?,5,NULL)').run('G', 90, 'The platinum', 'platinum', 5);
+  d.prepare('INSERT INTO member_trophies VALUES (?,?,?,?)').run('me', 'G', 90, NOW - 4 * MIN);
+  assert.match(await earn(5, 4, 'bronze'), /The platinum/, 'the platinum is the one to show');
+});
+
+test('a climb that cannot be worked out is left off, never guessed', async () => {
+  const body = bodyOf((await render()).out);
+  assert.match(body, /Grail Diary/);
+  assert.ok(!body.includes('class="climb"'), 'no total to work from');
 });
 
 test('test mode loops, says it is a test, and touches nothing', async () => {
@@ -159,7 +215,8 @@ test('a junk metal in test mode falls back rather than 404ing the image', async 
   assert.ok(!body.includes('passwd'), 'and nothing from the query reaches the markup');
 });
 
-test('it carries no branding, like the bar', async () => {
+// The logo plays the trophy in, for about a second. Martin's idea, 1 January. No name.
+test('it carries no name or address, like the bar', async () => {
   const { out } = await render();
   for (const brand of ['Platinum Intel', 'platinumintel', 'kraken', 'discord.gg']) {
     assert.ok(!out.toLowerCase().includes(brand.toLowerCase()), `"${brand}" is on the pop`);
@@ -380,4 +437,16 @@ test('live means live: the pop still fires in ten seconds', async () => {
   });
   assert.match(out, /content="10"/);
   assert.match(bodyOf(out), /Grail Diary Complete/, 'and still shows the trophy');
+});
+
+test('the card fits the box people were told to make', async () => {
+  // 560 by 140, in the /overlay reply. Anything wider is cut off by OBS.
+  const { out } = await render({}, '?test=gold');
+  const px = (re) => Number(re.exec(out)[1]);
+  const wide = 15 + px(/\.hub\{position:relative;width:(\d+)px/) +
+    px(/\.body>div\{width:(\d+)px/) + 3 + px(/\.gain>div\{width:(\d+)px/) + 3;
+  const lean = 112 * Math.tan((14 * Math.PI) / 180);
+  assert.ok(wide + lean <= 560, `${Math.round(wide + lean)} is wider than 560`);
+  const bot = await readFile(new URL('../worker/src/index.mjs', import.meta.url), 'utf8');
+  assert.match(bot, /Width 560, height 140/);
 });

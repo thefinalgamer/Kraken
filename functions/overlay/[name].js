@@ -18,9 +18,15 @@
  *
  * THREE ZONES, and the middle is the only one that can be switched off:
  *
- *   left    the game on screen, from their own library
- *   middle  ours: what the game has paid them, the multiplier, their position
+ *   left    the game on screen, from their own library, and this stream
+ *   middle  ours: what the game has paid them and their position, overall and on
+ *           the console they are playing
  *   right   their cabinet, which is what every other overlay shows
+ *
+ * THE LOOK IS MARTIN'S, 1 January, and most of it is what he turned down. Solid
+ * blocks were "slapped on top": the bar is see-through and fades, "so it looked
+ * apart of the game". The multiplier and the game's own cups went, because a viewer
+ * had no way to know what they were.
  *
  * WHAT IT DOES NOT KNOW YET. "The game on screen" is really "the last game the
  * scan saw them play", so it moves when they run /update rather than when they
@@ -30,9 +36,8 @@
  * so this step cannot hurt the board.
  */
 
-import { esc, n, barShade, SHADE_VAR, mendQuery, secureUrl } from '../_lib/page.js';
-import { displayBanked, applyCompletion } from '../../shared/scoring.mjs';
-import { localMultiplier } from '../../shared/scoring.mjs';
+import { esc, n, barShade, mendQuery, secureUrl, tierFor, TIER } from '../_lib/page.js';
+import { displayBanked, applyCompletion, withEarnerCounted } from '../../shared/scoring.mjs';
 
 /**
  * How often OBS repaints it.
@@ -112,7 +117,8 @@ const knownOffAir = (member, now = Date.now()) =>
 const MEMBER = `
   SELECT psn_account_id, psn_online_id, rank, points, raw_points, completion,
          platinum, gold, silver, bronze, projects, completed, live_play,
-         live_since, live_checked_at, twitch_login, live_pin, live_pin_at
+         live_since, live_checked_at, twitch_login, live_pin, live_pin_at,
+         last_update_at
     FROM members
    WHERE psn_online_id = ? COLLATE NOCASE
      AND rank IS NOT NULL
@@ -125,18 +131,12 @@ const MEMBER = `
  * long as somebody streams, so a version that reads their whole library would
  * cost more on its own than the rest of the site put together. Migration 017
  * adds the index this ORDER BY needs.
- *
- * The platinum's local_earned comes from a subquery rather than a join because
- * a join would multiply the row out and then need a GROUP BY to put it back.
  */
 const PLAYING = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
          g.max_points, g.local_started, g.unobtainable,
          mg.points, mg.progress, mg.earned_total,
-         mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze,
-         (SELECT t.local_earned FROM trophies t
-           WHERE t.np_comm_id = g.np_comm_id AND t.type = 'platinum'
-           LIMIT 1) AS plat_local
+         mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze
     FROM member_games mg
     JOIN games g ON g.np_comm_id = mg.np_comm_id
    WHERE mg.psn_account_id = ?
@@ -154,10 +154,7 @@ const ONE_GAME = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
          g.max_points, g.local_started, g.unobtainable,
          mg.points, mg.progress, mg.earned_total,
-         mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze,
-         (SELECT t.local_earned FROM trophies t
-           WHERE t.np_comm_id = g.np_comm_id AND t.type = 'platinum'
-           LIMIT 1) AS plat_local
+         mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze
     FROM games g
     LEFT JOIN member_games mg
       ON mg.np_comm_id = g.np_comm_id AND mg.psn_account_id = ?
@@ -175,20 +172,51 @@ const ONE_GAME = `
 const LIVE_PLAY_MS = 15 * 60 * 1000;
 
 /**
- * How many of this game's trophies landed during THIS stream.
+ * What has landed during THIS stream: in this game, and in all of them.
  *
  * A COUNT, and one of the very few on this project. The usual objection is
  * scale: counting over `games` reads a 26,000 row table to print a number
  * nobody asked for. This reads a handful of rows through
- * idx_member_trophies_recent, scoped to one member, one game and one evening,
- * and there is no stored figure to print instead because "since they went
- * live" is a window that only exists while they are live.
+ * idx_member_trophies_recent, scoped to one member and one evening, and there is
+ * no stored figure to print instead because "since they went live" is a window
+ * that only exists while they are live.
  */
 const ON_STREAM = `
-  SELECT COUNT(*) AS c FROM member_trophies
+  SELECT COUNT(*) AS c, SUM(np_comm_id = ?) AS here FROM member_trophies
    WHERE psn_account_id = ?
-     AND np_comm_id = ?
      AND earned_at >= ?`;
+
+/**
+ * The same trophies with their prices, for "+64 pts".
+ *
+ * THREE ROWS A TROPHY, so it is only asked when the count has moved since the last
+ * repaint. Somebody can earn three hundred in a night, and this page repaints every
+ * ten seconds.
+ */
+const STREAM_PRICES = `
+  SELECT mt.earned_at, t.points, t.local_earned, g.local_started
+    FROM member_trophies mt
+    JOIN trophies t ON t.np_comm_id = mt.np_comm_id AND t.trophy_id = mt.trophy_id
+    LEFT JOIN games g ON g.np_comm_id = mt.np_comm_id
+   WHERE mt.psn_account_id = ?
+     AND mt.earned_at >= ?
+   ORDER BY mt.earned_at DESC
+   LIMIT 500`;
+
+/** Their place on one console's board, and how many are on it. */
+const CONSOLE_PLACE = `
+  SELECT c.rank,
+         (SELECT COUNT(*) FROM member_consoles x WHERE x.console = c.console) AS total
+    FROM member_consoles c
+   WHERE c.psn_account_id = ? AND c.console = ?`;
+
+/**
+ * The console a game's points go on: the newest it names, the same rule as
+ * jobs/lib/consoles.mjs. A list shared by PS3 and Vita is a PS3 game.
+ */
+const consoleOf = (platform) =>
+  ['PS5', 'PS4', 'PS3', 'Vita'].find((c) =>
+    String(platform ?? '').toUpperCase().includes(c.toUpperCase())) ?? null;
 
 /** Ranked members, for the "of 70". Stored, never counted per request. */
 const TOTAL = `
@@ -241,7 +269,15 @@ const ordinalMark = (v) => {
   return { 1: 'st', 2: 'nd', 3: 'rd' }[i % 10] ?? 'th';
 };
 
+/** The most room a game's name gets, in pixels at full size. See responsive(). */
+const TITLE_FULL = 285;
+
+/** Everything that happens when a trophy lands starts this long after the page loads. */
+const START = 0.6;
+
 const STYLES = `
+@font-face{font-family:"Saira Semi Condensed";font-weight:700;src:url(/fonts/saira-semi-condensed-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Saira Semi Condensed";font-weight:800;src:url(/fonts/saira-semi-condensed-latin-800-normal.woff2) format("woff2")}
 :root{
   /* WHITE, NOT GREY. Martin: "the gray text is almost impossible to see with
      backgrounds so keep it white". He is right, and it is the one place on this
@@ -250,36 +286,37 @@ const STYLES = `
      white or near white now, and the hierarchy is carried by weight, size and a
      shadow instead of by fading text out. */
   --ink:#ffffff; --soft:#eaf2f0; --faint:#d3dedb;
-  --accent:#20b899; --brass:#f0c357;
-  --plat:#a9cdff; --gold:#f2c65a; --silver:#dbe3e6; --bronze:#e0a06a;
-  /* PURPLE MEANS TONIGHT. It is the one colour on this bar that belongs to
+  --accent:#2ccbaa; --brass:#f0c357;
+  --plat:#5fc0f0; --gold:#f0c419; --silver:#d2d5d7; --bronze:#eb965f;
+  /* PURPLE MEANS THIS STREAM. It is the one colour on this bar that belongs to
      Twitch rather than to PlayStation, which is the point: everything in it was
      earned while people were watching. */
-  --live:#b07dff;
-  --pad-cut:#0b1416;
+  --live:#b98cff;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:transparent}
 body{
-  /* SIZE IS A DIAL NOW. Everything below is in em off this one number, so
+  /* SIZE IS A DIAL. Everything below is in em off this one number, so
      ?scale=125 makes the whole bar bigger without a single value being tuned
      by hand. People said the text was small; people also stream at 1080 and at
      1440, so one fixed size was never going to suit both. */
-  font-size:calc(15px * var(--s, 1));
-  font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  line-height:1.35;color:var(--ink);-webkit-font-smoothing:antialiased;user-select:none;
+  font-size:calc(19px * var(--s, 1));font-weight:700;
+  font-family:"Saira Semi Condensed","Inter",system-ui,"Segoe UI",Roboto,sans-serif;
+  line-height:1;color:var(--ink);-webkit-font-smoothing:antialiased;user-select:none;
 }
 .bar{
   position:fixed;left:0;right:0;display:flex;align-items:center;
-  height:calc(3.2em);padding:0 .8em;
-  background:linear-gradient(180deg,rgba(8,16,15,.74) 0%,rgba(8,16,15,.93) 100%);
-  backdrop-filter:blur(6px);
-  /* The shadow does the heavy lifting over a bright game. Every scrap of text
-     sits on its own dark edge, so nothing depends on the panel behind it. */
+  height:calc(2.527em);padding:0 .5em 0 0;
+  background:linear-gradient(180deg,rgba(8,16,15,.66) 0%,rgba(8,16,15,.92) 100%);
+  /* IT FADES INTO THE GAME, and that is the whole look. Martin, on a version with
+     solid blocks: the old one "was faded so it looked apart of the game not slapped on
+     top". Nothing on this bar has a background of its own except the small console tag.
+     The shadow does the heavy lifting over a bright game: every scrap of text sits on
+     its own dark edge, so nothing depends on the panel behind it. */
   text-shadow:0 1px 2px rgba(0,0,0,.9), 0 0 6px rgba(0,0,0,.5);
 }
-.bar.bottom{bottom:0;box-shadow:0 -10px 24px rgba(0,0,0,.34)}
-.bar.top{top:0;box-shadow:0 10px 24px rgba(0,0,0,.34)}
+.bar.bottom{bottom:0;box-shadow:0 -10px 26px rgba(0,0,0,.36)}
+.bar.top{top:0;box-shadow:0 10px 26px rgba(0,0,0,.36)}
 /* FLEX:NONE, AND THIS IS THE OVERLAP BUG.
    Every segment is white-space:nowrap, and a nowrap flex item that is allowed
    to shrink does not wrap and does not clip: it keeps its text at full width
@@ -290,209 +327,251 @@ body{
 .zone{display:flex;align-items:center;min-width:0;flex:none}
 .seg{flex:none}
 .bar{overflow:hidden}
-.zone.mid{margin:0 auto;padding:0 .25em;
-  border-left:1px solid rgba(255,255,255,.16);
-  border-right:1px solid rgba(255,255,255,.16)}
-.mid .seg + .seg{border-left:0}
+.zone.mid{margin:0 auto}
 .spacer{flex:1}
-.seg{display:flex;align-items:center;gap:.6em;padding:0 .85em;white-space:nowrap}
-.seg + .seg{border-left:1px solid rgba(255,255,255,.16)}
-.cover{width:2.1em;height:2.1em;border-radius:.28em;flex:none;object-fit:cover;
-  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08)}
-.game{font-weight:700;max-width:22ch;overflow:hidden;text-overflow:ellipsis}
-.plat-chip{font-size:.72em;letter-spacing:.08em;padding:.15em .4em;border-radius:.22em;
-  background:rgba(255,255,255,.16);color:var(--ink);font-weight:800}
-.num{font-variant-numeric:tabular-nums;font-weight:600}
-.pctv{font-size:.86em;font-variant-numeric:tabular-nums;color:var(--soft)}
-.track{width:4.6em;height:.36em;border-radius:99px;background:rgba(255,255,255,.24);
-  overflow:hidden;flex:none}
-.fill{display:block;height:100%;border-radius:99px;background:var(--accent)}
-/* The share of the filled bar that happened on stream, laid over the end of it.
-   The bar's total width still equals the percentage printed beside it; this
-   only says how much of that was tonight. */
-.fill .live{
-  position:absolute;right:0;top:0;bottom:0;border-radius:99px;background:var(--live);
-  box-shadow:0 0 6px rgba(176,125,255,.75);
+.seg{display:flex;align-items:center;gap:.42em;padding:0 .7em;height:2.527em;white-space:nowrap;position:relative}
+/* Thin and leaning, like everything on the site. */
+.seg + .seg::before,.zone.mid .seg::before,.s-comp::before{content:"";position:absolute;left:0;top:.58em;bottom:.58em;width:2px;
+  transform:skewX(-14deg);background:rgba(255,255,255,.2)}
+.s-cab::before,.zone.mid .seg + .seg::before{display:none!important}
+/* Flush to the edge and melting into the bar on its other side. */
+.cover{width:4.2em;height:2.527em;flex:none;object-fit:cover;margin-left:-.7em;
+  -webkit-mask-image:linear-gradient(90deg,#000 72%,transparent);mask-image:linear-gradient(90deg,#000 72%,transparent)}
+.game{font-weight:800;font-size:1.158em;line-height:1.3;max-width:${TITLE_FULL / 22}em;overflow:hidden;text-overflow:ellipsis}
+.plat-chip{font-size:.69em;padding:.32em .48em;background:rgba(255,255,255,.17);color:var(--ink)}
+.num,.pctv,.rank,.gap,.pts,.con,.cups span,.tally{font-variant-numeric:tabular-nums}
+.pctv{min-width:2.15em}
+.s-comp .pctv{font-size:.895em;color:var(--soft)}
+
+/* THE LEVEL BAR. Martin: "love the 10 slash bars thats smart". One block for every
+   ten per cent, lit in the metal the site would use, and the one being worked on
+   glows. */
+.level{display:flex;gap:.16em;margin-left:.15em}
+.lv-none{--a:#5ff5d6;--b:#1fc4a2;--g:44,203,170}
+.lv-b{--a:#ffb27a;--b:#e8702a;--g:232,112,42}
+.lv-s{--a:#ffffff;--b:#aeb6bd;--g:210,220,228}
+.lv-g{--a:#ffe98a;--b:#f0b90e;--g:240,196,25}
+.lv-p{--a:#b5e6ff;--b:#3aa9ea;--g:95,192,240}
+.lv-ok{--a:#5ff5d6;--b:#1fc4a2;--g:44,203,170}
+/* THE WAVE, on the lit ones only: "move up and down a little bit so the bar looks
+   alive". TWO AND A HALF SECONDS ROUND, because four of them are one repaint on air,
+   so the page reloading does not make them jump. */
+.level>span.on{animation:wave 2.5s ease-in-out infinite;animation-delay:calc(var(--i) * .3s - 5s)}
+@keyframes wave{0%,100%{transform:translateY(-.1em)}50%{transform:translateY(.1em)}}
+.bk{display:block;position:relative;width:.63em;height:1.16em;overflow:hidden;transform:skewX(-14deg);background:rgba(255,255,255,.12)}
+.bk i{position:absolute;left:0;top:0;bottom:0}
+.bk .had{background:linear-gradient(180deg,var(--a),var(--b))}
+.bk .live{background:linear-gradient(180deg,#d9bcff,#9a5cff)}
+.full .bk{box-shadow:0 0 .47em rgba(var(--g),.7)}
+.full.air .bk{box-shadow:0 0 .47em rgba(176,125,255,.75)}
+.now .bk{animation:charge 2.5s ease-in-out infinite;--c:var(--g)}
+.streaming .now .bk{--c:176,125,255}
+@keyframes charge{
+  0%,100%{box-shadow:0 0 .2em rgba(var(--c),.25);background-color:rgba(var(--c),.16)}
+  50%{box-shadow:0 0 .6em rgba(var(--c),.8);background-color:rgba(var(--c),.46)}
 }
-.track{position:relative}
-.fill{position:relative}
-.onstream{
-  color:var(--live);font-weight:800;font-variant-numeric:tabular-nums;font-size:.86em;
-}
-.ic{width:1em;height:1em;flex:none;opacity:.92}
-.ic.pad{width:1.35em;height:1.35em;opacity:1}
+
+/* A TROPHY LANDING. Only in a page that knows what it was showing ten seconds ago,
+   see the was= note in render(). The blocks go off one after another, and if the
+   trophy took them over a line the whole bar changes metal as they do. */
+.up .bk i{animation:fill .8s cubic-bezier(.2,.7,.3,1) ${START}s backwards}
+@keyframes fill{from{left:var(--l0);width:var(--w0)}}
+.up .bk .before{background:linear-gradient(180deg,var(--a),var(--b));opacity:0;
+  animation:before .01s linear calc(${START}s + var(--i) * .06s) backwards}
+@keyframes before{from,to{opacity:1}}
+.up .fresh.full .bk{animation:unlit .01s linear calc(${START}s + var(--i) * .06s) backwards}
+.up .fresh.now .bk{animation-delay:calc(${START}s + var(--i) * .06s)}
+@keyframes unlit{from,to{box-shadow:none}}
+.up .on .bk::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;
+  animation:flash .45s ease-out calc(${START}s + var(--i) * .06s)}
+@keyframes flash{from{opacity:1}to{opacity:0}}
+.up .on .hop{display:block;animation:hop .35s ease-out calc(${START}s + var(--i) * .06s)}
+@keyframes hop{from{transform:scaleY(1.4)}to{transform:none}}
+
+/* NUMBERS ROLL OVER, like the counter in an old car. Martin, shown that against a
+   bump: "b is much better". The hidden digit holds the width and the baseline. */
+.dg{display:inline-block;position:relative;clip-path:inset(-.14em -.05em)}
+.dg>s{visibility:hidden;text-decoration:none}
+.dg>em{position:absolute;left:0;right:0;top:0;text-align:center;font-style:normal;transform:translateY(calc(var(--y) * -1.3em));
+  animation:roll .85s cubic-bezier(.2,.7,.3,1) calc(${START}s + .12s + var(--o) * .12s) backwards}
+.dg>em>q{position:absolute;left:0;right:0;top:calc(var(--k) * 1.3em);quotes:none}
+@keyframes roll{from{transform:none}}
+/* A number getting longer makes its own room, or there is a hole before it starts. */
+.wider{display:inline-block;max-width:1em;animation:wider .4s ease-out ${START}s backwards}
+@keyframes wider{from{max-width:0;opacity:0}}
+
+.onstream{color:var(--live);font-weight:800}
+.tally svg{width:.9em;height:.9em;margin:0 .25em 0 .2em;vertical-align:-.1em}
+.won{color:var(--accent)}
+.ic{width:.95em;height:.95em;flex:none}
+.ic.pad{width:1.2em;height:1.2em}
 .ic svg{width:100%;height:100%;display:block}
-.cups{display:flex;align-items:center;gap:.85em}
-.cups span{display:flex;align-items:center;gap:.3em;font-weight:700;
-  font-variant-numeric:tabular-nums}
-.cups svg{width:1.05em;height:1.05em}
+.cups{display:flex;align-items:center;gap:.8em}
+.cups>span{display:flex;align-items:center;gap:.26em;font-weight:800}
+.cups svg{width:.85em;height:.85em}
 .c-plat{color:var(--plat)} .c-gold{color:var(--gold)}
 .c-silv{color:var(--silver)} .c-bron{color:var(--bronze)}
-/* The same four metals against the game on screen, which is what the board
-   shows for a person and nothing showed for the game they are actually
-   playing. */
-.gcups{display:flex;align-items:center;gap:.6em;font-size:.9em}
-.pts{font-weight:800;font-variant-numeric:tabular-nums}
-.pts .max{color:var(--soft);font-weight:500}
-.pts small{margin-left:.35em;font-size:.7em;font-weight:700;letter-spacing:.08em;
-  text-transform:uppercase;color:var(--faint)}
-.rank{font-variant-numeric:tabular-nums;font-weight:800;color:var(--brass);font-size:1.1em}
-.rank sup{font-size:.6em;top:-.55em}
-.of{color:var(--soft);font-size:.82em}
+.pts{font-weight:800}
+.pts>b{font-size:1.158em;font-weight:800;color:var(--accent)}
+.pts .max{color:var(--soft);font-weight:700;font-size:.895em;margin-left:.35em}
+/* IN THE COLOUR OF THEIR TIER, like every place on the site. */
+.rank{font-weight:800;font-size:1.47em;color:color-mix(in srgb,var(--t) 85%,#fff)}
+.rank sup{font-size:1em;vertical-align:baseline}
+.of{color:var(--soft);font-size:.895em}
 /* HOW FAR TO THE NEXT ONE. "32nd of 71" says where you are and nothing about
    whether 31st is forty points away or four thousand, which is the only
    question anybody looks at their own rank to answer. */
-.gap{color:var(--ink);font-size:.82em;font-variant-numeric:tabular-nums;opacity:.92}
-.gap b{color:var(--brass);font-weight:800}
-/* Overtaken on points, not yet on the board. The accent rather than brass,
-   because brass is the thing still to do and this is the thing just done.
-   Uppercase so a word carries the weight the number it replaced did. */
-.gap.past b{color:var(--accent);text-transform:uppercase;letter-spacing:.04em}
-.mult small{font-weight:700;font-size:.78em;letter-spacing:.06em;text-transform:uppercase;
-  opacity:.92;margin-left:.35em}
-.mult{display:inline-flex;align-items:center;padding:.15em .55em;border-radius:99px;
-  background:rgba(240,195,87,.18);border:1px solid rgba(240,195,87,.5);
-  color:var(--brass);font-weight:800;font-variant-numeric:tabular-nums;font-size:.95em}
-.warn{color:#ff7b74;font-weight:800}
+.gap,.con{color:var(--soft);font-size:.895em}
+.gap>b{color:var(--ink);font-weight:700}
+/* Overtaken on points, not yet on the board. */
+.gap.past>b{color:var(--accent);font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.con{margin-left:.5em}
+.con b{font-size:1.17em;font-weight:800;color:color-mix(in srgb,var(--t) 85%,#fff)}
+.warn{color:var(--gold);font-weight:800}
 .miss{padding:0 .9em;color:var(--soft)}
 `;
 
 /**
- * The multiplier, only when it is doing something.
+ * A number, or a number rolling over from the one it was.
  *
- * A chip reading exactly 1.00 is noise: it takes space on a bar with no room
- * to spare in order to say "nothing unusual". It appears when the game is
- * genuinely worth more here than its trophies say, and disappears otherwise.
+ * Rolls the way it moved, so the gap to the next place counts DOWN. Every digit goes
+ * through the ones in between, the last one first. A new digit on the front rolls in
+ * from nothing.
  */
-function multiplierChip(g) {
-  const owners = Number(g.local_started) || 0;
-  const done = Number(g.plat_local) || 0;
-  if (owners < 3) return '';
-  const mult = localMultiplier(done, owners);
-  if (mult < 1.005) return '';
-  /**
-   * THE NUMBER ON ITS OWN. It read "x1.13 7 stuck" and the tail was doing more
-   * harm than good: seven words of explanation on a bar with no room, for a
-   * thing chat asks about anyway. The number is the hook; the streamer is the
-   * answer.
-   */
-  /**
-   * ONE WORD, NOT SEVEN. It read "x1.13 7 stuck", which was an explanation
-   * nobody had room for; then it read "x1.13", which meant nothing at all to
-   * somebody watching. "Boost" says what it does to a stranger and still fits
-   * inside the pill.
-   */
-  /*
-   * s-mult ON THE SEGMENT, not just the chip.
-   *
-   * The drop ladder hid `.mult` and left the segment it lives in standing:
-   * an empty box still carrying its own padding and the divider line beside it,
-   * costing thirty pixels to display nothing. A wrapper whose only child can be
-   * hidden needs to be hideable itself.
-   */
-  return `<span class="seg s-mult"><span class="mult">&times;${mult.toFixed(
-    2,
-  )} <small>boost</small></span></span>`;
+function roll(now, was) {
+  if (was == null || was === now) return n(now);
+  const up = now > was;
+  const a = [...n(was)].reverse();
+  let order = 0;
+  return [...n(now)]
+    .reverse()
+    .map((to, i) => {
+      const from = a[i] ?? '';
+      if (to === from) return to;
+      // A comma that was not there before slides open with the digit in front of it.
+      if (!/\d/.test(to)) return from ? to : `<span class="wider">${to}</span>`;
+      const steps = [/\d/.test(from) ? from : '&nbsp;'];
+      if (/\d/.test(from)) {
+        for (let v = Number(from); v !== Number(to);) {
+          v = (v + (up ? 1 : 9)) % 10;
+          steps.push(v);
+        }
+      } else steps.push(to);
+      const o = order;
+      order += 1;
+      return `<span class="dg${from ? '' : ' wider'}" style="--y:${steps.length - 1};--o:${o}"><s>${to}</s><em>${steps
+        .map((d, k) => `<q style="--k:${k}">${d}</q>`)
+        .join('')}</em></span>`;
+    })
+    .reverse()
+    .join('');
 }
 
-function leftZone(g, { points = '', onStream = 0 } = {}) {
+/**
+ * Ten blocks, one for every ten per cent.
+ *
+ * THE COLOUR CLIMBS: bronze, silver, gold, platinum if it is in, teal at 100.
+ *
+ * The rule itself lives in barShade so this bar and the two on the website
+ * cannot disagree, which they already had: a finished game went green there
+ * and stayed platinum here, and Leon has both open at once. A plain teal bar was
+ * tried on 1 January and Martin turned it down: "people liked the bronze to silver to
+ * gold to plat".
+ *
+ * NOT COLOURED BY TROPHY TYPE, still. That was the other obvious reading and it
+ * cannot be honest: PSN's progress percentage is weighted and the trophy counts are
+ * not, so the parts would add up to a different width than the number beside them.
+ *
+ * THE PURPLE END is the share of it that landed this stream. Trophy counts, not the
+ * weighted percentage, so it is an approximation of a weighted thing. That is honest
+ * enough because the lit width still equals the number printed beside it; only the
+ * split inside it is by count.
+ *
+ * `was` is the same three figures ten seconds ago, when a trophy has just landed.
+ */
+function levelBar(now, was) {
+  const part = (v, i) => Math.max(0, Math.min(1, (v - i * 10) / 10));
+  const split = (x, i) => {
+    const old = x.progress * (1 - (x.got > 0 ? Math.min(1, x.live / x.got) : 0));
+    return [part(old, i), part(x.progress, i)];
+  };
+  const pc = (v) => `${Number((v * 100).toFixed(1))}%`;
+  const turned = was && was.shade !== now.shade;
+
+  const blocks = Array.from({ length: 10 }, (_, i) => {
+    const [had, all] = split(now, i);
+    const [had0, all0] = was ? split(was, i) : [had, all];
+    const from = (l, w) => (was ? `;--l0:${pc(l)};--w0:${pc(w)}` : '');
+    const cls = [
+      all > 0 ? 'on' : '',
+      all >= 1 ? 'full' : '',
+      all >= 1 && had < 1 ? 'air' : '',
+      // Not lit until its turn comes, or the glow gives the ending away.
+      was && all > 0 && (all0 < 1 || turned) ? 'fresh' : '',
+      all < 1 && now.progress < 100 && now.progress >= i * 10 ? 'now' : '',
+    ].filter(Boolean).join(' ');
+    return `<span${cls ? ` class="${cls}"` : ''} style="--i:${i}"><span class="hop"><span class="bk">${
+      had > 0 || had0 > 0 ? `<i class="had" style="width:${pc(had)}${from(0, had0)}"></i>` : ''
+    }${
+      turned && had0 > 0 ? `<i class="before lv-${was.shade}" style="width:${pc(had0)}"></i>` : ''
+    }${
+      all > had || all0 > had0
+        ? `<i class="live" style="left:${pc(had)};width:${pc(all - had)}${from(had0, all0 - had0)}"></i>`
+        : ''
+    }</span></span></span>`;
+  }).join('');
+  return `<span class="level lv-${now.shade}${now.live > 0 ? ' streaming' : ''}${was ? ' up' : ''}">${blocks}</span>`;
+}
+
+const progressOf = (g) => Math.max(0, Math.min(100, Math.round(Number(g?.progress) || 0)));
+
+function leftZone(g, { points = '', stream = null, money = true, was = null } = {}) {
   if (!g) {
     return `<span class="zone"><span class="miss">Nothing scanned yet</span></span>`;
   }
   const total = Number(g.trophy_count) || 0;
   const got = Number(g.earned_total) || 0;
-  const progress = Math.max(0, Math.min(100, Number(g.progress) || 0));
-
-  /**
-   * The four metals for THE GAME ON SCREEN.
-   *
-   * The board has always shown a person's cabinet and nothing ever showed the
-   * same breakdown for the thing they are actually playing. A zero is left out
-   * rather than printed: a game with no platinum should not show a blank
-   * platinum, and half the bar's width goes on noughts otherwise.
-   */
-  const metals = [
-    ['c-plat', g.earned_platinum, 'var(--plat)'],
-    ['c-gold', g.earned_gold, 'var(--gold)'],
-    ['c-silv', g.earned_silver, 'var(--silver)'],
-    ['c-bron', g.earned_bronze, 'var(--bronze)'],
-  ];
-
-  /**
-   * THE BAR CLIMBS: bronze, silver, gold, platinum if it is in, green at 100.
-   *
-   * The rule itself lives in barShade so this bar and the two on the website
-   * cannot disagree, which they already had: a finished game went green there
-   * and stayed platinum here, and Leon has both open at once.
-   *
-   * NOT SEGMENTS, still. Splitting the bar into coloured bands BY TROPHY TYPE
-   * was the other obvious reading and it cannot be honest: PSN's progress
-   * percentage is weighted and the trophy counts are not, so the segments would
-   * add up to a different width than the number printed beside them.
-   */
-  const fill = SHADE_VAR[barShade(g)] ?? 'var(--accent)';
-
-  const cups = metals
-    .filter(([, v]) => Number(v) > 0)
-    .map(([cls, v]) => `<span class="${cls}">${CUP}${n(v)}</span>`)
-    .join('');
-
-  /**
-   * The purple tail: the share of the FILLED bar that landed tonight.
-   *
-   * Trophy counts, not the weighted percentage, so it is an approximation of a
-   * weighted thing. That is honest enough because the bar's total width still
-   * equals the number printed beside it; only the split inside it is by count.
-   * Getting this exactly right would mean re-deriving PSN's own weighting, and
-   * being wrong about THAT would move the number people read.
-   */
-  const live = Math.max(0, Number(onStream) || 0);
-  const share = got > 0 ? Math.min(1, live / got) : 0;
+  const progress = progressOf(g);
+  const label = consoleOf(g.platform) ?? g.platform;
+  const level = { progress, got, live: stream?.here ?? 0, shade: barShade(g) };
 
   return `<span class="zone">
     <span class="seg">
       ${
         g.icon_url
-          ? `<img class="cover" src="${esc(secureUrl(g.icon_url))}" alt="" width="30" height="30">`
+          ? `<img class="cover" src="${esc(secureUrl(g.icon_url))}" alt="">`
           : '<span class="cover"></span>'
       }
-      ${g.platform ? `<span class="plat-chip">${esc(g.platform)}</span>` : ''}
+      ${label ? `<span class="plat-chip">${esc(label)}</span>` : ''}
       <span class="game">${esc(g.title)}</span>
       ${Number(g.unobtainable) === 1 ? '<span class="warn" title="Flagged">&#9888;</span>' : ''}
     </span>
     <span class="seg">
       <span class="ic">${CUP}</span>
-      <span class="num">${n(got)}/${n(total)}</span>
-      <span class="track"><i class="fill" style="width:${progress.toFixed(
-        2,
-      )}%;background:${fill}">${
-    share > 0 ? `<i class="live" style="width:${(share * 100).toFixed(2)}%"></i>` : ''
-  }</i></span>
-      <span class="pctv">${progress.toFixed(2)}%</span>
-      ${live > 0 ? `<span class="onstream">+${n(live)} live</span>` : ''}
+      <span class="num">${roll(got, was?.got)}/${n(total)}</span>
+      ${levelBar(level, was && { progress: was.progress, got: was.got, live: was.here, shade: was.shade })}
+      <span class="pctv">${roll(progress, was?.progress)}%</span>
     </span>
-    ${cups ? `<span class="seg s-gcups"><span class="cups gcups">${cups}</span></span>` : ''}
+    ${points}
     ${
       /*
-       * THE HOURS SLOT IS GONE, AND SO IS THE IDEA BEHIND IT.
+       * HOW THE STREAM IS GOING. Somebody who turns up an hour in cannot tell whether
+       * it has been a great night or a dead one, and nothing on the bar said. Every
+       * game counts, not only this one. Not drawn until there is something to say:
+       * "+0" is a nought against somebody's name.
        *
-       * It was a reserved space: "the hours played will be for streaming board
-       * when thats out so just have a space ready for it". Two things killed
-       * it. It sat at half opacity reading 00.0h on every bar for weeks, which
-       * is a feature announcing that it does not work yet. And Martin went off
-       * the metric itself: "i dont think it makes much sense, wow this guy
-       * streams more than me ? so what".
-       *
-       * He is right. Hours streamed measures endurance, not hunting, and it
-       * rewards leaving a console on. When the streaming board arrives it wants
-       * to count what happened in those hours rather than the hours: trophies
-       * earned live, platinums earned live, completion moved on stream. None of
-       * those fit in a slot shaped like a clock, so reserving one was the wrong
-       * shape of promise anyway.
+       * The points are ours, so they go with the middle when it is switched off.
        */
-      ''
+      stream?.count > 0
+        ? `<span class="seg s-stream"><span class="onstream">This stream</span><span class="tally">+${roll(
+            stream.count, was?.count,
+          )}${CUP}${
+            money && stream.points > 0
+              ? `<span class="won">+${roll(stream.points, was?.points ?? undefined)} pts</span>`
+              : ''
+          }</span></span>`
+        : ''
     }
-    ${points}
   </span>`;
 }
 
@@ -503,28 +582,27 @@ function leftZone(g, { points = '', onStream = 0 } = {}) {
  * hand side next to the time, still count it as the middle section so if people
  * hide our side of things it hides".
  */
-function gamePoints(m, g) {
+function gamePoints(m, g, was = null) {
   if (!g) return '';
   const max = displayBanked(g.max_points, m.completion);
   const got = displayBanked(g.points, m.completion);
   /**
    * LABELLED, because two bare fractions side by side is a riddle.
    *
-   * The bar reads "47 / 52" for trophies and then "213 / 253" for points, and
-   * nothing said which was which. Martin: "so its clear what thats for". Three
-   * letters, and the segment now explains itself as the things around it get
-   * dropped at bigger scales.
+   * The bar reads "47/52" for trophies and then "213 of 253 pts" for points, and at
+   * first nothing said which was which. Martin: "so its clear what thats for".
    */
-  return `<span class="seg">
-    <span class="pts">${n(got)}<span class="max"> / ${n(max)}</span><small>pts</small></span>
+  return `<span class="seg s-pts">
+    <span class="pts"><b>${roll(got, was?.paid)}</b><span class="max">of ${n(max)} pts</span></span>
   </span>`;
 }
 
 /**
- * Ours: what the game is paying extra, where they sit, and how far the next
- * place is.
+ * Ours: where they sit, how far the next place is, and where they sit on the console
+ * they are playing.
  */
-function midZone(m, g, total, ahead, points) {
+function midZone(m, total, ahead, points, place, was = null) {
+  const shade = (rank, of) => TIER[tierFor(rank, of)].color;
   /**
    * ONE SEGMENT, NOT TWO. "31st" and the chase belong together.
    *
@@ -537,9 +615,8 @@ function midZone(m, g, total, ahead, points) {
    * the actionable half wins.
    */
   return `<span class="zone mid">
-    ${g ? multiplierChip(g) : ''}
     <span class="seg">
-      <span class="rank">${n(m.rank)}<sup>${ordinalMark(m.rank)}</sup></span>
+      <span class="rank" style="--t:${shade(m.rank, total)}">${n(m.rank)}<sup>${ordinalMark(m.rank)}</sup></span>
       ${
         /**
          * The chase. Only when there is somebody to chase: first place gets
@@ -563,10 +640,17 @@ function midZone(m, g, total, ahead, points) {
                */
               const gap = Number(ahead.points) - Number(points);
               return gap > 0
-                ? `<span class="gap s-gap"><b>${n(gap)}</b> to ${n(ahead.rank)}${ordinalMark(ahead.rank)}</span>`
+                ? `<span class="gap s-gap"><b>${roll(gap, was?.gap > 0 ? was.gap : undefined)}</b> to ${n(ahead.rank)}${ordinalMark(ahead.rank)}</span>`
                 : `<span class="gap s-gap past"><b>past</b> ${n(ahead.rank)}${ordinalMark(ahead.rank)}</span>`;
             })()
           : `<span class="of">of ${n(total)}</span>`
+      }
+      ${
+        place
+          ? `<span class="con" style="--t:${shade(place.rank, place.total)}"><b>${n(place.rank)}${ordinalMark(
+              place.rank,
+            )}</b> on ${place.console}</span>`
+          : ''
       }
     </span>
   </span>`;
@@ -594,11 +678,11 @@ function midZone(m, g, total, ahead, points) {
  * than printing a figure somebody else worked out, and that is the line this
  * project does not cross.
  */
-function rightZone(m, cab = null) {
+function rightZone(m, cab, was = null) {
   const done = Number(m.completed) || 0;
   const started = Number(m.projects) || 0;
   const pc = Number(m.completion);
-  const cup = (k) => n(cab ? cab[k] : m[k]);
+  const cup = (k, i) => `${CUP}<span>${roll(cab[k], was?.cab[i])}</span>`;
   return `<span class="zone">
     <span class="seg s-comp">
       <span class="ic pad">${PAD}</span>
@@ -607,14 +691,39 @@ function rightZone(m, cab = null) {
     </span>
     <span class="seg s-cab">
       <span class="cups">
-        <span class="c-plat">${CUP}${cup('platinum')}</span>
-        <span class="c-gold">${CUP}${cup('gold')}</span>
-        <span class="c-silv">${CUP}${cup('silver')}</span>
-        <span class="c-bron">${CUP}${cup('bronze')}</span>
+        <span class="c-plat">${cup('platinum', 0)}</span>
+        <span class="c-gold">${cup('gold', 1)}</span>
+        <span class="c-silv">${cup('silver', 2)}</span>
+        <span class="c-bron">${cup('bronze', 3)}</span>
       </span>
     </span>
   </span>`;
 }
+
+/**
+ * WHAT THE PAGE WAS SHOWING TEN SECONDS AGO, carried in its own address.
+ *
+ * A trophy landing has to look like one: the blocks light up and the numbers roll from
+ * the old figure to the new. But every repaint is a fresh page with no script and no
+ * memory, and OBS can have several of them open. So each page tells the next one what
+ * it showed, in the address it refreshes to. No table, no write, and it cannot play
+ * twice, because the page that plays it hands on the new numbers.
+ *
+ * Nothing here is trusted beyond moving digits from one to the other.
+ */
+const NOTE = /^([A-Z0-9_]{2,20})((?:~\d{1,9}){12})$/;
+const SHADES = ['none', 'b', 's', 'g', 'p', 'ok'];
+
+function readNote(raw) {
+  const m = NOTE.exec(String(raw ?? ''));
+  if (!m) return null;
+  const [got, progress, shade, paid, here, count, points, gap, ...cab] = m[2].slice(1).split('~').map(Number);
+  return { id: m[1], got, progress, shade: SHADES[shade] ?? 'none', paid, here, count, points, gap, cab };
+}
+
+const writeNote = (x) =>
+  [x.id, x.got, x.progress, Math.max(0, SHADES.indexOf(x.shade)), x.paid, x.here, x.count, x.points,
+    Math.max(0, x.gap), ...x.cab].join('~');
 
 /**
  * WHAT THE BAR DROPS WHEN IT RUNS OUT OF ROOM.
@@ -624,16 +733,9 @@ function rightZone(m, cab = null) {
  * 2,640 pixels of content inside a 1,920 pixel canvas. No arrangement of that
  * fits. Something has to go, and the only question is what and in what order.
  *
- * MEASURED, NOT GUESSED. Taken off a rendered bar, in design pixels at scale 1:
- *
- *   title 339 (at the 22ch clamp) · progress 234 · game cups 126 · hours 98
- *   game points 101 · boost 140 · rank 100 · chase 113 · completion 181
- *   cabinet 319
- *
- * SIZED AGAINST THE REAL TITLE. "Indiana Jones and the Great Circle" and "2XKO"
- * are two hundred pixels apart, and a fixed worst-case ladder would strip the
- * cabinet off the 2XKO bar to make room for characters it does not have. The
- * server knows the title, so the estimate uses it.
+ * MEASURED, NOT GUESSED. The width of every letter in the font is below, so the
+ * server knows how wide each part of THIS bar is before it is drawn. It used to be one
+ * measured bar for everybody, and RobThanatos has 121,055 golds.
  *
  * BREAKPOINTS IN REAL PIXELS, computed here. A CSS media query cannot see --s:
  * `em` inside one means the browser's initial font size, not the page's. The
@@ -642,125 +744,101 @@ function rightZone(m, cab = null) {
  * rather than only in the ones new enough for container queries.
  *
  * THE ORDER IS A JUDGEMENT AND IT WAS WRONG FIRST TIME. Value per pixel put the
- * cabinet third, because it is 319 pixels and the same figures are on the
+ * cabinet third, because it is the biggest thing here and the same figures are on the
  * profile page. Martin, seeing it go: "the trophies need to be on the right
  * where they were!" The cabinet is the thing a viewer looks at. It is the last
  * structural drop now, not the third:
  *
  *   1. padding       nobody can see it go
- *   2. the boost     ours, and interesting, but not what people read
- *   3. game cups     47/52 beside it says the same thing more cleanly
- *   4. the chase     leaving the rank on its own
- *   5. 319 / 355     half of completion, keeping the percentage
- *   6. the platform  cheaper than the fraction, so it outlasts it
- *   7. the title     clamped shorter, never removed
- *   8. completion    the percentage too, by now
+ *   2. the console   27th on PS5, leaving the overall place
+ *   3. 319/355       half of completion, keeping the percentage
+ *   4. the title     clamped shorter, never removed
+ *   5. completion    the percentage too. It does not move all night
+ *   6. the platform  on a PS3 stream it is half the reason anybody is watching
+ *   7. this stream
+ *   8. the chase     leaving the rank on its own
  *   9. the cabinet   last, and only on a canvas nobody streams at
+ *  10. "of 3,548 pts"
  *
  * Never dropped: the game, the progress, the game points, and the rank.
  */
-const TITLE_CLAMP = 22;
-const TITLE_SHORT = 14;
-const TITLE_TINY = 8;
-const titleWidth = (title, ch) => 95 + 11.1 * Math.min(String(title ?? '').length, ch);
+const TITLE_SHORT = 190;
+const TITLE_TINY = 110;
 
-/**
- * TWO PER CENT OF SLACK, not six.
- *
- * The first version padded the estimate by six per cent to cover things it did
- * not model, and it worked by accident: that padding happened to be about the
- * width of the warning triangle and the live chip together. Both are modelled
- * properly now, so the slack goes back to what it should be, a hair for font
- * fallback and wide digits. Six per cent of this bar is a hundred pixels, and a
- * hundred pixels of imaginary content is enough to drop a real segment that
- * would have fitted.
- */
+/** Every printable letter of Saira Semi Condensed 800, in fiftieths of its size. */
+const LETTERS =
+  ';@GPHYP=AAFI?A?CMBKJLKMIMM??IIIGZNMHNJHMO?BNGYONLNMKJNM\\NLKBCBDC=IJDJICJJ==J=WJIJJCFCJIVIJGB>BH';
+
+/** How wide some text is, at a size in pixels. A letter the font does not have is square. */
+const wide = (text, px) =>
+  [...String(text ?? '')].reduce((w, c) => {
+    const i = c.charCodeAt(0) - 32;
+    return w + (i >= 0 && i < LETTERS.length ? (LETTERS.charCodeAt(i) - 48) / 50 : c === '™' || c === '®' ? 0.6 : 1);
+  }, 0) * px;
+
+/** Two per cent, for the digits all being given the same width. */
 const SLACK = 1.02;
 
-/**
- * Measured off a rendered bar, in design pixels at scale 1. Leon's, which is
- * the one that showed the problem: PS3, a flagged game, and live.
- *
- *   title 95 + 11.1/char (22 max) · warning triangle 13 · progress 234
- *   live chip 59 · game cups 135 · hours 98 · game points 101 · boost 140
- *   rank 100 · of-N 30 · chase 113 · completion 181, of which 68 is the
- *   fraction · cabinet 319 · platform chip 34
- */
-const W = {
-  warn: 13, progress: 234, live: 59, gcups: 135, points: 131,
-  boost: 140, comp: 181, compNum: 68, cab: 319, chip: 34,
-  /**
-   * THE RANK SEGMENT IS MEASURED WHOLE, both ways round, because merging the
-   * chase into it made the two-numbers-added model wrong.
-   *
-   * Rank and chase used to be separate segments at 100 and 113. Added up that
-   * is 213; measured as one segment it is 155, because the merge also took a
-   * divider and two helpings of padding with it. Carrying the old sum meant the
-   * bar believed it was 58 pixels heavier than it is, and paid for the
-   * difference by dropping the chase, which is the very thing the merge existed
-   * to protect.
-   */
-  rankChase: 155, rankOnly: 100,
-};
+function responsive(scale, { g, m, cab, stream, points, chase, place, mid }) {
+  const PAD_X = 26.6;
+  /** The same once the first step has tightened it: all that dropping a segment saves. */
+  const TIGHT = 17.4;
+  const GAP = 8;
+  const title = (most) => Math.min(wide(g?.title, 22), most);
+  const label = consoleOf(g?.platform) ?? g?.platform;
+  const chip = label ? wide(label, 13.1) + 12.6 + GAP : 0;
+  const warn = Number(g?.unobtainable) === 1 ? 19 + GAP : 0;
+  const comp = Number(m.completion) > 0 ? wide(`${Number(m.completion).toFixed(2)}%`, 17) + GAP : 0;
+  const compNum = wide(`${n(m.completed)}/${n(m.projects)}`, 19) + GAP;
+  const cups = ['platinum', 'gold', 'silver', 'bronze'].reduce((w, k) => w + wide(n(cab[k]), 19) + 21.1, 45.6);
+  const streamW = stream?.count > 0
+    ? GAP + wide(`This stream+${n(stream.count)}`, 19) + 26 +
+      (mid && stream.points > 0 ? wide(`+${n(stream.points)} pts`, 19) : 0)
+    : 0;
+  const conW = place ? wide(`${place.rank}th on ${place.console}`, 18.5) + 8.5 + GAP : 0;
+  const chaseW = mid && chase ? wide(chase, 17) + GAP : 0;
 
-function responsive(scale, { title, mid, chase, warn, live }) {
   const natural =
-    (titleWidth(title, TITLE_CLAMP) + (warn ? W.warn : 0) +
-      W.progress + (live ? W.live : 0) +
-      W.gcups + W.points + W.comp + W.cab +
-      // The rank and the chase are one segment now, so they are one number.
-      (mid ? W.boost + (chase ? W.rankChase : W.rankOnly) : 0)) *
+    (9.5 +
+      (g
+        ? PAD_X + 66.5 + GAP + chip + title(TITLE_FULL) + warn +
+          PAD_X + 18 + GAP + wide(`${n(g.earned_total)}/${n(g.trophy_count)}`, 19) + GAP + 150 + GAP + 41 +
+          (mid
+            ? PAD_X + wide(n(points.got), 22) + wide(`of ${n(points.max)} pts`, 17) + 6
+            : 0) +
+          (streamW ? PAD_X + streamW : 0)
+        : 170) +
+      (mid ? PAD_X + wide(`${n(m.rank)}th`, 28) + chaseW + (chase ? 0 : 50) + conW : 0) +
+      PAD_X + 22.8 + GAP + compNum + comp +
+      PAD_X + cups) *
     SLACK;
 
   /**
-   * FINE RUNGS, and that is the whole of this second version.
-   *
-   * The first had six big steps, so a bar eight pixels too wide dropped a 181
-   * pixel segment to find them. Leon lost his completion, his game cups and the
-   * chase all at once when the real shortfall was a rounding error. Every step
-   * below is either small or has a small one beneath it, so the bar sheds
-   * roughly what it is actually over by rather than the next whole thing.
+   * FINE RUNGS. The first version had six big steps, so a bar eight pixels too wide
+   * dropped a 181 pixel segment to find them. Every step is either small or has a small
+   * one beneath it, so the bar sheds roughly what it is over by.
    */
+  const segments = 2 + (mid ? 2 : 0) + (streamW ? 1 : 0) + 2;
   const steps = [
-    [90, '.seg{padding:0 .55em}'],
-    /**
-     * THE BOOST GOES EARLY NOW, and it is not deleted.
-     *
-     * Martin: "boost is maybe but im really not bothered about it". It is still
-     * the one thing on this bar no other trophy site can show, and chat asking
-     * what x1.65 means is the streamer explaining this server on air, so it
-     * survives at 100 per cent where there is room for it. It just stops
-     * outranking the things people actually read the moment there is not.
-     */
-    [W.boost, '.seg.s-mult{display:none}'],
-    [W.gcups, '.seg.s-gcups{display:none}'],
-    [W.rankChase - W.rankOnly, '.s-gap{display:none}'],
-    // Half a segment rather than all of it. The percentage is the number people
-    // read; the fraction beside it is the one they can live without.
-    [W.compNum, '.seg.s-comp .num{display:none}'],
-    /**
-     * THE PLATFORM SURVIVES LONGER THAN THE FRACTION, and that ordering is
-     * worth a sentence. On a PS3 stream "PS3" is half the reason anybody is
-     * watching, and it costs 34 pixels against the 68 that 319 / 355 costs. The
-     * cheaper, more interesting chip stays.
-     */
-    [W.chip, '.plat-chip{display:none}'],
-    [
-      titleWidth(title, TITLE_CLAMP) - titleWidth(title, TITLE_SHORT),
-      `.game{max-width:${TITLE_SHORT}ch}`,
-    ],
+    [segments * 9, '.seg{padding:0 .46em}.cover{margin-left:-.46em}'],
+    [conW, '.con{display:none}'],
+    // The percentage is the number people read; the fraction beside it is the one
+    // they can live without.
+    [compNum, '.seg.s-comp .num{display:none}'],
+    [title(TITLE_FULL) - title(TITLE_SHORT), `.game{max-width:${(TITLE_SHORT / 22).toFixed(2)}em}`],
+    [TIGHT + 22.8 + GAP + comp, '.seg.s-comp{display:none}'],
+    [chip, '.plat-chip{display:none}'],
+    [streamW ? TIGHT + streamW : 0, '.seg.s-stream{display:none}'],
+    [chaseW, '.s-gap{display:none}'],
     /**
      * BELOW HERE IS A BAR NOBODY SHOULD BE ASKING FOR: 200 per cent on a 1280
      * canvas is a strip a tenth of the screen tall. It still has to degrade
      * rather than spill, because the scale is clamped at 200 and anything the
      * clamp allows is something somebody will type.
      */
-    [W.comp - W.compNum, '.seg.s-comp{display:none}'],
-    [W.cab, '.seg.s-cab{display:none}'],
-    [
-      titleWidth(title, TITLE_SHORT) - titleWidth(title, TITLE_TINY),
-      `.game{max-width:${TITLE_TINY}ch}`,
-    ],
+    [title(TITLE_SHORT) - title(TITLE_TINY), `.game{max-width:${(TITLE_TINY / 22).toFixed(2)}em}`],
+    [TIGHT + cups, '.seg.s-cab{display:none}'],
+    [mid && g ? wide(`of ${n(points.max)} pts`, 17) + 6 : 0, '.pts .max{display:none}'],
   ];
 
   let left = natural;
@@ -776,31 +854,17 @@ function responsive(scale, { title, mid, chase, warn, live }) {
   /**
    * THE FLOOR, once there is nothing sensible left to drop.
    *
-   * Every width above is an estimate of something the browser measures for
-   * real, and the errors add up: with everything shed, 1280 at 200 per cent
-   * with a long title still came out fourteen pixels over. Deleting another
-   * fact to win fourteen pixels is a bad trade, so the whole bar shrinks by a
-   * point instead.
-   *
-   * Proportional rather than another rung, because at this end the problem is
-   * not any particular segment. It is that somebody has asked for a bar at
-   * double size on a canvas two thirds the width. Six per cent off the root is
-   * invisible next to that and cannot overflow.
+   * Deleting another fact to win a few pixels is a bad trade, so the whole bar
+   * shrinks instead, in three steps. Proportional rather than another rung, because at
+   * this end the problem is that somebody has asked for a bar at double size on a canvas
+   * two thirds the width. Each fires slightly BEFORE the sum thinks it is needed.
    */
-  /*
-   * THIRTY DESIGN PIXELS OF HEADROOM, and that number is the point of it.
-   *
-   * Fired at the same threshold as the rungs it would have gone off exactly
-   * where the estimate says the bar fits, which is precisely where the estimate
-   * cannot be trusted: the accumulated error is what put it fourteen real
-   * pixels over in the first place. It fires slightly BEFORE the model thinks
-   * it is needed, which costs a barely visible point of type on a bar already
-   * at its limit, and covers the error rather than sitting under it.
-   */
-  out.push(
-    `@media (max-width:${Math.round((left + 30) * scale)}px)` +
-      `{body{font-size:calc(14px * var(--s, 1))}}`,
-  );
+  for (const [size, from] of [[17, 19], [15, 17], [13, 15]]) {
+    out.push(
+      `@media (max-width:${Math.round((left * from * scale) / 19 + 30 * scale)}px)` +
+        `{body{font-size:calc(${size}px * var(--s, 1))}}`,
+    );
+  }
 
   return '\n' + out.join('\n');
 }
@@ -1186,39 +1250,106 @@ async function render({ env, request, params, waitUntil }) {
    */
   const quick = streaming || pinnedWithin(member, PIN_GRACE_MS);
 
-  const onStream = streaming && shown?.np_comm_id
-    ? Number(
-        (
-          await env.DB.prepare(ON_STREAM)
-            .bind(member.psn_account_id, shown.np_comm_id, Number(member.live_since))
-            .first()
-            .catch(() => null)
-        )?.c,
-      ) || 0
-    : 0;
+  const note = readNote(url.searchParams.get('was'));
 
-  const ahead = Number(member.rank) > 1
-    ? await env.DB.prepare(AHEAD).bind(Number(member.rank) - 1).first().catch(() => null)
+  let stream = null;
+  if (streaming) {
+    const since = Number(member.live_since);
+    const c = await env.DB.prepare(ON_STREAM)
+      .bind(shown?.np_comm_id ?? '', member.psn_account_id, since).first().catch(() => null);
+    const count = Number(c?.c) || 0;
+    // The same trophies cost the same, so a count that has not moved is not priced again.
+    let points = note && note.count === count ? note.points : 0;
+    if (count > 0 && !(note && note.count === count)) {
+      try {
+        const { results = [] } = await env.DB.prepare(STREAM_PRICES).bind(member.psn_account_id, since).all();
+        // Each one banked on its own, so this is the sum of what the pops said.
+        points = results.reduce((sum, t) => sum + displayBanked(
+          Number(member.last_update_at) >= Number(t.earned_at)
+            ? t.points
+            : withEarnerCounted(t.points, t.local_earned, t.local_started),
+          member.completion,
+        ), 0);
+      } catch {
+        points = 0;
+      }
+    }
+    stream = { here: Number(c?.here) || 0, count, points };
+  }
+
+  const on = consoleOf(shown?.platform);
+  const [ahead, row] = await Promise.all([
+    Number(member.rank) > 1
+      ? env.DB.prepare(AHEAD).bind(Number(member.rank) - 1).first().catch(() => null)
+      : null,
+    showMid && on
+      ? env.DB.prepare(CONSOLE_PLACE).bind(member.psn_account_id, on).first().catch(() => null)
+      : null,
+  ]);
+  const place = Number(row?.rank) > 0 && Number(row?.total) > 0
+    ? { rank: Number(row.rank), total: Number(row.total), console: on }
     : null;
 
+  const cups = cabinet ?? {
+    platinum: Number(member.platinum) || 0, gold: Number(member.gold) || 0,
+    silver: Number(member.silver) || 0, bronze: Number(member.bronze) || 0,
+  };
+  const banked = (v) => displayBanked(v, member.completion);
+  const figures = shown && {
+    id: shown.np_comm_id,
+    got: Number(shown.earned_total) || 0,
+    progress: progressOf(shown),
+    shade: barShade(shown),
+    paid: banked(shown.points),
+    here: stream?.here ?? 0,
+    count: stream?.count ?? 0,
+    points: stream?.points ?? 0,
+    gap: ahead ? Math.round(Number(ahead.points) - livePoints) : 0,
+    cab: [cups.platinum, cups.gold, cups.silver, cups.bronze],
+  };
+  // A TROPHY, AND NOTHING ELSE, is what sets it off. Somebody else's update moving the
+  // gap is not a moment, and neither is changing game.
+  const was = quick && note && figures && note.id === figures.id &&
+    (figures.got > note.got || figures.count > note.count) ? note : null;
+
   const body = `<div class="bar ${pos}">
-    ${leftZone(shown, { points: showMid ? gamePoints(member, shown) : '', onStream })}
-    ${showMid ? midZone(member, shown, totals?.c ?? 0, ahead, livePoints) : '<span class="spacer"></span>'}
-    ${rightZone(member, cabinet)}
+    ${leftZone(shown, { points: showMid ? gamePoints(member, shown, was) : '', stream, money: showMid, was })}
+    ${showMid ? midZone(member, totals?.c ?? 0, ahead, livePoints, place, was) : '<span class="spacer"></span>'}
+    ${rightZone(member, cups, was)}
   </div>`;
+
+  /**
+   * Where the next repaint goes: the same address, with a note of what this one showed.
+   * Only while somebody is watching it change. Afterwards the note comes off again, or
+   * one stale trophy would play on every repaint for the rest of the day.
+   */
+  const next = new URLSearchParams();
+  if (pos === 'top') next.set('pos', 'top');
+  if (!showMid) next.set('mid', '0');
+  if (scale !== 1) next.set('scale', String(Math.round(scale * 100)));
+  if (quick && figures) next.set('was', writeNote(figures));
+  const goTo = (quick && figures) || url.searchParams.has('was')
+    ? `;url=/overlay/${encodeURIComponent(name)}${next.size ? `?${next}` : ''}`
+    : '';
 
   return new Response(
     doc(
       body,
       scale,
       responsive(scale, {
-        title: shown?.title,
+        g: shown,
+        m: member,
+        cab: cups,
+        stream,
+        points: { got: figures?.paid ?? 0, max: banked(shown?.max_points) },
+        // "past 30th" is the longest of the short ones.
+        chase: ahead
+          ? (figures?.gap ?? 1) > 0
+            ? `${n(Number(ahead.points) - livePoints)} to ${ahead.rank}th`
+            : `PAST ${ahead.rank}th`
+          : '',
+        place,
         mid: showMid,
-        chase: !!ahead,
-        // Both of these are only sometimes on the bar and both are wide enough
-        // to cost a segment if they are not counted.
-        warn: Number(shown?.unobtainable) === 1,
-        live: onStream > 0,
       }),
       /**
        * TEN SECONDS WHENEVER SOMEBODY IS WATCHING THE THING CHANGE.
@@ -1233,7 +1364,7 @@ async function render({ env, request, params, waitUntil }) {
        * minutes covers typing it, finding your scene and going live, and it
        * costs ninety requests to do it.
        */
-      quick ? PIN_REFRESH : offAir ? IDLE_REFRESH : REFRESH,
+      `${quick ? PIN_REFRESH : offAir ? IDLE_REFRESH : REFRESH}${esc(goTo)}`,
     ),
     {
     headers: {

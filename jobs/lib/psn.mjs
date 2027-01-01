@@ -119,32 +119,56 @@ export class PsnClient {
     this.requestCount = 0;
   }
 
+  /**
+   * Saved login first, then the NPSSO.
+   *
+   * SONY SAYING NO IS NOT AN EXCEPTION. psn-api never checks the reply, so a
+   * refused login comes back as a normal object with every field undefined. On
+   * 1 January 2027 that blank was saved over the real login, the NPSSO was never
+   * tried, and no member could update for eight hours. So a login only counts
+   * with an access token in it, and nothing is saved until one does.
+   */
   async authenticate() {
-    if (this.refreshToken) {
+    let auth = null;
+    let refused = null;
+    const attempt = async (login) => {
       try {
-        this.auth = await exchangeRefreshTokenForAuthTokens(this.refreshToken);
+        const res = await login();
+        if (res?.accessToken) auth = res;
+        else refused = new Error('Sony refused the login.');
       } catch (err) {
-        if (!this.npsso) {
-          throw new PsnAuthError(
-            'PSN refresh token is expired or invalid and no NPSSO was supplied. ' +
-              'A human needs to paste a fresh NPSSO — see SETUP.md step 5.',
-            { cause: err },
-          );
-        }
+        refused = err;
       }
-    }
-    if (!this.auth) {
-      if (!this.npsso) throw new PsnAuthError('No NPSSO and no refresh token available.');
-      const code = await exchangeNpssoForAccessCode(this.npsso);
-      this.auth = await exchangeAccessCodeForAuthTokens(code);
-    }
+    };
 
-    const expiresAt = Date.now() + this.auth.refreshTokenExpiresIn * 1000;
-    await this.onTokens({
-      refreshToken: this.auth.refreshToken,
-      refreshTokenExpiresAt: expiresAt,
-    });
-    this.refreshTokenExpiresAt = expiresAt;
+    if (this.refreshToken) {
+      await attempt(() => exchangeRefreshTokenForAuthTokens(this.refreshToken));
+    }
+    if (!auth && this.npsso) {
+      if (this.refreshToken) console.log('Saved PSN login refused, trying the NPSSO');
+      await attempt(async () =>
+        exchangeAccessCodeForAuthTokens(await exchangeNpssoForAccessCode(this.npsso)));
+    }
+    if (!auth) {
+      if (!refused) throw new PsnAuthError('No NPSSO and no refresh token available.');
+      throw new PsnAuthError(
+        'PSN would not sign the bot in. A human needs to paste a fresh NPSSO into ' +
+          'the PSN_NPSSO secret, see SETUP.md step 5.',
+        { cause: refused },
+      );
+    }
+    this.auth = auth;
+
+    // No new refresh token means the saved one still stands, so leave it alone.
+    if (auth.refreshToken) {
+      const expiresAt = Date.now() + (Number(auth.refreshTokenExpiresIn) || 0) * 1000;
+      await this.onTokens({
+        refreshToken: auth.refreshToken,
+        refreshTokenExpiresAt: expiresAt,
+      });
+      this.refreshToken = auth.refreshToken;
+      this.refreshTokenExpiresAt = expiresAt;
+    }
 
     // The ACCESS token is the short-lived one — about an hour. That never
     // mattered while every scan finished in minutes, but a member with 15,000

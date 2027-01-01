@@ -3014,6 +3014,15 @@ footer b{color:var(--soft);font-weight:500}
 .vsm{position:absolute;left:50%;top:50%;width:112px;height:84px;margin:-42px 0 0 -56px;transform:skewX(-14deg);
   background:var(--ground);display:flex;align-items:center;justify-content:center;font:800 52px/1 "Saira Semi Condensed",Inter,sans-serif}
 .vsm span{transform:skewX(14deg)}
+.clash:has(+.vcon){margin-bottom:14px}
+.vcon{display:flex;gap:3px;margin:0 10px 34px}
+.vcon a{flex:1;min-width:0;height:78px;transform:skewX(-14deg);background:#14252a;color:inherit;text-decoration:none}
+.vcon a:hover{background:#1d353a}
+.vcon span{transform:skewX(14deg);height:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:0 20px}
+.vcon b{font:800 30px/1 "Saira Semi Condensed",Inter,sans-serif;color:color-mix(in srgb,var(--c) 85%,#fff)}
+.vcon b:first-child{text-align:right}
+.vcon b.no{font-size:20px;color:#8fa5aa}
+.vcon i{font:700 17px/1 "Saira Semi Condensed",Inter,sans-serif;background:#0a1416;padding:8px 11px;color:var(--ink)}
 .tug{margin:0 0 44px;padding:0 9px;display:flex;flex-direction:column;gap:14px}
 .tg{display:grid;grid-template-columns:130px minmax(0,1fr) 124px minmax(0,1fr) 130px;align-items:center;column-gap:16px}
 .tg b{font:800 32px/1 "Saira Semi Condensed",Inter,sans-serif;color:#a9bcc0;font-variant-numeric:tabular-nums}
@@ -3063,6 +3072,11 @@ footer b{color:var(--soft);font-weight:500}
   .clash .side.r>div{align-items:flex-end;padding:0 40px 0 60px}
   .clash img,.clash .noav{width:110px;height:110px}
   .clash .who1 a{font-size:29px}
+  .vcon a{height:66px}
+  .vcon span{gap:8px;padding:0 6px}
+  .vcon b{font-size:22px}
+  .vcon b.no{font-size:16px}
+  .vcon i{font-size:15px;padding:7px 8px}
   .clash p{margin-top:9px;font-size:25px}
   .tg{grid-template-columns:96px minmax(0,1fr) 104px minmax(0,1fr) 96px;column-gap:12px}
   .tg b{font-size:26px}
@@ -3182,6 +3196,12 @@ footer b{color:var(--soft);font-weight:500}
   .clash p{margin-top:5px;font-size:20px}
   .clash p small{font-size:14px;margin-left:2px}
   .vsm{width:62px;height:46px;margin:-52px 0 0 -31px;font-size:28px}
+  .vcon{flex-wrap:wrap;margin:0 7px 26px}
+  .vcon a{flex:1 1 40%;height:54px}
+  .vcon span{gap:7px;padding:0 8px}
+  .vcon b{font-size:21px}
+  .vcon b.no{font-size:14px}
+  .vcon i{font-size:14px;padding:6px 7px}
   .tug{gap:9px;margin-bottom:32px;padding:0 5px}
   .tg{grid-template-columns:62px minmax(0,1fr) 74px minmax(0,1fr) 62px;column-gap:7px}
   .tg b{font-size:18px}
@@ -3210,6 +3230,9 @@ footer b{color:var(--soft);font-weight:500}
   .pwho .gcup{font-size:17px;padding:0 3px}
   .vt .gtab,.vt .gtab.word.on{flex:1 1 100%}
   .clash .who1 a{font-size:14px}
+  .vcon span{gap:5px;padding:0 4px}
+  .vcon b{font-size:17px}
+  .vcon i{font-size:12px;padding:5px}
   .clash p small{display:none}
 }
 `;

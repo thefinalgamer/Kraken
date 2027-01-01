@@ -794,6 +794,34 @@ function vsSide(x, total, side) {
 }
 
 /**
+ * Where the two of them stand on each console board.
+ *
+ * Martin, 1 January: the rank colours stay, the words and anything marking who is
+ * ahead do not ("the colours show them for what it is"). A console neither of them
+ * has played is left out, and so is the whole strip if that is all of them.
+ */
+function vsConsoles(me, them, mine, theirs) {
+  const at = (rows, label) => rows.find((r) => r.console === label && r.rank);
+  const place = (r) =>
+    r
+      ? `<b style="--c:${TIER[tierFor(r.rank, r.total)].color}">${ordinal(r.rank)}</b>`
+      : '<b class="no">none</b>';
+  const words = (x, r) =>
+    `${x.psn_online_id} ${r ? `${ordinal(r.rank)}, ${TIER[tierFor(r.rank, r.total)].name}` : 'none'}`;
+  const boxes = BOARDS.filter((b) => b.console)
+    .map((b) => {
+      const l = at(mine, b.label);
+      const r = at(theirs, b.label);
+      if (!l && !r) return '';
+      return `<a href="${b.href}" aria-label="${esc(
+        `${b.label}: ${words(me, l)}. ${words(them, r)}`,
+      )}"><span>${place(l)}<i>${esc(b.label)}</i>${place(r)}</span></a>`;
+    })
+    .join('');
+  return boxes ? `<nav class="vcon" aria-label="Places on the console boards">${boxes}</nav>` : '';
+}
+
+/**
  * One figure, pulled both ways from the middle. The longer bar is always full, so
  * the shorter one says how far off they are.
  */
@@ -845,7 +873,7 @@ function vsRow(g, bars, left, word, href) {
  * chair, so it is the same query with the two names swapped, which is why its rows
  * arrive with `my_` meaning the OTHER hunter.
  */
-function versusPage({ me, them, total, ahead, behind, theirs, tab, all, link, box }) {
+function versusPage({ me, them, mine, other, total, ahead, behind, theirs, tab, all, link, box }) {
   const A = esc(me.psn_online_id);
   const B = esc(them.psn_online_id);
   const room = (g, points, completion) =>
@@ -886,6 +914,7 @@ function versusPage({ me, them, total, ahead, behind, theirs, tab, all, link, bo
     <section class="clash" aria-label="${A} against ${B}">${vsSide(me, total, 'l')}${vsSide(
       them, total, 'r',
     )}<div class="vsm" aria-hidden="true"><span>VS</span></div></section>
+    ${vsConsoles(me, them, mine, other)}
 
     <section class="tug">${tug('Points', me.points, them.points)}${tug(
       'Completion', me.completion, them.completion, pct,
@@ -1167,10 +1196,9 @@ export async function onRequestGet({ params, env, request }) {
     .catch(() => ({ results: [] }));
 
   // Wrapped for the same reason: chips are decoration, the page is not.
-  const { results: consoleRanks = [] } = await env.DB.prepare(CONSOLE_RANKS)
-    .bind(m.psn_account_id)
-    .all()
-    .catch(() => ({ results: [] }));
+  const ranksOf = (id) =>
+    env.DB.prepare(CONSOLE_RANKS).bind(id).all().then((r) => r?.results ?? []).catch(() => []);
+  const consoleRanks = await ranksOf(m.psn_account_id);
 
   /**
    * WHO TO COMPARE WITH. A plain form, so it works by typing with no script; the
@@ -1225,10 +1253,11 @@ export async function onRequestGet({ params, env, request }) {
     } else {
       const rows = (sql, ...ids) =>
         env.DB.prepare(sql).bind(...ids, VS_ALL + 1).all().then((r) => r?.results ?? []);
-      const [ahead, behind, theirs] = await Promise.all([
+      const [ahead, behind, theirs, other] = await Promise.all([
         rows(VS_AHEAD, them.psn_account_id, m.psn_account_id),
         rows(VS_AHEAD, m.psn_account_id, them.psn_account_id),
         rows(VS_THEIRS, them.psn_account_id, m.psn_account_id),
+        ranksOf(them.psn_account_id),
       ]);
       const link = (over) =>
         `/hunter/${encodeURIComponent(m.psn_online_id)}?${new URLSearchParams({
@@ -1240,7 +1269,7 @@ export async function onRequestGet({ params, env, request }) {
           description: `${m.psn_online_id} against ${them.psn_online_id} on Platinum Intel, game by game.`,
           alive: true,
           body: versusPage({
-            me: m, them, total, ahead, behind, theirs, tab: vsTab, all: vsAll, link,
+            me: m, them, mine: consoleRanks, other, total, ahead, behind, theirs, tab: vsTab, all: vsAll, link,
             box: vsBox('Someone else'),
           }),
         }),

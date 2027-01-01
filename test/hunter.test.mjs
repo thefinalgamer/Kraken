@@ -102,7 +102,7 @@ let vsQueries = 0;
 
 const fakeEnv = ({
   onStream = [], member = MEMBER, games = GAMES, updates = UPDATES, rivals = [],
-  wishes = [], missing = [], goals = [], consoles = [],
+  wishes = [], missing = [], goals = [], consoles = [], vsConsoles = [],
   vsMember = null, vsAhead = [], vsBehind = [], vsTheirs = [],
   names = [{ psn_online_id: 'JFL__Leon' }, { psn_online_id: 'MRTheChez' },
     { psn_online_id: 'th3finalgamer--' }] } = {}) => ({
@@ -137,7 +137,7 @@ const fakeEnv = ({
           return {
             all: async () => {
               if (consoles instanceof Error) throw consoles;
-              return { results: consoles };
+              return { results: vsMember && args[0] === vsMember.psn_account_id ? vsConsoles : consoles };
             },
           };
         }
@@ -1149,6 +1149,24 @@ test('a comparison names both hunters and says who has more of what', async () =
   assert.match(body, /<b class="">186,406<\/b><div class="l"><i style="width:95.8%"><\/i><\/div><span>Points<\/span><div><i style="width:100.0%"><\/i><\/div><b class="w">194,669<\/b>/);
   assert.match(body, /<b class="w">87.45%<\/b>/, 'and he leads on completion');
   assert.ok(!body.includes('Bloodborne'), 'it is a page of its own, not a panel over the library');
+});
+
+test('a comparison shows both places on every console, in rank colours', async () => {
+  const strip = async (consoles, vsConsoles) => {
+    const body = bodyOf((await compare('?vs=MRTheChez', { consoles, vsConsoles })).out);
+    return body.match(/<nav class="vcon"[\s\S]*?<\/nav>/)?.[0] ?? '';
+  };
+  const out = await strip(
+    [{ console: 'PS3', rank: 4, total: 70 }, { console: 'PS5', rank: 27, total: 85 }],
+    [{ console: 'PS5', rank: 47, total: 85 }],
+  );
+  assert.match(out, /--c:#b9bbbe">27th<\/b><i>PS5<\/i><b style="--c:#e07b39">47th</, 'silver against bronze');
+  assert.match(out, />4th<\/b><i>PS3<\/i><b class="no">none</);
+  assert.ok(out.indexOf('PS5') < out.indexOf('PS3'), 'newest first');
+  assert.ok(!out.includes('PS4') && !out.includes('Vita'), 'neither has played it, so no box');
+  assert.match(out, /aria-label="PS5: JFL__Leon 27th, Silver\. MRTheChez 47th, Bronze"/);
+  assert.equal(await strip([], []), '', 'and no empty strip');
+  assert.equal(await strip(new Error('no such table'), []), '', 'a missing table costs the strip, never the page');
 });
 
 test('the rows compare progress and trophies, never points', async () => {

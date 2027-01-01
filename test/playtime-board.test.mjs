@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hours, median, summarise } from '../jobs/playtime-board.mjs';
+import { finish, hours, median, summarise, STOPPED_WITHIN } from '../jobs/playtime-board.mjs';
 
-const who = (played, done, plat = done) => ({
-  played: new Map(Object.entries(played)), done: new Set(done), plat: new Set(plat) });
+const DAY = 86_400_000;
+const T = 1_790_000_000_000;
+/** played: { titleId: hours }, stopped the minute they finished unless told otherwise. */
+const who = (played, f = {}, after = 60_000) => ({
+  played: new Map(Object.entries(played).map(([t, h]) => [t, { h, last: T + after }])),
+  finished: new Map([['NP1', { main: true, full: true, last: T, ...f }]]) });
+const A = new Map([['A', 'NP1']]);
 
 test('playtime durations read as hours', () => {
   assert.equal(hours('PT97H30M'), 97.5);
@@ -19,12 +24,39 @@ test('one console left on does not move the middle', () => {
 
 test('copies sharing a trophy list are added, and only finishers count', () => {
   const links = new Map([['A', 'NP1'], ['B', 'NP1']]);
-  const rows = summarise([who({ A: 10, B: 5 }, ['NP1']), who({ A: 20 }, ['NP1']),
-    who({ A: 30 }, ['NP1']), who({ A: 999 }, [])], links);
-  assert.deepEqual(rows, [['NP1', 3, 20, 15, 30, 3, 20]]);
+  const rows = summarise([who({ A: 10, B: 5 }), who({ A: 20 }), who({ A: 30 }),
+    who({ A: 999 }, { main: false, full: false })], links);
+  assert.deepEqual(rows, [['NP1', 3, 20, 15, 30, 3, 20, 15, 30, 0, 0]]);
 });
 
 test('under three finishers saves a count and no hours', () => {
-  const rows = summarise([who({ A: 96 }, ['NP1'])], new Map([['A', 'NP1']]));
-  assert.deepEqual(rows, [['NP1', 1, null, null, null, 1, null]]);
+  assert.deepEqual(summarise([who({ A: 96 })], A),
+    [['NP1', 1, null, null, null, 1, null, null, null, 0, 0]]);
+});
+
+test('whoever kept playing after the last trophy is left out', () => {
+  const rows = summarise([who({ A: 10 }), who({ A: 20 }), who({ A: 30 }),
+    who({ A: 500 }, {}, 90 * DAY), who({ A: 2 }, {}, -90 * DAY), who({ A: 400 }, { last: null }),
+    who({ A: 600 }, {}, STOPPED_WITHIN + 1)], A);
+  assert.deepEqual(rows, [['NP1', 3, 20, 10, 30, 3, 20, 10, 30, 3, 1]]);
+});
+
+test('main game and 100% are timed on different people', () => {
+  const main = { full: false };
+  const all = { main: false };
+  const rows = summarise([who({ A: 60 }, main), who({ A: 62 }, main), who({ A: 64 }, main),
+    who({ A: 80 }, all), who({ A: 83 }, all), who({ A: 90 }, all)], A);
+  assert.deepEqual(rows, [['NP1', 3, 62, 60, 64, 3, 83, 80, 90, 0, 0]]);
+});
+
+test('finish: platinum, no platinum, and DLC', () => {
+  const dlc = { total: 5, ids: new Set([3, 4]) }; // 0, 1, 2 are the main game
+  const row = (progress, plat, ids) => finish({ progress, plat, ids: JSON.stringify(ids), last: T }, dlc);
+  assert.deepEqual(row(60, 1, [0, 1, 2]), { main: true, full: false, last: T });
+  assert.deepEqual(row(60, 0, [0, 1, 2]), { main: true, full: false, last: T }, 'no platinum');
+  assert.deepEqual(row(40, 0, [0, 1]), { main: false, full: false, last: T });
+  assert.deepEqual(row(80, 1, [0, 1, 2, 3]), { main: false, full: false, last: T }, 'started the DLC');
+  assert.deepEqual(row(100, 1, [0, 1, 2, 3, 4]), { main: false, full: true, last: T });
+  assert.deepEqual(finish({ progress: 100, plat: 0, ids: null, last: T }), { main: true, full: true, last: T });
+  assert.deepEqual(finish({ progress: 60, plat: 0, ids: null }), { main: false, full: false, last: null });
 });

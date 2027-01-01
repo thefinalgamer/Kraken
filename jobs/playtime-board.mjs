@@ -5,8 +5,17 @@
  * five hours, paid 563. PSN reports real playtime, so before anybody argues
  * about a length bonus this finds the MIDDLE time for every game.
  *
- * CHANGES NO SCORES. It writes the answer to kv under 'playtime_board:*' and
- * the refreshed PSN login, as every job does. Nothing else.
+ * CHANGES NO SCORES. It writes the answer to kv under 'playtime_clean:*' and
+ * the refreshed PSN login, as every job does. Nothing else. The first run, which
+ * counted everybody's total hours, stays under 'playtime_board:*' to compare.
+ *
+ * ONLY PEOPLE WHO STOPPED ARE TIMED. PSN gives total hours, so somebody who
+ * finished FIFA 15 and played another 600 hours of matches looked like a 600
+ * hour finish. If the day they last played is the day of their last trophy, the
+ * total IS the time it took. Everybody else is counted and not timed.
+ *
+ * MAIN GAME AND DLC ARE TIMED APART. The main game is timed on people with no
+ * DLC trophies at all, the whole game on people at 100%. The gap is the DLC.
  *
  * NOBODY'S HOURS ARE KEPT OR PRINTED. This repo's logs are public, so the log
  * carries counts only. What is saved is per game, and a game with fewer than
@@ -24,6 +33,8 @@ const MIN_HOURS = 10;
 const PAGE = 200;
 const LINK = 5; // Sony refuses more than five title ids in one request
 const KV_ROWS = 1000;
+/** Last played and last trophy this close together means they stopped there. */
+export const STOPPED_WITHIN = 48 * 60 * 60_000;
 
 export function hours(iso) {
   const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/.exec(iso ?? '');
@@ -42,36 +53,59 @@ export function median(list) {
 const round = (n) => (n == null ? null : Math.round(n * 10) / 10);
 
 /**
- * One row per trophy list: [id, finishers, middle, shortest, longest,
- * platinums, middle to platinum]. Copies of a game that share a trophy list are
- * ADDED TOGETHER per member, because the trophies were earned across both.
+ * What a member has finished in one game, from their member_games row.
  *
- * @param members [{ played: Map(titleId -> hours), done: Set, plat: Set }]
+ * No platinum (Apex Legends) means the main game is done when every main game
+ * trophy is. `dlc` is the game's { total, ids } when it has DLC, else undefined.
+ */
+export function finish(row, dlc) {
+  const full = row.progress === 100;
+  if (!dlc) return { main: full, full, last: row.last ?? null };
+  let earned = [];
+  try { earned = JSON.parse(row.ids ?? '[]') ?? []; } catch { /* unreadable: nothing earned */ }
+  const extra = earned.filter((id) => dlc.ids.has(Number(id))).length;
+  const mainDone = row.plat > 0 || earned.length - extra >= dlc.total - dlc.ids.size;
+  // Hours spent on DLC cannot be taken back out, so one DLC trophy rules them out.
+  return { main: mainDone && extra === 0, full, last: row.last ?? null };
+}
+
+/**
+ * One row per trophy list: [id, main finishers timed, middle, shortest, longest,
+ * 100% finishers timed, middle, shortest, longest, left out for playing on,
+ * left out for having no trophy date]. Copies of a game that share a trophy list
+ * are ADDED TOGETHER per member, because the trophies were earned across both.
+ *
+ * @param members [{ played: Map(titleId -> { h, last }), finished: Map(np_comm_id -> finish()) }]
  * @param links   Map(titleId -> np_comm_id)
  */
 export function summarise(members, links) {
-  const full = new Map();
-  const plat = new Map();
-  const add = (map, id, h) => map.set(id, [...(map.get(id) ?? []), h]);
+  const games = new Map();
   for (const m of members) {
     const mine = new Map();
-    for (const [title, h] of m.played) {
+    for (const [title, { h, last }] of m.played) {
       const id = links.get(title);
-      if (id && h > 0) mine.set(id, (mine.get(id) ?? 0) + h);
+      if (!id || !(h > 0)) continue;
+      const sum = mine.get(id) ?? { h: 0, last: 0 };
+      mine.set(id, { h: sum.h + h, last: Math.max(sum.last, last || 0) });
     }
-    for (const [id, h] of mine) {
-      if (m.done.has(id)) add(full, id, h);
-      if (m.plat.has(id)) add(plat, id, h);
+    for (const [id, { h, last }] of mine) {
+      const f = m.finished.get(id);
+      if (!f || !(f.main || f.full)) continue;
+      const g = games.get(id) ?? { main: [], full: [], playedOn: 0, noDate: 0 };
+      games.set(id, g);
+      if (!f.last || !last) { g.noDate++; continue; }
+      // Both ways round: last played long BEFORE the last trophy means the hours
+      // are on a copy we could not match, so the total is missing some.
+      if (Math.abs(last - f.last) > STOPPED_WITHIN) { g.playedOn++; continue; }
+      if (f.main) g.main.push(h);
+      if (f.full) g.full.push(h);
     }
   }
-  return [...new Set([...full.keys(), ...plat.keys()])].sort().map((id) => {
-    const f = full.get(id) ?? [];
-    const p = plat.get(id) ?? [];
-    const enough = f.length >= MIN_FINISHERS;
-    return [id, f.length, enough ? round(median(f)) : null,
-      enough ? round(Math.min(...f)) : null, enough ? round(Math.max(...f)) : null,
-      p.length, p.length >= MIN_FINISHERS ? round(median(p)) : null];
-  });
+  const times = (list) => (list.length >= MIN_FINISHERS
+    ? [list.length, round(median(list)), round(Math.min(...list)), round(Math.max(...list))]
+    : [list.length, null, null, null]);
+  return [...games].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, g]) =>
+    [id, ...times(g.main), ...times(g.full), g.playedOn, g.noDate]);
 }
 
 async function main() {
@@ -107,19 +141,31 @@ async function main() {
   const people = await db.query(
     `SELECT psn_account_id AS id FROM members
       WHERE verified_at IS NOT NULL AND last_update_at IS NOT NULL ORDER BY projects DESC`);
+  // Which trophies are DLC, for the games that have any.
+  const dlc = new Map();
+  for (const r of await db.query(
+    `SELECT np_comm_id AS id, COUNT(*) AS total,
+            json_group_array(CASE WHEN group_id <> 'default' THEN trophy_id END) AS ids
+       FROM trophies
+      WHERE np_comm_id IN (SELECT np_comm_id FROM trophies WHERE group_id <> 'default')
+      GROUP BY np_comm_id`)) {
+    dlc.set(r.id, { total: r.total, ids: new Set(JSON.parse(r.ids).filter((n) => n != null)) });
+  }
+  console.log(`${dlc.size} games have DLC`);
+
   const members = [];
   let blocked = 0;
   let late = 0;
   for (const { id } of people) {
     if (Date.now() > deadline) { late++; continue; }
-    const m = { id, played: new Map(), done: new Set(), plat: new Set() };
+    const m = { id, played: new Map(), finished: new Map() };
     try {
       for (let offset = 0; ;) {
         const page = await ask(getUserPlayedGames, id, { limit: PAGE, offset });
         const titles = page?.titles ?? [];
         for (const t of titles) {
           const h = hours(t.playDuration);
-          if (t.titleId && h > 0) m.played.set(t.titleId, h);
+          if (t.titleId && h > 0) m.played.set(t.titleId, { h, last: Date.parse(t.lastPlayedDateTime) || 0 });
         }
         offset += titles.length;
         if (!titles.length || offset >= (page?.totalItemCount ?? Infinity)) break;
@@ -129,19 +175,19 @@ async function main() {
       continue;
     }
     const rows = await db.query(
-      `SELECT np_comm_id AS id, progress, earned_platinum AS plat FROM member_games
-        WHERE psn_account_id = ? AND (progress = 100 OR earned_platinum > 0)`, [id]);
-    for (const r of rows) {
-      if (r.progress === 100) m.done.add(r.id);
-      if (r.plat > 0) m.plat.add(r.id);
-    }
+      `SELECT mg.np_comm_id AS id, mg.progress, mg.earned_platinum AS plat,
+              mg.earned_ids AS ids, mg.last_earned_at AS last
+         FROM member_games mg JOIN games g ON g.np_comm_id = mg.np_comm_id
+        WHERE mg.psn_account_id = ? AND g.max_points > 0
+          AND (mg.progress = 100 OR mg.earned_platinum > 0 OR g.has_platinum = 0)`, [id]);
+    for (const r of rows) m.finished.set(r.id, finish(r, dlc.get(r.id)));
     members.push(m);
     if (members.length % 10 === 0) console.log(`${members.length} of ${people.length} members read`);
   }
   console.log(`${members.length} members read, ${blocked} could not be read`);
 
   const longest = new Map();
-  for (const m of members) for (const [t, h] of m.played) longest.set(t, Math.max(h, longest.get(t) ?? 0));
+  for (const m of members) for (const [t, { h }] of m.played) longest.set(t, Math.max(h, longest.get(t) ?? 0));
   const todo = new Set([...longest].filter(([, h]) => h >= MIN_HOURS).map(([t]) => t));
   const wanted = todo.size;
   const links = new Map();
@@ -178,10 +224,11 @@ async function main() {
   const rows = summarise(members, links);
   const parts = Math.ceil(rows.length / KV_ROWS);
   for (let i = 0; i < parts; i++) {
-    await db.setState(`playtime_board:${i}`, rows.slice(i * KV_ROWS, (i + 1) * KV_ROWS));
+    await db.setState(`playtime_clean:${i}`, rows.slice(i * KV_ROWS, (i + 1) * KV_ROWS));
   }
-  await db.setState('playtime_board:meta', { at: Date.now(), parts, games: rows.length,
-    timed: rows.filter((r) => r[2] != null).length, members: members.length, blocked, late,
+  await db.setState('playtime_clean:meta', { at: Date.now(), parts, games: rows.length,
+    timed: rows.filter((r) => r[2] != null || r[6] != null).length,
+    playedOn: rows.reduce((n, r) => n + r[9], 0), noDate: rows.reduce((n, r) => n + r[10], 0), members: members.length, blocked, late,
     wanted, linked: links.size, collections, outOfTime: Date.now() > deadline });
   console.log(`Saved ${rows.length} games. Tell Claude it has finished.`);
   if (!members.length) process.exitCode = 1;

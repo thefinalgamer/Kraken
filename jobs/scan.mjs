@@ -1418,7 +1418,69 @@ async function namePacks(psn, title, defs) {
  * because an empty title must stay NULL rather than become the empty string,
  * which the autocomplete already has a filter for.
  */
-const cleanTitle = (s) => String(s ?? '').replace(/\s+/g, ' ').trim() || null;
+/**
+ * PSN's name for the TROPHY LIST, not the game.
+ *
+ * Leon, 1 January: "WipEout HD Trophies > WipEout HD". He found two; there are
+ * 944. PSN hands back "Battlefield 4 Trophies", "Fallout Shelter Trophy Set",
+ * "Foreclosed base game trophy set", "CATHERINE Trophy" -- the name of the
+ * trophy SET rather than the thing people played -- and we have been printing
+ * it verbatim on every game page and feeding it to search.
+ *
+ * Stripped here rather than fixed in the database, because the database needs
+ * `title_locked` to make a correction stick, and locking a title also freezes
+ * its artwork (see the icon note in the upsert below). Locking 944 games would
+ * trade a naming bug for a worse art bug. Doing it at the point of ingestion
+ * needs no locks, survives re-scans, and covers every game added from now on.
+ *
+ * THE SINGULAR FORM IS NOT SAFE ON ITS OWN. "Big Buck Hunter: Ultimate Trophy"
+ * is genuinely called that. PSN lists it as "...Ultimate Trophy Trophies", so
+ * stripping the PLURAL gets it right and stripping the singular would not --
+ * which is why the two are separate rules and the singular carries a list of
+ * titles it must not touch. Add to that list rather than weakening the regex.
+ *
+ * `title_psn` keeps the raw value either way, so nothing here loses data and
+ * any bad strip is visible and reversible.
+ */
+const KEEPS_ITS_TROPHY = [
+  'big buck hunter: ultimate trophy',
+];
+
+/**
+ * " Trophies", " Trophy Set", " All Trophies." and friends. Never the bare word.
+ *
+ * THE LEADING \s+ IS LOAD-BEARING. An earlier version allowed the separator to
+ * be empty, which let the optional "all" match the end of a real word:
+ * "Firewall Trophy Set" became "Firew" and "Horror Pinball Trophy Set" became
+ * "Horror Pinb". The suffix has to start at whitespace or at the start of the
+ * string, so "all" can only ever be its own word.
+ */
+const TROPHY_SUFFIX =
+  /(?:\s+|^)(?:[\-\u2013\u2014:,]\s*)?(?:(?:the\s+)?base\s+game\s+)?(?:all\s+)?troph(?:y|ies)(?:\s+set)?\s*\.?$/i;
+
+export function stripTrophySuffix(s) {
+  const t = String(s ?? '').trim();
+  if (!t) return t;
+
+  const m = TROPHY_SUFFIX.exec(t);
+  if (!m) return t;
+
+  // Singular "Trophy" with nothing after it can be part of a real name.
+  const singular = /troph(?:y)(?:\s*\.)?\s*$/i.test(m[0]) && !/set/i.test(m[0]);
+  if (singular && KEEPS_ITS_TROPHY.includes(t.toLowerCase())) return t;
+
+  /*
+   * Trailing separators go too. "Duskfade - Trophy Set" and "Interaction Isn't
+   * Explicit。- Trophy Set" both leave a dangling dash otherwise, because the
+   * match starts at the space before "Trophy" rather than at the dash.
+   */
+  const stripped = t.slice(0, m.index).replace(/[\s\-\u2013\u2014:,]+$/, '').trim();
+  // Never strip a title down to nothing: a game called only "Trophies" keeps it.
+  return stripped || t;
+}
+
+const cleanTitle = (s) =>
+  stripTrophySuffix(String(s ?? '').replace(/\s+/g, ' ').trim()) || null;
 
 /**
  * A title that can go in a NOT NULL column.
@@ -1577,7 +1639,32 @@ async function scanGame(
           * drift guard in test/search.test.mjs compares title against
           * title_search only.
           */
-         icon_url = CASE WHEN games.title_locked = 1 THEN games.icon_url
+         /*
+          * THE ICON LOCK, NARROWED. Leon, 30 December: "leons now say dirt but
+          * showing wrong photo" -- a game whose name had been repaired was
+          * still wearing the wrong art, because every scan wrote the icon back
+          * from a response that is crossed in the same way the name was. So
+          * the lock held the icon on any title_locked row.
+          *
+          * That was too broad, and it cost 18 games. Locking a title is how a
+          * NAME gets repaired, but plenty of those rows never had the right
+          * ART to protect -- Enter the Gungeon, repaired 1 January, is stuck
+          * wearing DIRT5's, and nothing in the table holds its real icon. The
+          * lock welded the correct name to the wrong picture, permanently.
+          *
+          * So it only holds an icon that is demonstrably the game's OWN. PSN's
+          * older icon URLs embed the owning np_comm_id, which is the same
+          * signal tools/crossed-records.sql detects crossings with: if the
+          * stored icon carries this row's id, it is right and worth defending;
+          * if it carries somebody else's, it is wrong already and a fresh
+          * value cannot be worse. Newer psnobj URLs embed the id too.
+          *
+          * A repaired icon therefore stays repaired, and a wrong one gets
+          * another chance every scan instead of never.
+          */
+         icon_url = CASE WHEN games.title_locked = 1
+                          AND INSTR(games.icon_url, games.np_comm_id) > 0
+                         THEN games.icon_url
                          ELSE excluded.icon_url END,
          /*
           * trophy_count IS NOT WRITTEN HERE EITHER, for the same reason as

@@ -261,9 +261,27 @@ test('the lock covers the picture as well as the name', () => {
     /icon_url = excluded\.icon_url/,
     'the games upsert never writes an icon unconditionally',
   );
+  /**
+   * NARROWED 1 JANUARY, because the broad version cost 18 games.
+   *
+   * Locking a title is how a NAME gets repaired, but plenty of repaired rows
+   * never had the right ART to protect. Enter the Gungeon was renamed out of
+   * "Crash Bandicoot 4" and wears DIRT5's icon; nothing in the table holds its
+   * real one. The broad lock welded the correct name to the wrong picture and
+   * would have kept it there for good.
+   *
+   * PSN's icon URLs embed the owning np_comm_id -- the same signal
+   * tools/crossed-records.sql finds crossings with -- so the lock can tell an
+   * icon worth defending from one that is already wrong.
+   */
   assert.match(
     upsert,
-    /icon_url = CASE WHEN games\.title_locked = 1 THEN games\.icon_url\s*\n?\s*ELSE excluded\.icon_url END/,
-    'a locked game keeps the icon it was repaired with',
+    /icon_url = CASE WHEN games\.title_locked = 1\s*\n?\s*AND INSTR\(games\.icon_url, games\.np_comm_id\) > 0\s*\n?\s*THEN games\.icon_url/,
+    'a locked game keeps an icon that is demonstrably its own',
+  );
+  assert.match(
+    upsert,
+    /INSTR\(games\.icon_url, games\.np_comm_id\)/,
+    'and a borrowed icon is left unlocked, so a later scan can still replace it',
   );
 });

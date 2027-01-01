@@ -18,15 +18,20 @@
  * DLC trophies at all, the whole game on people at 100%. The gap is the DLC.
  *
  * NOBODY'S HOURS ARE KEPT OR PRINTED. This repo's logs are public, so the log
- * carries counts only. What is saved is per game, and a game with fewer than
- * MIN_FINISHERS saves a count and no time, because the middle of one person is
- * just that person.
+ * carries counts only. What is saved is per game and never says whose it is.
+ *
+ * TWO FINISHERS START A GAME OFF, THREE SETTLE IT (Martin, 1 January 2027:
+ * "yeah 2, and then 3 for middle ground ... the lowest of the 2"). One saves a
+ * count and no time, so nobody sets the price of a game on their own.
  */
 import { getUserPlayedGames, getUserTrophiesForSpecificTitle } from 'psn-api';
 import { pathToFileURL } from 'node:url';
 import { D1 } from './lib/d1.mjs';
 import { PsnClient } from './lib/psn.mjs';
 
+/** Enough for a starting time. */
+export const MIN_START = 2;
+/** Enough for a real middle. */
 export const MIN_FINISHERS = 3;
 /** Skip a game nobody has put this long into. It could not earn a length bonus. */
 const MIN_HOURS = 10;
@@ -52,6 +57,9 @@ export function median(list) {
 
 const round = (n) => (n == null ? null : Math.round(n * 10) / 10);
 
+/** The time a game goes by: the lower of two, the middle of three or more. */
+export const gameTime = (list) => (list.length < MIN_FINISHERS ? Math.min(...list) : median(list));
+
 /**
  * What a member has finished in one game, from their member_games row.
  *
@@ -72,7 +80,10 @@ export function finish(row, dlc) {
 /**
  * One row per trophy list: [id, main finishers timed, middle, shortest, longest,
  * 100% finishers timed, middle, shortest, longest, left out for playing on,
- * left out for having no trophy date]. Copies of a game that share a trophy list
+ * left out for having no trophy date, rough main, rough 100%]. The rough ones are
+ * the SHORTEST time among people who were left out, for a game where nobody
+ * stopped (Sea of Thieves): playing on only ever adds hours, so the shortest is
+ * the nearest to the truth. Copies of a game that share a trophy list
  * are ADDED TOGETHER per member, because the trophies were earned across both.
  *
  * @param members [{ played: Map(titleId -> { h, last }), finished: Map(np_comm_id -> finish()) }]
@@ -91,21 +102,31 @@ export function summarise(members, links) {
     for (const [id, { h, last }] of mine) {
       const f = m.finished.get(id);
       if (!f || !(f.main || f.full)) continue;
-      const g = games.get(id) ?? { main: [], full: [], playedOn: 0, noDate: 0 };
+      const g = games.get(id) ?? { main: [], full: [], playedOn: 0, noDate: 0, roughMain: [], roughFull: [] };
       games.set(id, g);
-      if (!f.last || !last) { g.noDate++; continue; }
+      const leaveOut = () => {
+        if (f.main) g.roughMain.push(h);
+        if (f.full) g.roughFull.push(h);
+      };
+      if (!f.last || !last) { g.noDate++; leaveOut(); continue; }
       // Both ways round: last played long BEFORE the last trophy means the hours
       // are on a copy we could not match, so the total is missing some.
-      if (Math.abs(last - f.last) > STOPPED_WITHIN) { g.playedOn++; continue; }
+      if (Math.abs(last - f.last) > STOPPED_WITHIN) {
+        g.playedOn++;
+        if (last > f.last) leaveOut();
+        continue;
+      }
       if (f.main) g.main.push(h);
       if (f.full) g.full.push(h);
     }
   }
-  const times = (list) => (list.length >= MIN_FINISHERS
-    ? [list.length, round(median(list)), round(Math.min(...list)), round(Math.max(...list))]
+  const times = (list) => (list.length >= MIN_START
+    ? [list.length, round(gameTime(list)), round(Math.min(...list)), round(Math.max(...list))]
     : [list.length, null, null, null]);
+  const least = (list) => (list.length >= MIN_START ? round(Math.min(...list)) : null);
   return [...games].sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, g]) =>
-    [id, ...times(g.main), ...times(g.full), g.playedOn, g.noDate]);
+    [id, ...times(g.main), ...times(g.full), g.playedOn, g.noDate,
+      least(g.roughMain), least(g.roughFull)]);
 }
 
 async function main() {
@@ -228,6 +249,7 @@ async function main() {
   }
   await db.setState('playtime_clean:meta', { at: Date.now(), parts, games: rows.length,
     timed: rows.filter((r) => r[2] != null || r[6] != null).length,
+    settled: rows.filter((r) => Math.max(r[1], r[5]) >= MIN_FINISHERS).length,
     playedOn: rows.reduce((n, r) => n + r[9], 0), noDate: rows.reduce((n, r) => n + r[10], 0), members: members.length, blocked, late,
     wanted, linked: links.size, collections, outOfTime: Date.now() > deadline });
   console.log(`Saved ${rows.length} games. Tell Claude it has finished.`);

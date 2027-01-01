@@ -26,19 +26,31 @@ test('copies sharing a trophy list are added, and only finishers count', () => {
   const links = new Map([['A', 'NP1'], ['B', 'NP1']]);
   const rows = summarise([who({ A: 10, B: 5 }), who({ A: 20 }), who({ A: 30 }),
     who({ A: 999 }, { main: false, full: false })], links);
-  assert.deepEqual(rows, [['NP1', 3, 20, 15, 30, 3, 20, 15, 30, 0, 0]]);
+  assert.deepEqual(rows, [['NP1', 3, 20, 15, 30, 3, 20, 15, 30, 0, 0, null, null]]);
 });
 
-test('under three finishers saves a count and no hours', () => {
+test('two finishers start a game off on the lower time', () => {
+  assert.deepEqual(summarise([who({ A: 90 }), who({ A: 100 })], A),
+    [['NP1', 2, 90, 90, 100, 2, 90, 90, 100, 0, 0, null, null]]);
+});
+
+test('one finisher saves a count and no hours', () => {
   assert.deepEqual(summarise([who({ A: 96 })], A),
-    [['NP1', 1, null, null, null, 1, null, null, null, 0, 0]]);
+    [['NP1', 1, null, null, null, 1, null, null, null, 0, 0, null, null]]);
 });
 
 test('whoever kept playing after the last trophy is left out', () => {
   const rows = summarise([who({ A: 10 }), who({ A: 20 }), who({ A: 30 }),
     who({ A: 500 }, {}, 90 * DAY), who({ A: 2 }, {}, -90 * DAY), who({ A: 400 }, { last: null }),
     who({ A: 600 }, {}, STOPPED_WITHIN + 1)], A);
-  assert.deepEqual(rows, [['NP1', 3, 20, 10, 30, 3, 20, 10, 30, 3, 1]]);
+  assert.deepEqual(rows, [['NP1', 3, 20, 10, 30, 3, 20, 10, 30, 3, 1, 400, 400]]);
+});
+
+test('nobody stopped: the shortest is kept as a rough time', () => {
+  const rows = summarise([who({ A: 1400 }, {}, 90 * DAY), who({ A: 996 }, {}, 90 * DAY),
+    who({ A: 2 }, {}, -90 * DAY)], A);
+  assert.deepEqual(rows, [['NP1', 0, null, null, null, 0, null, null, null, 3, 0, 996, 996]],
+    'the 2 hours are on a copy we could not match, so they do not count');
 });
 
 test('main game and 100% are timed on different people', () => {
@@ -46,7 +58,7 @@ test('main game and 100% are timed on different people', () => {
   const all = { main: false };
   const rows = summarise([who({ A: 60 }, main), who({ A: 62 }, main), who({ A: 64 }, main),
     who({ A: 80 }, all), who({ A: 83 }, all), who({ A: 90 }, all)], A);
-  assert.deepEqual(rows, [['NP1', 3, 62, 60, 64, 3, 83, 80, 90, 0, 0]]);
+  assert.deepEqual(rows, [['NP1', 3, 62, 60, 64, 3, 83, 80, 90, 0, 0, null, null]]);
 });
 
 test('finish: platinum, no platinum, and DLC', () => {

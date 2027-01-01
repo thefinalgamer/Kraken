@@ -32,6 +32,7 @@ import {
 import { settleGoals } from './lib/goals.mjs';
 import { settleRarest } from './lib/rarest.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
+import { repairNames } from './lib/identity.mjs';
 import { drawCards, drawProfiles, drawBoard, drawHome, drawContested } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
@@ -551,6 +552,14 @@ async function closeExpiredGames() {
 async function main() {
   const started = Date.now();
   console.log('Rescoring the board from stored data — no PSN calls.\n');
+
+  // Names and consoles first, because the console decides which board a game is on.
+  try {
+    const renamed = await repairNames(db);
+    if (renamed) console.log(`Corrected the name or console of ${renamed} game(s).`);
+  } catch (err) {
+    console.warn(`Could not check the game names: ${err.message}`);
+  }
 
   // Before anything is priced: a game whose deadline passed overnight is dead
   // for the whole of this run, not from the next one.

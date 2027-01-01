@@ -42,6 +42,7 @@ import { drawCards, drawProfiles, drawBoard, drawUpdate, drawGame } from './lib/
 import { settleGoals } from './lib/goals.mjs';
 import { settleRarest } from './lib/rarest.mjs';
 import { titleProgress } from './lib/progress.mjs';
+import { checkNames, saveNames } from './lib/identity.mjs';
 import { searchKey } from '../shared/search.mjs';
 import {
   postUpdateResult,
@@ -830,6 +831,8 @@ async function scanMember(psn, member, updateNo) {
   const known = new Map();
   /** np_comm_id -> consecutive scans where PSN's count disagreed with ours. */
   const disagreements = new Map();
+  /** np_comm_id -> the name, console and picture we hold for it. */
+  const identities = new Map();
   // Migration 045 may not have run. Asked once per process, not once per
   // member, and the scan simply goes back to its old behaviour without it
   // rather than dying on an unknown column halfway through a run.
@@ -847,6 +850,7 @@ async function scanMember(psn, member, updateNo) {
     const slice = gameRows.slice(i, i + CHUNK);
     const cached = await db.query(
       `SELECT g.np_comm_id, g.refreshed_at, g.estimated, g.trophy_count,
+              g.title, g.title_psn, g.platform, g.icon_url,
               ${hasMismatchColumn ? 'g.size_disagreements,' : '0 AS size_disagreements,'}
               EXISTS (SELECT 1 FROM trophies t
                        WHERE t.np_comm_id = g.np_comm_id AND t.name IS NOT NULL) AS has_names,
@@ -871,11 +875,19 @@ async function scanMember(psn, member, updateNo) {
     for (const r of cached) {
       freshness.set(r.np_comm_id, r.refreshed_at);
       known.set(r.np_comm_id, Number(r.trophy_count) || 0);
+      identities.set(r.np_comm_id, r);
       disagreements.set(r.np_comm_id, Number(r.size_disagreements) || 0);
       if (r.estimated) estimated.add(r.np_comm_id);
       if (!r.has_names || r.name_gaps) unnamed.add(r.np_comm_id);
     }
   }
+
+  // Every update checks the names, consoles and pictures of everything this member
+  // owns, so a wrong one lasts until the next update and not for a month. Before
+  // anything below reads the titles, because a crossed answer is corrected here.
+  const { fixes, crossed } = checkNames(gameRows, identities);
+  if (crossed) console.log(`  PSN crossed the names of ${crossed} game(s). Kept the ones we had.`);
+  if (fixes.length) console.log(`  ${await saveNames(db, fixes)} game name(s) or console(s) corrected.`);
 
   /**
    * A GAME THAT HAS GROWN IS STALE, WHATEVER THE CLOCK SAYS.

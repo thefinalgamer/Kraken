@@ -23,13 +23,8 @@ import { readFile } from 'node:fs/promises';
  */
 const scan = await readFile(new URL('../jobs/scan.mjs', import.meta.url), 'utf8');
 
-/** The helper, extracted and run rather than pattern-matched. */
-const cleanTitle = (() => {
-  const line = scan.split('\n').find((l) => l.startsWith('const cleanTitle ='));
-  assert.ok(line, 'the scan still has a cleanTitle');
-  // eslint-disable-next-line no-eval
-  return eval(`(${line.slice(line.indexOf('=') + 1).replace(/;\s*$/, '')})`);
-})();
+// Imported, now that it has a file of its own. It used to be cut out of the scan.
+const { cleanTitle } = await import('../jobs/lib/titles.mjs');
 
 test('a trailing space never reaches the database', () => {
   assert.equal(cleanTitle('Uncharted 2: Among Thieves™ '), 'Uncharted 2: Among Thieves™');

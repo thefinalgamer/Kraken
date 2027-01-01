@@ -87,6 +87,22 @@ test('an update corrects a wrong row, and leaves the right ones alone', () => {
   assert.deepEqual(fixes.map((f) => f.id), [SLY, RETRO]);
 });
 
+test('a name with "Trophies" taken off the end is not put back', () => {
+  const id = 'NPWR00009_00';
+  // PSN's raw name against a row stored before, and after, the suffix was dropped.
+  for (const kept of ['Battlefield 4 Trophies', 'Battlefield 4', null]) {
+    const { fixes } = checkNames(
+      [psn(id, 'Battlefield 4 Trophies', 'PS4')],
+      held([row(id, 'Battlefield 4', kept, 'PS4', id)]),
+    );
+    assert.deepEqual(fixes, [], String(kept));
+  }
+  const { fixes } = checkNames(
+    [psn(id, 'Battlefield 4 Trophies', 'PS4')], held([row(id, 'Sly', 'Sly', 'PS3', SLY)]),
+  );
+  assert.equal(fixes[0].title, 'Battlefield 4', 'and a repaired row gets the clean one');
+});
+
 test('a crossed answer from PSN is never saved over a good row', () => {
   const rows = [
     psn(RETRO, 'Sly Cooper: Thieves in Time™', 'PS3', SLY),

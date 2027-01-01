@@ -17,11 +17,13 @@
  * game's details.
  */
 import { searchKey } from '../../shared/search.mjs';
+import { cleanTitle } from './titles.mjs';
 
 /** The game id written into a picture's address, or null if there is none. */
 export const iconOwner = (url) => /\/(NPWR\d+_\d+)[_/]/.exec(String(url ?? ''))?.[1] ?? null;
 
-const tidy = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+/** Without "Trophies" on the end, or this would put it back on every name it saved. */
+const tidy = (s) => cleanTitle(s) ?? '';
 
 /** No update may rewrite more rows than this. The rest wait for the next one. */
 const MOST = 200;

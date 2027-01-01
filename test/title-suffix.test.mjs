@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 /**
  * PSN's trophy-set suffix, and why the game index was full of it.
@@ -20,18 +19,11 @@ import { fileURLToPath } from 'node:url';
  * (see test/rename.test.mjs) -- locking 1,094 games would have traded a naming
  * bug for a worse art bug.
  *
- * jobs/scan.mjs runs on import, so the function is lifted out of the source
- * the same way the SQL assertions in test/rename.test.mjs read the statements:
- * a test against a retyped copy passes forever while the real one drifts.
+ * It lives in jobs/lib/titles.mjs, shared by the scan and the names repair.
  */
-const src = readFileSync(
-  fileURLToPath(new URL('../jobs/scan.mjs', import.meta.url)),
-  'utf8',
-);
-const block = src
-  .slice(src.indexOf('const KEEPS_ITS_TROPHY'), src.indexOf('const cleanTitle ='))
-  .replace('export function', 'function');
-const stripTrophySuffix = new Function(`${block}; return stripTrophySuffix;`)();
+const { stripTrophySuffix } = await import('../jobs/lib/titles.mjs');
+const src = ['lib/titles.mjs', 'scan.mjs']
+  .map((f) => readFileSync(new URL(`../jobs/${f}`, import.meta.url), 'utf8')).join('\n');
 
 test('it strips the suffix PSN actually sends', () => {
   const cases = [

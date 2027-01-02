@@ -25,6 +25,7 @@ import {
   MAX_RIVALS, parseRivals, serialiseRivals, addRival, removeRival,
 } from '../../shared/rivals.mjs';
 import { trophyPoints, rarityBand, RARITY_BANDS, applyCompletion } from '../../shared/scoring.mjs';
+import { gameHours, isTimed, timeBoost } from '../../shared/times.mjs';
 import { faqSection, faqOptions } from '../../shared/faq.mjs';
 import {
   parseClosingDate, closingLabel, closingState, isUrgent, CLOSING,
@@ -177,6 +178,10 @@ async function handleCommand(interaction, env, ctx) {
       title: opt('game'), note: opt('note'), closes: opt('closes'),
       version: opt('version'), trophy: opt('trophy'), rename: opt('namechange'),
       shovelware: opt('shovelware'),
+    });
+    case 'time':       return gameTime(interaction, env, userId, {
+      title: opt('game'), version: opt('version'), hours: opt('hours'),
+      idle: opt('idle'), reset: opt('reset'),
     });
     case 'supporter':  return setSupporterStar(interaction, env, opt('member'), opt('months'));
     case 'faq':        return faq(env);
@@ -3043,7 +3048,102 @@ const GAME_FIELDS = new Set(['game', 'title']);
  */
 const MEMBER_FIELDS = new Set(['add', 'remove']);
 
-/** /flag's dependent dropdowns: both read the options already chosen. */
+/**
+ * How long a game takes, which decides its time boost. Mods only.
+ *
+ * WITH NOTHING TO CHANGE IT JUST ANSWERS, because "why has this got no boost" is
+ * the question a mod is asked and this is where they look.
+ *
+ * ONE EDITION AT A TIME, unlike /flag. GTA V on PS5 is twelve minutes for anybody
+ * who carried their PS4 save over, so a time for one list is wrong for the other.
+ */
+async function gameTime(interaction, env, userId, { title, version, hours, idle, reset }) {
+  const perms = BigInt(interaction.member?.permissions ?? '0');
+  // Manage Messages or Manage Server, the same as /flag.
+  if (!(perms & (1n << 13n)) && !(perms & (1n << 5n))) {
+    return errorReply('That one needs Manage Messages. Ask an admin to add it to your mod role.');
+  }
+
+  const match = await db.findGame(env, title);
+  if (!match) return errorReply(`I have no game called **${md(title)}**.`);
+
+  let id = String(version ?? '').trim();
+  if (!id) {
+    const editions = await db.gameVersions(env, match.title);
+    if (editions.length > 1) {
+      return errorReply(
+        `**${md(match.title)}** has ${editions.length} versions and they can take different ` +
+          'times. Run it again and pick one in `version`.',
+      );
+    }
+    id = editions[0]?.np_comm_id ?? match.np_comm_id;
+  }
+  let game = await db.gameById(env, id);
+  if (!game) return errorReply('That is not a version I know. Pick one from the dropdown rather than typing it.');
+  if (String(game.title).toLowerCase() !== String(match.title).toLowerCase()) {
+    return errorReply(`That version is **${md(game.title)}**, not **${md(match.title)}**. Pick the game again.`);
+  }
+  if (!('time_typed' in game)) {
+    return errorReply('The time boost is not in the database yet. Run Actions -> Admin -> migrate first.');
+  }
+
+  const back = reset === true;
+  if ([hours != null, idle != null, back].filter(Boolean).length > 1) {
+    return errorReply('One thing at a time. Use `hours`, `idle` or `reset`, not two of them together.');
+  }
+  const typed = hours == null ? undefined : Math.round(Number(hours) * 10) / 10;
+  if (typed !== undefined && !(typed >= 1 && typed <= 5000)) {
+    return errorReply('`hours` has to be between 1 and 5,000.');
+  }
+  if (typed !== undefined && !isTimed(game.platform)) {
+    return errorReply('The time boost is PS4 and PS5 for now. PS3 and Vita are coming later.');
+  }
+
+  const changing = typed !== undefined || idle != null || back;
+  if (changing) {
+    await db.setGameTime(env, id, {
+      hours: back ? null : typed,
+      idle: back ? false : idle ?? undefined,
+      by: userId,
+    });
+    game = await db.gameById(env, id);
+  }
+
+  const due = Number(game.max_points) > 0 ? timeBoost(game) : 0;
+  const paid = Number(game.boost) || 0;
+  const time = gameHours(game);
+  const people = Number(game.time_people) || 0;
+  const lines = [`### ${md(game.title)}\n${md(game.platform ?? 'PlayStation')}`];
+
+  if (Number(game.time_idle) === 1) lines.push('**Idle game.** No time boost.');
+  else if (time === null) lines.push('**No time yet**, so no boost.');
+  else if (time === 0) lines.push('**Under 10 hours** for everybody here who finished it, so no boost.');
+  else {
+    lines.push(
+      `**${n(Math.round(time))} hours**, ` +
+        (game.time_typed != null
+          ? 'typed in by a mod.'
+          : `from ${n(people)} ${people === 1 ? 'person' : 'people'} here who finished it and stopped.`),
+    );
+    lines.push(
+      due
+        ? `**+${n(due)}** points for finishing the main game.`
+        : Number(game.max_points) > 0
+          ? 'Under 20 hours, so no boost.'
+          : 'This game pays no points, so it gets no boost either.',
+    );
+  }
+  if (due !== paid) {
+    lines.push(
+      `-# It is paying +${n(paid)} until the board is re-priced, at 3am or with Actions -> Admin -> rescore.`,
+    );
+  }
+  if (changing && !back) lines.push('-# `reset:True` puts it back to our own members\u2019 time.');
+
+  return reply([container([text(lines.join('\n\n'))], changing ? COLOR.green : COLOR.grey)], { ephemeral: true });
+}
+
+/** /flag's dependent dropdowns: both read the options already chosen. /time shares the first. */
 const FLAG_FIELDS = new Set(['version', 'trophy']);
 
 /**
@@ -3245,7 +3345,7 @@ async function handleAutocomplete(interaction, env) {
   // autocomplete switched on and no handler should return an empty list, not
   // silently get a list of game titles.
   const isMember = interaction.data.name === 'rivals' && MEMBER_FIELDS.has(option?.name);
-  const isFlagField = interaction.data.name === 'flag' && FLAG_FIELDS.has(option?.name);
+  const isFlagField = ['flag', 'time'].includes(interaction.data.name) && FLAG_FIELDS.has(option?.name);
   /**
    * /setgame shares the option NAME with /flag and /game and means something
    * different by it: those want a title, this wants one np_comm_id, because a

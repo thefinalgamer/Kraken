@@ -61,6 +61,37 @@ const commands = [
     description: 'What we are all still stuck on, and paying the most for right now',
   },
   {
+    // How long a game takes, which decides its time boost. Same people as /flag.
+    name: 'time',
+    description: 'Mods only. See or set how long a game takes, which decides its time boost',
+    default_member_permissions: '8192',
+    options: [
+      {
+        name: 'game', description: 'The game', type: 3, required: true, autocomplete: true,
+      },
+      {
+        name: 'version',
+        description: 'Which edition. Needed when a game has more than one',
+        type: 3, required: false, autocomplete: true,
+      },
+      {
+        name: 'hours',
+        description: 'Hours to finish the main game. 20 or more gets a boost',
+        type: 10, required: false, min_value: 1, max_value: 5000,
+      },
+      {
+        name: 'idle',
+        description: 'True if it plays itself, so it gets no boost. False takes that off',
+        type: 5, required: false,
+      },
+      {
+        name: 'reset',
+        description: 'True goes back to the time measured from our own members',
+        type: 5, required: false,
+      },
+    ],
+  },
+  {
     name: 'flag',
     description: 'Mods only. Mark a game, edition or trophy as no longer earnable, or rename one',
     // MANAGE_MESSAGES (8192), NOT Manage Server like /unlink and /addmember.

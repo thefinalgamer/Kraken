@@ -194,7 +194,7 @@ const ON_STREAM = `
  * ten seconds.
  */
 const STREAM_PRICES = `
-  SELECT mt.earned_at, t.points, t.local_earned, g.local_started
+  SELECT t.*, mt.earned_at, g.local_started
     FROM member_trophies mt
     JOIN trophies t ON t.np_comm_id = mt.np_comm_id AND t.trophy_id = mt.trophy_id
     LEFT JOIN games g ON g.np_comm_id = mt.np_comm_id
@@ -272,6 +272,9 @@ const ordinalMark = (v) => {
 /** The most room a game's name gets, in pixels at full size. See responsive(). */
 const TITLE_FULL = 285;
 
+/** Its letters, against 19 for the numbers. It was 22 and the loudest thing on the bar. */
+const TITLE_PX = 18;
+
 /** Everything that happens when a trophy lands starts this long after the page loads. */
 const START = 0.6;
 
@@ -337,7 +340,7 @@ body{
 /* Flush to the edge and melting into the bar on its other side. */
 .cover{width:4.2em;height:2.527em;flex:none;object-fit:cover;margin-left:-.7em;
   -webkit-mask-image:linear-gradient(90deg,#000 72%,transparent);mask-image:linear-gradient(90deg,#000 72%,transparent)}
-.game{font-weight:800;font-size:1.158em;line-height:1.3;max-width:${TITLE_FULL / 22}em;overflow:hidden;text-overflow:ellipsis}
+.game{font-weight:800;font-size:${(TITLE_PX / 19).toFixed(3)}em;line-height:1.3;max-width:${(TITLE_FULL / TITLE_PX).toFixed(2)}em;overflow:hidden;text-overflow:ellipsis}
 .plat-chip{font-size:.69em;padding:.32em .48em;background:rgba(255,255,255,.17);color:var(--ink)}
 .num,.pctv,.rank,.gap,.pts,.con,.cups span,.tally{font-variant-numeric:tabular-nums}
 .pctv{min-width:2.15em}
@@ -784,7 +787,7 @@ function responsive(scale, { g, m, cab, stream, points, chase, place, mid }) {
   /** The same once the first step has tightened it: all that dropping a segment saves. */
   const TIGHT = 17.4;
   const GAP = 8;
-  const title = (most) => Math.min(wide(g?.title, 22), most);
+  const title = (most) => Math.min(wide(g?.title, TITLE_PX), most);
   const label = consoleOf(g?.platform) ?? g?.platform;
   const chip = label ? wide(label, 13.1) + 12.6 + GAP : 0;
   const warn = Number(g?.unobtainable) === 1 ? 19 + GAP : 0;
@@ -825,7 +828,7 @@ function responsive(scale, { g, m, cab, stream, points, chase, place, mid }) {
     // The percentage is the number people read; the fraction beside it is the one
     // they can live without.
     [compNum, '.seg.s-comp .num{display:none}'],
-    [title(TITLE_FULL) - title(TITLE_SHORT), `.game{max-width:${(TITLE_SHORT / 22).toFixed(2)}em}`],
+    [title(TITLE_FULL) - title(TITLE_SHORT), `.game{max-width:${(TITLE_SHORT / TITLE_PX).toFixed(2)}em}`],
     [TIGHT + 22.8 + GAP + comp, '.seg.s-comp{display:none}'],
     [chip, '.plat-chip{display:none}'],
     [streamW ? TIGHT + streamW : 0, '.seg.s-stream{display:none}'],
@@ -836,7 +839,7 @@ function responsive(scale, { g, m, cab, stream, points, chase, place, mid }) {
      * rather than spill, because the scale is clamped at 200 and anything the
      * clamp allows is something somebody will type.
      */
-    [title(TITLE_SHORT) - title(TITLE_TINY), `.game{max-width:${(TITLE_TINY / 22).toFixed(2)}em}`],
+    [title(TITLE_SHORT) - title(TITLE_TINY), `.game{max-width:${(TITLE_TINY / TITLE_PX).toFixed(2)}em}`],
     [TIGHT + cups, '.seg.s-cab{display:none}'],
     [mid && g ? wide(`of ${n(points.max)} pts`, 17) + 6 : 0, '.pts .max{display:none}'],
   ];
@@ -1267,7 +1270,7 @@ async function render({ env, request, params, waitUntil }) {
         points = results.reduce((sum, t) => sum + displayBanked(
           Number(member.last_update_at) >= Number(t.earned_at)
             ? t.points
-            : withEarnerCounted(t.points, t.local_earned, t.local_started),
+            : withEarnerCounted(t.points, t.local_earned, t.local_started, t.boost),
           member.completion,
         ), 0);
       } catch {

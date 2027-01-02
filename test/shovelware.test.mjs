@@ -160,7 +160,7 @@ test('the rescore and the settle both read the lock', async () => {
   for (const [name, src] of [['rescore', rescore], ['settle', settle]]) {
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     assert.match(code, /points_locked = 1/, `${name} reads the flag`);
-    assert.match(code, /\{ locked: locked\.has\(row\.np_comm_id\) \}/, `${name} passes it through`);
+    assert.match(code, /\{ locked: locked\.has\(row\.np_comm_id\), boost:/, `${name} passes it through`);
   }
 });
 

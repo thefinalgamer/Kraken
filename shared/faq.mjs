@@ -17,6 +17,7 @@
  * same config the scoring uses, and cannot disagree with the board.
  */
 
+import { TIME_BOOST } from './times.mjs';
 import { trophyPoints, DEFAULT_SCORING, LOCAL_RARITY, localMultiplier } from './scoring.mjs';
 
 const scoringTable = () => {
@@ -102,10 +103,10 @@ export const FAQ = [
   {
     value: 'scoring',
     label: 'How scoring works',
-    description: 'The three rules, with the current numbers',
+    description: 'The four rules, with the current numbers',
     body: () =>
       '## How scoring works\n\n' +
-      'Three rules.\n\n' +
+      'Four rules.\n\n' +
       '**1. Only hard trophies pay.**\n' +
       'A trophy is worth what its worldwide rarity says.\n' +
       '```\n' + scoringTable() + '\n```\n' +
@@ -117,7 +118,12 @@ export const FAQ = [
       'else starts it and gets stuck → **your Bloodborne is worth more.** They finish it → ' +
       'back to normal. A game plenty of us own and nobody has beaten is worth up to ' +
       `**${LOCAL_RARITY.cap}×**.\n\n` +
-      '**3. Your completion % multiplies everything.**\n' +
+      '**3. Long games pay a time boost.**\n' +
+      `A game that takes ${TIME_BOOST.from} hours or more pays **${TIME_BOOST.points} extra points for ` +
+      `every full ${TIME_BOOST.every} hours**, shared across its main game trophies. The time comes ` +
+      'from people here who finished it, so your own hours never change it. DLC and idle games get ' +
+      'no boost. PS4 and PS5 for now, PS3 and Vita later.\n\n' +
+      '**4. Your completion % multiplies everything.**\n' +
       'At 60% you bank 60% of what your trophies are worth. At 61% you bank 61%, and that ' +
       'extra point applies to **every game you have ever touched**, including ones you have ' +
       'not opened in years.\n' +

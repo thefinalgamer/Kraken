@@ -1,0 +1,104 @@
+/**
+ * Times from the hours job into the games table, and out again as boosts.
+ *
+ * The hours job (jobs/playtime-board.mjs) talks to PSN and saves what it found in
+ * kv. This copies it across during the rescore, so a bad run of that job can
+ * never touch a score by itself and a good one lands with the next re-price.
+ */
+import { D1 } from './d1.mjs';
+import { isTimed, timeBoost } from '../../shared/times.mjs';
+
+const TIME_COLS = 'time_hours, time_typed, time_idle';
+
+/** False until migration 048 has run, so a push before it costs nothing. */
+export async function hasTimes(db) {
+  try {
+    await db.query('SELECT boost FROM trophies LIMIT 1');
+    await db.query(`SELECT boost, ${TIME_COLS} FROM games LIMIT 1`);
+    return true;
+  } catch (err) {
+    if (/no such column/i.test(String(err?.message ?? err))) return false;
+    throw err;
+  }
+}
+
+/** Map(np_comm_id -> boost) for every game with one, or for the ids given. */
+export async function loadBoosts(db, ids = null) {
+  const rows = await db.query(
+    `SELECT np_comm_id, ${TIME_COLS} FROM games
+      WHERE (time_hours IS NOT NULL OR time_typed IS NOT NULL)` +
+      (ids ? ` AND np_comm_id IN (${ids.map(() => '?').join(',')})` : ''),
+    ids ?? [],
+  );
+  const boosts = new Map();
+  for (const r of rows) {
+    const b = timeBoost(r);
+    if (b > 0) boosts.set(r.np_comm_id, b);
+  }
+  return boosts;
+}
+
+/**
+ * What each game's time should be.
+ *
+ * The 100% time when there is one, else the main game's. Under two people the job
+ * saves no time at all, and the game wears the question mark.
+ *
+ * ZERO MEANS QUICK. The job never looks at a game nobody has put ten hours into,
+ * so a game somebody here finished that is missing from its answer took them less
+ * than that. Without this, every short game on the site would say "no time yet".
+ * `unlinked` is the exception: long games the job saw and could not match.
+ *
+ * @param rows     the hours job's rows, see summarise() in playtime-board.mjs
+ * @param finished [{ np_comm_id, title_search }] paying PS4 and PS5 games finished here
+ */
+export function timesFrom(rows, finished, unlinked = []) {
+  const want = new Map();
+  for (const r of rows) {
+    const full = r[6] != null;
+    want.set(r[0], { hours: full ? r[6] : r[2] ?? null, people: full ? r[5] : r[1] });
+  }
+  const lost = new Set(unlinked);
+  for (const g of finished) {
+    if (want.has(g.np_comm_id) || lost.has(g.title_search)) continue;
+    want.set(g.np_comm_id, { hours: 0, people: 0 });
+  }
+  return want;
+}
+
+export async function settleTimes(db) {
+  const meta = await db.getState('playtime_clean:meta');
+  if (!meta?.parts) return null;
+  const rows = [];
+  for (let i = 0; i < meta.parts; i++) {
+    const part = await db.getState(`playtime_clean:${i}`);
+    // Half an answer would wipe the other half's times, so it is all or nothing.
+    if (!Array.isArray(part)) return null;
+    rows.push(...part);
+  }
+
+  const games = await db.query(
+    `SELECT np_comm_id, platform, title_search, max_points, time_hours, time_people,
+            EXISTS (SELECT 1 FROM member_games mg
+                     WHERE mg.np_comm_id = games.np_comm_id AND mg.progress = 100) AS finished
+       FROM games
+      WHERE max_points > 0 OR time_hours IS NOT NULL`,
+  );
+  const want = timesFrom(
+    rows,
+    games.filter((g) => g.finished && g.max_points > 0 && isTimed(g.platform)),
+    meta.unlinked,
+  );
+
+  const writes = [];
+  for (const g of games) {
+    const { hours, people } = want.get(g.np_comm_id) ?? { hours: null, people: 0 };
+    if ((g.time_hours ?? null) === hours && (g.time_people ?? 0) === people) continue;
+    writes.push(
+      `UPDATE games SET time_hours = ${D1.lit(hours)}, time_people = ${D1.lit(people)} ` +
+        `WHERE np_comm_id = ${D1.lit(g.np_comm_id)}`,
+    );
+  }
+  await db.runBatch(writes);
+  return { changed: writes.length, timed: [...want.values()].filter((t) => t.hours >= 20).length };
+}

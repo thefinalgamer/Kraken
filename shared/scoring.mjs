@@ -15,6 +15,8 @@
  * PSN100 uses. Keeping it means nobody's score changes when the bot comes back.
  */
 
+import { shareBoost } from './times.mjs';
+
 export const DEFAULT_SCORING = {
   /**
    * The rate at or above which a trophy is worth NOTHING.
@@ -270,7 +272,12 @@ export function localMultiplier(finished = 0, started = 0, cfg = LOCAL_RARITY) {
  * Returns the figure unchanged whenever the counts cannot support the
  * correction -- no owners recorded, or a count that already includes them.
  */
-export function withEarnerCounted(points, earnedHere, ownersHere) {
+export function withEarnerCounted(points, earnedHere, ownersHere, boost = 0) {
+  // The time boost is the same for everybody, so it is taken out before the
+  // local rarity correction and put straight back.
+  const extra = Math.max(0, Number(boost) || 0);
+  if (extra) return extra + withEarnerCounted((Number(points) || 0) - extra, earnedHere, ownersHere);
+
   const p = Number(points) || 0;
   const done = Number(earnedHere);
   const owned = Number(ownersHere);
@@ -367,8 +374,12 @@ export const fallbackPoints = (type) => UNRATED_FALLBACK[type] ?? 2;
  *    would have said. That is the escape hatch for the one thing rarity
  *    genuinely cannot measure - see the note on `opts.locked` below.
  *
+ * 5. A LONG GAME PAYS A TIME BOOST ON TOP, shared across its main trophies. Last,
+ *    and only in a game that pays something already, so shovelware cannot buy its
+ *    way in by being slow. See shared/times.mjs.
+ *
  * @param {Array<{type:string, rate:number|null}>} trophies - every trophy in the game
- * @param {object} [opts] - { locked } to force the whole game to zero
+ * @param {object} [opts] - { locked } to force the whole game to zero, { boost } to share out
  * @returns the same objects with `points` and `estimated` set
  */
 export function scoreGameTrophies(trophies, cfg = DEFAULT_SCORING, local = null, opts = {}) {
@@ -399,7 +410,8 @@ export function scoreGameTrophies(trophies, cfg = DEFAULT_SCORING, local = null,
   const anyRated = trophies.some((t) => !isUnrated(t.rate));
 
   if (!anyRated) {
-    return trophies.map((t) => ({ ...t, points: fallbackPoints(t.type), estimated: true }));
+    const guessed = trophies.map((t) => ({ ...t, points: fallbackPoints(t.type), estimated: true }));
+    return opts.boost ? shareBoost(guessed, opts.boost) : guessed;
   }
 
   // `local` is { started, earned: Map(trophyId -> count) }, or null to score on
@@ -439,6 +451,7 @@ export function scoreGameTrophies(trophies, cfg = DEFAULT_SCORING, local = null,
         t.placeholder = true;
       }
     }
+    if (opts.boost) shareBoost(scored, opts.boost);
   }
 
   return scored;

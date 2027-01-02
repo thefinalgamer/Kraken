@@ -28,6 +28,7 @@ import { getUserPlayedGames, getUserTrophiesForSpecificTitle } from 'psn-api';
 import { pathToFileURL } from 'node:url';
 import { D1 } from './lib/d1.mjs';
 import { PsnClient } from './lib/psn.mjs';
+import { searchKey } from '../shared/search.mjs';
 
 /** Enough for a starting time. */
 export const MIN_START = 2;
@@ -174,6 +175,7 @@ async function main() {
   }
   console.log(`${dlc.size} games have DLC`);
 
+  const names = new Map(); // titleId -> what PSN calls it
   const members = [];
   let blocked = 0;
   let late = 0;
@@ -186,6 +188,7 @@ async function main() {
         const titles = page?.titles ?? [];
         for (const t of titles) {
           const h = hours(t.playDuration);
+          if (t.titleId && t.name) names.set(t.titleId, t.name);
           if (t.titleId && h > 0) m.played.set(t.titleId, { h, last: Date.parse(t.lastPlayedDateTime) || 0 });
         }
         offset += titles.length;
@@ -251,6 +254,10 @@ async function main() {
     timed: rows.filter((r) => r[2] != null || r[6] != null).length,
     settled: rows.filter((r) => Math.max(r[1], r[5]) >= MIN_FINISHERS).length,
     playedOn: rows.reduce((n, r) => n + r[9], 0), noDate: rows.reduce((n, r) => n + r[10], 0), members: members.length, blocked, late,
+    // Long games with no trophy list to hang a time on. Saved by name so the
+    // rescore does not read "not in the answer" as "quick". See lib/times.mjs.
+    unlinked: [...new Set([...longest].filter(([t, h]) => h >= MIN_HOURS && !links.has(t))
+      .map(([t]) => searchKey(names.get(t) ?? '')).filter(Boolean))],
     wanted, linked: links.size, collections, outOfTime: Date.now() > deadline });
   console.log(`Saved ${rows.length} games. Tell Claude it has finished.`);
   if (!members.length) process.exitCode = 1;

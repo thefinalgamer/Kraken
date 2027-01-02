@@ -48,6 +48,7 @@
 
 import { D1 } from './d1.mjs';
 import { scoreGameTrophies, applyCompletion } from '../../shared/scoring.mjs';
+import { hasTimes, loadBoosts } from './times.mjs';
 
 const safeJson = (raw, fallback) => {
   try {
@@ -164,6 +165,12 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
     for (const r of rows) locked.add(r.np_comm_id);
   }
 
+  // The time boost, for the same reason: a game settled without it would lose the
+  // boost every time somebody updated and get it back overnight.
+  const timed = await hasTimes(db);
+  const boosts = new Map();
+  if (timed) for (const chunk of chunks) for (const [id, b] of await loadBoosts(db, chunk)) boosts.set(id, b);
+
   const pointsByGame = new Map();
   const writes = [];
   let repriced = 0;
@@ -171,7 +178,7 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
   for (const chunk of chunks) {
     const rows = await db.query(
       `SELECT np_comm_id,
-              json_group_array(json_array(trophy_id, type, earned_rate, points)) AS defs
+              json_group_array(json_array(trophy_id, type, earned_rate, points, group_id${timed ? ', boost' : ''})) AS defs
          FROM trophies
         WHERE np_comm_id IN (${chunk.map(() => '?').join(',')})
         GROUP BY np_comm_id`,
@@ -181,30 +188,34 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
     for (const row of rows) {
       const defs = safeJson(row.defs, []);
       const scored = scoreGameTrophies(
-        defs.map(([id, type, rate]) => ({ id, type, rate })),
+        defs.map(([id, type, rate, , group]) => ({ id, type, rate, group })),
         undefined,
         {
           started: started.get(row.np_comm_id) ?? 0,
           earned: new Map(defs.map(([id]) => [id, earned.get(key(row.np_comm_id, id)) ?? 0])),
         },
-        { locked: locked.has(row.np_comm_id) },
+        { locked: locked.has(row.np_comm_id), boost: boosts.get(row.np_comm_id) ?? 0 },
       );
       pointsByGame.set(row.np_comm_id, new Map(scored.map((t) => [t.id, t.points])));
 
-      const wasById = new Map(defs.map(([id, , , pts]) => [id, pts ?? 0]));
-      const moved = scored.filter((t) => t.points !== wasById.get(t.id));
+      const wasById = new Map(defs.map(([id, , , pts, , boost]) => [id, { points: pts ?? 0, boost: boost ?? 0 }]));
+      const moved = scored.filter((t) => {
+        const was = wasById.get(t.id);
+        return t.points !== was.points || (timed && (t.boost ?? 0) !== was.boost);
+      });
       if (!moved.length) continue;
       repriced += moved.length;
 
       const byValue = new Map();
       for (const t of moved) {
-        if (!byValue.has(t.points)) byValue.set(t.points, []);
-        byValue.get(t.points).push(t.id);
+        const set = `points = ${D1.lit(t.points)}` + (timed ? `, boost = ${D1.lit(t.boost ?? 0)}` : '');
+        if (!byValue.has(set)) byValue.set(set, []);
+        byValue.get(set).push(t.id);
       }
-      for (const [points, ids] of byValue) {
+      for (const [set, ids] of byValue) {
         for (let i = 0; i < ids.length; i += 200) {
           writes.push(
-            `UPDATE trophies SET points = ${D1.lit(points)} ` +
+            `UPDATE trophies SET ${set} ` +
               `WHERE np_comm_id = ${D1.lit(row.np_comm_id)} AND trophy_id IN (` +
               ids.slice(i, i + 200).map((id) => D1.lit(Number(id))).join(',') + ')',
           );
@@ -225,7 +236,9 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
       `UPDATE games SET max_points =
          (SELECT COALESCE(SUM(t.points), 0) FROM trophies t WHERE t.np_comm_id = games.np_comm_id),
          trophy_count =
-         (SELECT COUNT(*) FROM trophies t WHERE t.np_comm_id = games.np_comm_id)
+         (SELECT COUNT(*) FROM trophies t WHERE t.np_comm_id = games.np_comm_id)${timed ? `,
+         boost =
+         (SELECT COALESCE(SUM(t.boost), 0) FROM trophies t WHERE t.np_comm_id = games.np_comm_id)` : ''}
         WHERE np_comm_id IN (${chunk.map(() => '?').join(',')})`,
       chunk,
     );

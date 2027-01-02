@@ -93,6 +93,16 @@ CREATE TABLE IF NOT EXISTS games (
   -- consecutive scans where PSN's trophy count disagreed with ours.
   -- Three or more means a mismatched record, not a DLC drop. Migration 045.
   size_disagreements INTEGER NOT NULL DEFAULT 0,
+  -- How long the game takes, for the time boost. Measured by
+  -- jobs/playtime-board.mjs, or typed by a mod with /time, which always wins.
+  -- 0 means nobody here has needed ten hours. See migrations/048-time-boost.sql.
+  time_hours        REAL,
+  time_people       INTEGER NOT NULL DEFAULT 0,  -- finishers who stopped, behind time_hours
+  time_typed        REAL,
+  time_idle         INTEGER NOT NULL DEFAULT 0,  -- 1 = an idle game, so never a boost
+  time_by           TEXT,                 -- discord id of whoever said so
+  time_at           INTEGER,
+  boost             INTEGER NOT NULL DEFAULT 0,  -- in max_points already; written by the re-price
   /* when rarity was last READ. staleness and scan.mjs's TTL both use this. */
   refreshed_at      INTEGER NOT NULL,
   /* when the rarity sweep last TRIED, read or not. see migration 046. */
@@ -113,6 +123,7 @@ CREATE TABLE IF NOT EXISTS trophies (
   earned_rate       REAL,                 -- percent, 2.71
   points            INTEGER,              -- denormalised, and BLENDED with local rarity
   local_earned      INTEGER NOT NULL DEFAULT 0,  -- members here who have this trophy
+  boost             INTEGER NOT NULL DEFAULT 0,  -- this trophy's share of games.boost, in points already
   PRIMARY KEY (np_comm_id, trophy_id),
   FOREIGN KEY (np_comm_id) REFERENCES games(np_comm_id) ON DELETE CASCADE
 );

@@ -33,6 +33,7 @@ import { settleGoals } from './lib/goals.mjs';
 import { settleRarest } from './lib/rarest.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
 import { repairNames } from './lib/identity.mjs';
+import { hasTimes, loadBoosts, settleTimes } from './lib/times.mjs';
 import { drawCards, drawProfiles, drawBoard, drawHome, drawContested } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
@@ -224,7 +225,7 @@ async function writeLocalCounts({ earned, started }) {
   await db.runBatch(statements);
 }
 
-async function rescoreTrophies(local) {
+async function rescoreTrophies(local, boosts) {
   const startedAt = Date.now();
   const games = await db.query('SELECT np_comm_id FROM games ORDER BY np_comm_id');
 
@@ -260,18 +261,21 @@ async function rescoreTrophies(local) {
   // statement is still an indexed lookup rather than a scan.
   const flush = async (rows) => {
     const byValue = new Map();
-    for (const [points, gameId, trophyId] of rows) {
-      if (!byValue.has(points)) byValue.set(points, []);
-      byValue.get(points).push([gameId, trophyId]);
+    for (const [points, gameId, trophyId, boost] of rows) {
+      // The boost is written with the points it is part of, or not at all when the
+      // database has not had migration 048.
+      const set = `points = ${D1.lit(points)}` + (boosts ? `, boost = ${D1.lit(boost)}` : '');
+      if (!byValue.has(set)) byValue.set(set, []);
+      byValue.get(set).push([gameId, trophyId]);
     }
 
     const statements = [];
-    for (const [points, pairs] of byValue) {
+    for (const [set, pairs] of byValue) {
       const PER = 200; // no bound-parameter ceiling now, only statement length
       for (let k = 0; k < pairs.length; k += PER) {
         const part = pairs.slice(k, k + PER);
         statements.push(
-          `UPDATE trophies SET points = ${D1.lit(points)} WHERE (np_comm_id, trophy_id) IN (VALUES ` +
+          `UPDATE trophies SET ${set} WHERE (np_comm_id, trophy_id) IN (VALUES ` +
             part.map(([g, t]) => `(${D1.lit(g)},${D1.lit(t)})`).join(',') +
             ')',
         );
@@ -284,7 +288,8 @@ async function rescoreTrophies(local) {
     const slice = games.slice(i, i + PAGE);
     const rows = await db.query(
       `SELECT np_comm_id,
-              json_group_array(json_array(trophy_id, type, earned_rate, points)) AS defs
+              json_group_array(json_array(trophy_id, type, earned_rate, points, group_id${
+                boosts ? ', boost' : ''})) AS defs
          FROM trophies
         WHERE np_comm_id IN (${slice.map(() => '?').join(',')})
         GROUP BY np_comm_id`,
@@ -296,7 +301,7 @@ async function rescoreTrophies(local) {
       // The whole point of doing this centrally: every trophy in the game is
       // priced against what the entire server has earned, at one instant.
       const scored = scoreGameTrophies(
-        defs.map(([id, type, rate]) => ({ id, type, rate })),
+        defs.map(([id, type, rate, , group]) => ({ id, type, rate, group })),
         undefined,
         local
           ? {
@@ -306,21 +311,24 @@ async function rescoreTrophies(local) {
               ),
             }
           : null,
-        { locked: locked.has(row.np_comm_id) },
+        { locked: locked.has(row.np_comm_id), boost: boosts?.get(row.np_comm_id) ?? 0 },
       );
-      const wasByeId = new Map(defs.map(([id, , , pts]) => [id, pts ?? 0]));
+      const wasByeId = new Map(defs.map(([id, , , pts, , boost]) => [id, { points: pts ?? 0, boost: boost ?? 0 }]));
 
       // Only write trophies whose value actually moved. On a no-op rescore
       // that is zero rows, which matters because D1 charges for writes and a
       // blind rewrite of 500,000 trophies would burn a day's allowance.
-      const moved = scored.filter((t) => t.points !== wasByeId.get(t.id));
+      const moved = scored.filter((t) => {
+        const was = wasByeId.get(t.id);
+        return t.points !== was.points || (boosts && (t.boost ?? 0) !== was.boost);
+      });
       if (!moved.length) continue;
 
       changedGames += 1;
       changedTrophies += moved.length;
       if (scored.some((t) => t.estimated)) estimatedGames += 1;
 
-      for (const t of moved) pending.push([t.points, row.np_comm_id, t.id]);
+      for (const t of moved) pending.push([t.points, row.np_comm_id, t.id, t.boost ?? 0]);
     }
 
     // Written a PAGE at a time rather than a game at a time. The first version
@@ -372,7 +380,7 @@ async function rescoreTrophies(local) {
 // ---------------------------------------------------------------- games ----
 
 /** games.max_points is the sum of its trophies. Recomputed in one statement. */
-async function rescoreGames() {
+async function rescoreGames(boosts) {
   // Only the games whose total actually moved. A rescore that re-priced four
   // hundred trophies used to rewrite max_points on all twenty-six thousand
   // games; now it writes the handful whose sum is different.
@@ -382,6 +390,19 @@ async function rescoreGames() {
      WHERE max_points IS NOT
        (SELECT COALESCE(SUM(t.points), 0) FROM trophies t WHERE t.np_comm_id = games.np_comm_id)`,
   );
+
+  // What of that is the time boost, for the pages to show. Summed from the
+  // trophies it was shared across, so it is what was paid and not what was due: a
+  // locked game and an all-easy one both pay none of it.
+  if (boosts) {
+    await db.run(
+      `UPDATE games SET boost =
+         (SELECT COALESCE(SUM(t.boost), 0) FROM trophies t WHERE t.np_comm_id = games.np_comm_id)
+       WHERE (boost > 0 OR time_hours >= 20 OR time_typed >= 20)
+         AND boost IS NOT
+         (SELECT COALESCE(SUM(t.boost), 0) FROM trophies t WHERE t.np_comm_id = games.np_comm_id)`,
+    );
+  }
 
   // The completion denominator. Independent of scoring — it is just the game's
   // trophy make-up — but recomputed here so a game added by an older build,
@@ -570,8 +591,27 @@ async function main() {
   const local = await countLocalRarity();
   await writeLocalCounts(local);
 
-  await rescoreTrophies(local);
-  await rescoreGames();
+  /**
+   * The time boost. Times first, so a run of the hours job that finished today is
+   * in tonight's prices. Null boosts means migration 048 has not run yet, and then
+   * everything below prices exactly as it did before there was one.
+   */
+  let boosts = null;
+  if (await hasTimes(db)) {
+    try {
+      const times = await settleTimes(db);
+      if (times) console.log(`times: ${times.timed} games at 20 hours or more, ${times.changed} changed`);
+    } catch (err) {
+      console.error('Could not read the new times, so the old ones stand:', err.message);
+    }
+    boosts = await loadBoosts(db);
+    console.log(`time boost: ${boosts.size} games`);
+  } else {
+    console.log('No time boost yet: run migrate first.');
+  }
+
+  await rescoreTrophies(local, boosts);
+  await rescoreGames(boosts);
 
   const members = await db.query(
     'SELECT discord_id, psn_account_id, psn_online_id, points, completion FROM members ORDER BY points DESC',

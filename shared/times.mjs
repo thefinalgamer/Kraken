@@ -1,0 +1,93 @@
+/**
+ * THE TIME BOOST. Long games pay extra, on top of what rarity says.
+ *
+ * Pelziowo, 30 December: a 93 hour JRPG paid 138 points while Astro's Playroom,
+ * six hours, paid 563. Rarity measures how few people did a thing, never how
+ * long it took, so this is a second figure rather than a change to the first.
+ *
+ * Martin's rules, 1 January 2027:
+ *
+ *   1. A game that takes 20 hours or more gets a boost.
+ *   2. 100 points for every full 10 hours. No cap.
+ *   3. It is earned through the MAIN GAME trophies, a share with each one, so a
+ *      trophy nobody can earn any more never locks somebody out of the rest.
+ *   4. DLC pays its own points and no boost.
+ *   5. An idle game gets nothing. A mod marks those.
+ *
+ * HOURS SET THE PRICE, TROPHIES PAY IT OUT. Nobody's own playtime is ever an
+ * input to their score: the time is the game's, measured across everybody here
+ * who finished it and stopped (jobs/playtime-board.mjs), so leaving a console on
+ * overnight is worth nothing.
+ *
+ * ONE FILE, because the rescore, the settle, the bot and the site all have to
+ * agree on it.
+ */
+export const TIME_BOOST = { from: 20, every: 10, points: 100 };
+
+/** Consoles we have times for. PS3 and Vita come later; PSN has no hours for them. */
+export const isTimed = (platform) => /PS4|PS5/.test(String(platform ?? ''));
+
+/** The hours a game goes by: a mod's figure first, then the measured one. */
+export function gameHours(game) {
+  const typed = Number(game?.time_typed);
+  if (game?.time_typed != null && Number.isFinite(typed)) return typed;
+  const measured = Number(game?.time_hours);
+  return game?.time_hours != null && Number.isFinite(measured) ? measured : null;
+}
+
+/** What finishing the main game pays on top, in whole points. */
+export function timeBoost(game, cfg = TIME_BOOST) {
+  if (Number(game?.time_idle) === 1) return 0;
+  const hours = gameHours(game);
+  if (hours === null || hours < cfg.from) return 0;
+  return Math.floor(hours / cfg.every) * cfg.points;
+}
+
+/**
+ * Which stopwatch a game wears: 'boost', 'idle', 'none yet', or null for a game
+ * we know is under 20 hours. `paid` is games.boost, what the last re-price
+ * actually handed out, so the page can never promise points nobody has.
+ */
+export function timeState(game) {
+  if (!(Number(game?.max_points) > 0)) return null;
+  if (Number(game?.time_idle) === 1) return 'idle';
+  if (Number(game?.boost) > 0) return 'boost';
+  return gameHours(game) === null ? 'none yet' : null;
+}
+
+const WEIGHT = { gold: 90, silver: 30, bronze: 15 };
+
+/**
+ * Share a boost out across a game's main trophies, in place.
+ *
+ * Weighted 90/30/15 with nothing on the platinum, the same weights completion
+ * uses, because a platinum is handed over for earning the others. Whole points,
+ * and they always add up to exactly the boost: the fractions left over go one
+ * each to the trophies that were closest to another point.
+ *
+ * @param {Array<{id, type, group, points}>} trophies
+ */
+export function shareBoost(trophies, boost) {
+  for (const t of trophies) t.boost = 0;
+  const total = Math.floor(Number(boost) || 0);
+  if (total <= 0) return trophies;
+
+  const main = trophies.filter((t) => (t.group ?? 'default') === 'default');
+  if (!main.length) return trophies;
+  // A list of nothing but a platinum has no weight at all, so it is shared evenly.
+  const flat = !main.some((t) => WEIGHT[t.type]);
+  const parts = main.map((t) => ({ t, w: flat ? 1 : WEIGHT[t.type] ?? 0 }));
+  const sum = parts.reduce((n, p) => n + p.w, 0);
+
+  let left = total;
+  for (const p of parts) {
+    const exact = (total * p.w) / sum;
+    p.t.boost = Math.floor(exact);
+    p.rest = exact - p.t.boost;
+    left -= p.t.boost;
+  }
+  parts.sort((a, b) => b.rest - a.rest || Number(a.t.id) - Number(b.t.id));
+  for (let i = 0; i < left; i++) parts[i].t.boost += 1;
+  for (const { t } of parts) t.points += t.boost;
+  return trophies;
+}

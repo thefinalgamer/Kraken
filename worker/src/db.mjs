@@ -445,6 +445,24 @@ export async function setPointsLocked(env, title, { on, by, npCommId = null }) {
   return rows;
 }
 
+/**
+ * A mod's word on how long ONE edition takes. Only what is passed is changed.
+ *
+ * It moves no points, like setPointsLocked above and for the same reason: the
+ * rescore and the settle read it and do the arithmetic.
+ */
+export async function setGameTime(env, npCommId, { hours, idle, by }) {
+  const sets = [];
+  const args = [];
+  if (hours !== undefined) { sets.push('time_typed = ?'); args.push(hours); }
+  if (idle !== undefined) { sets.push('time_idle = ?'); args.push(idle ? 1 : 0); }
+  if (!sets.length) return 0;
+  const res = await env.DB.prepare(
+    `UPDATE games SET ${sets.join(', ')}, time_by = ?, time_at = ? WHERE np_comm_id = ?`,
+  ).bind(...args, String(by ?? '') || null, Date.now(), npCommId).run();
+  return res?.meta?.changes ?? 0;
+}
+
 /** Flag or clear ONE trophy. Returns whether a row actually moved. */
 export async function setTrophyUnobtainable(env, npCommId, trophyId, { on, note, by }) {
   const res = await env.DB.prepare(

@@ -596,6 +596,13 @@ test('the bar sheds what it cannot fit, in order, and says so in the CSS', async
   }
 });
 
+test('the game name is quieter than the numbers', async () => {
+  // 1 January: "maybe the game title text be a bit smaller the rest keep as is"
+  const { out } = await render();
+  const size = Number(/\.game\{[^}]*font-size:([\d.]+)em/.exec(out)?.[1]);
+  assert.ok(size > 0.9 && size < 1, String(size));
+});
+
 test('what does not fit is worked out from the numbers on this bar', async () => {
   // RobThanatos has 121,055 golds. A ladder measured on one person spills for another.
   const first = (out) => Number(/@media \(max-width:(\d+)px\)/.exec(out)?.[1]);

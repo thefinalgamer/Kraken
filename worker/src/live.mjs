@@ -352,7 +352,7 @@ export async function pollMember(env, member) {
      */
     if (moved.npCommunicationId === play.id) {
       const { results: priced = [] } = await env.DB.prepare(
-        `SELECT t.trophy_id, t.points, t.local_earned, g.local_started
+        `SELECT t.*, g.local_started
            FROM trophies t
            LEFT JOIN games g ON g.np_comm_id = t.np_comm_id
           WHERE t.np_comm_id = ?`,
@@ -387,7 +387,7 @@ export async function pollMember(env, member) {
         const points = Number(row.points) || 0;
         const at = Number(earnedAt.get(id));
         return Number.isFinite(at) && at > settledAt
-          ? withEarnerCounted(points, row.local_earned, row.local_started)
+          ? withEarnerCounted(points, row.local_earned, row.local_started, row.boost)
           : points;
       };
 

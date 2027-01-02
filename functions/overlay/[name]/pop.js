@@ -95,8 +95,7 @@ const MEMBER = `
  * through everything they have ever earned.
  */
 const NEWEST = `
-  SELECT mt.np_comm_id, mt.trophy_id, mt.earned_at,
-         t.name, t.type, t.points, t.earned_rate, t.local_earned,
+  SELECT t.*, mt.np_comm_id, mt.trophy_id, mt.earned_at,
          g.title AS game, g.local_started
     FROM member_trophies mt
     JOIN trophies t ON t.np_comm_id = mt.np_comm_id AND t.trophy_id = mt.trophy_id
@@ -555,7 +554,7 @@ async function render({ env, request, params, waitUntil }) {
    */
   const paid = Number(member.last_update_at) >= Number(row.earned_at)
     ? Number(row.points) || 0
-    : withEarnerCounted(row.points, row.local_earned, row.local_started);
+    : withEarnerCounted(row.points, row.local_earned, row.local_started, row.boost);
   const climb = await climbFor(env, member, row, paid);
 
   return new Response(

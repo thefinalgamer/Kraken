@@ -23,6 +23,7 @@ import {
   secureUrl, numberedPager, trophyGlyph, PLATFORMS, PLATFORM_SQL,
 } from './_lib/page.js';
 import { titleMatchSql, titleContains } from '../shared/search.mjs';
+import { gameHours, timeState } from '../shared/times.mjs';
 
 const PER_PAGE = 50;
 
@@ -151,6 +152,11 @@ const ownersSql = (count) => `
      AND mg.np_comm_id IN (${Array(count).fill('?').join(',')})
    GROUP BY mg.np_comm_id`;
 
+/** How long each game takes. Its own query, so the page survives a push before the migrate. */
+const timesSql = (count) => `
+  SELECT np_comm_id, max_points, boost, time_hours, time_typed, time_idle
+    FROM games WHERE np_comm_id IN (${Array(count).fill('?').join(',')})`;
+
 /** A query that costs a detail, never the page, when it fails. */
 const rowsOf = async (query) => {
   try {
@@ -207,10 +213,44 @@ export const consoleTag = (platform, dlc = 0) =>
     : '';
 
 /**
+ * The stopwatch: a plus for a boosted game, a pause sign for an idle one, hollow
+ * with a question mark when nobody has given us a time. Drawn and approved on
+ * 1 January 2027, see claude/time-boost-look.md. The shapes are cut out of the
+ * face rather than painted on it, so they are right on any row colour.
+ */
+const WATCH_TOP = 'M12 1h8v4h-2v3h-4V5h-2zM24.2 6.2l3.4 3.2-2.3 2.4-3.4-3.2z';
+const WATCH_FACE = 'M16 7a12 12 0 1 0 0 24 12 12 0 0 0 0-24z';
+const WATCH = {
+  boost: `${WATCH_FACE}M14 12.5h4v4.5h4.5v4H18v4.5h-4V21H9.5v-4H14z`,
+  idle: `${WATCH_FACE}M10.6 13.5h4v11h-4zM17.4 13.5h4v11h-4z`,
+  'none yet': `${WATCH_FACE}m0 3.4a8.6 8.6 0 1 1 0 17.2 8.6 8.6 0 0 1 0-17.2z`,
+};
+const stopwatch = (state) =>
+  `<svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${
+    WATCH_TOP}${WATCH[state]}"/>${
+    state === 'none yet' ? '<text x="16" y="24.3" text-anchor="middle" fill="currentColor">?</text>' : ''
+  }</svg>`;
+
+/** The Time cell. Empty for a game we know is quick, because there is nothing to say. */
+function timeCell(t) {
+  const state = t ? timeState(t) : null;
+  if (!state) return '<span class="tm"></span>';
+  const words = {
+    boost: () => {
+      const hours = gameHours(t);
+      return `<b>+${n(t.boost)}</b>${hours ? `<small>${n(Math.round(hours))} hours</small>` : ''}`;
+    },
+    idle: () => '<b>No boost</b><small>Idle game</small>',
+    'none yet': () => '<b class="q">No time yet</b>',
+  }[state]();
+  return `<span class="tm ${state === 'boost' ? 'on' : 'off'}">${stopwatch(state)}<span>${words}</span></span>`;
+}
+
+/**
  * One game. The same markup is a slanted row or a cover, and which one is a
  * class on the page, so the switch asks the server for nothing.
  */
-function gameRow(g, cups, own) {
+function gameRow(g, cups, own, times = null) {
   const { row, chip } = trouble(g);
   const dlc = cups ? Number(cups.dlc) || 0 : null;
   const owned = own ? Number(own.owned) || 0 : null;
@@ -245,6 +285,7 @@ function gameRow(g, cups, own) {
             owned,
           )}</span><i class="cw"> finished it</i><i class="ph"> done</i>`
     }</span>
+    ${times ? timeCell(times.get(g.np_comm_id)) : ''}
     <span class="pts">${
       Number(g.estimated) === 1 ? '<small class="est">est</small>' : ''
     }${n(g.max_points)}<small class="p">pts</small></span>
@@ -421,12 +462,14 @@ export async function onRequestGet({ env, request }) {
   // shows every page back to 1 and the next one if there is one. Nothing counts
   // the consoles or the DLC overnight either, and more kv keys to save one page
   // number is not a trade worth making.
-  const [counted, cupRows, ownRows, closing] = await Promise.all([
+  const [counted, cupRows, ownRows, closing, timeRows] = await Promise.all([
     q || plat || noDlc ? null : listedCount(env, payOnly),
     ids.length ? rowsOf(env.DB.prepare(cupsSql(ids.length)).bind(...ids)) : [],
     ids.length ? rowsOf(env.DB.prepare(ownersSql(ids.length)).bind(...ids)) : [],
     front ? rowsOf(env.DB.prepare(CLOSING).bind(Date.now())) : [],
+    ids.length ? rowsOf(env.DB.prepare(timesSql(ids.length)).bind(...ids)) : [],
   ]);
+  const times = timeRows.length ? new Map(timeRows.map((r) => [r.np_comm_id, r])) : null;
   const cups = new Map(cupRows.map((r) => [r.np_comm_id, r]));
   const own = new Map(ownRows.map((r) => [r.np_comm_id, r]));
 
@@ -506,10 +549,10 @@ export async function onRequestGet({ env, request }) {
 
     ${
       games.length
-        ? `<div class="ghead" aria-hidden="true"><span></span><span>Game</span><span class="wide">Trophies</span><span
-              class="wide">Total</span><span class="wide">DLC</span><span>Finished</span><span>Points</span></div>
-           <ul class="games2">${games
-             .map((g) => gameRow(g, cups.get(g.np_comm_id), own.get(g.np_comm_id)))
+        ? `<div class="ghead${times ? ' timed' : ''}" aria-hidden="true"><span></span><span>Game</span><span class="wide">Trophies</span><span
+              class="wide">Total</span><span class="wide">DLC</span><span>Finished</span>${times ? '<span class="tm">Time</span>' : ''}<span>Points</span></div>
+           <ul class="games2${times ? ' timed' : ''}">${games
+             .map((g) => gameRow(g, cups.get(g.np_comm_id), own.get(g.np_comm_id), times))
              .join('')}</ul>`
         : `<p class="gnone">${
             q

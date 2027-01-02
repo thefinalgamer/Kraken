@@ -2380,6 +2380,21 @@ a.dt:focus-visible{outline:none}
 .game .pts .est,.gbig .est{border:0;padding:0;color:var(--brass)}
 .game .pts .est{margin:0 7px 0 0;font-size:11px}
 .game.all .num,.game.all .pts{color:#d3aaa7}
+/* The Time column. Only on a computer and only in the list, for now. */
+.tm{display:none}
+@media (min-width:961px){
+  html:not(.gcovers) .timed .game,html:not(.gcovers) .ghead.timed{grid-template-columns:150px minmax(0,1fr) 192px 40px 46px 74px 122px 84px}
+  html:not(.gcovers) .timed .tm{display:flex;align-items:center;gap:9px;padding-left:8px;white-space:nowrap}
+  .ghead.timed .tm{text-align:left}
+}
+.game .tm.on{color:var(--ink)}
+.game .tm.off{color:#9fb2b6}
+.game .tm svg{flex:none}
+.game .tm text{font:800 15px "Saira Semi Condensed",Inter,system-ui,sans-serif}
+.game .tm b,.game .tm small{display:block;line-height:1.15}
+.game .tm b{font:800 19px/1.15 "Saira Semi Condensed",Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.game .tm b.q{font-size:15px;font-weight:700}
+.game .tm small{font:500 12px/1.3 Inter,system-ui,sans-serif;color:#a9bcc0}
 .gcups{display:grid;grid-template-columns:42px 51px 51px 48px;font-size:15px;line-height:1;font-weight:700;
   font-variant-numeric:tabular-nums}
 .gcups.close{display:flex;gap:16px}

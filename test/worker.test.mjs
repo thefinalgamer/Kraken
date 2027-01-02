@@ -209,9 +209,9 @@ test('/game shows what the member banks, not the game\'s raw worth', async () =>
    */
   const src = SRC;
 
-  assert.match(src, /function worthLine\(member, banked, fullValue, remaining\)/,
+  assert.match(src, /function worthLine\(member, banked, fullValue, remaining, boost = /,
     'the line is a named function, so it can be reasoned about in one place');
-  assert.match(src, /worthLine\(member, banked, fullValue, worth\)/, 'and the card calls it');
+  assert.match(src, /worthLine\(member, banked, fullValue, worth, /, 'and the card calls it');
   assert.ok(
     !/\*\*Worth to you:\*\* \$\{n\(banked\)\} of \$\{n\(fullValue\)\}/.test(
       src.slice(src.indexOf('const owners = await db.gameOwners')),

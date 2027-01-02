@@ -346,7 +346,7 @@ export async function drawGame(kind, member, g, opts = {}) {
   const card = {
     title: g.title,
     platform: g.platform,
-    points: started ? Number(g.max_points) || 0 : displayBanked(g.member_points, member.completion),
+    points: started ? Number(g.max_points) || 0 : displayBanked(g.member_points, member.completion, g.member_boost),
     worth: Number(g.max_points) || 0,
     owners: Number(g.local_started) || 0,
     done: Number(g.completed_here) || 0,

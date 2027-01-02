@@ -33,7 +33,7 @@ import { settleGoals } from './lib/goals.mjs';
 import { settleRarest } from './lib/rarest.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
 import { repairNames } from './lib/identity.mjs';
-import { hasTimes, loadBoosts, settleTimes } from './lib/times.mjs';
+import { hasTimes, loadBoosts, memberBoosts, settleTimes } from './lib/times.mjs';
 import { drawCards, drawProfiles, drawBoard, drawHome, drawContested } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
@@ -497,7 +497,8 @@ async function rescoreMember(member) {
   // Completion IS recomputed, because it depends on which games are worth
   // nothing and a scoring change moves that line. Same query the scan uses.
   const { completion } = await memberCompletion(db, member.psn_account_id);
-  const points = applyCompletion(rawPoints, completion);
+  const extra = (await memberBoosts(db, [member.psn_account_id])).get(member.psn_account_id);
+  const points = applyCompletion(rawPoints, completion, extra);
 
   await db.run(
     'UPDATE members SET raw_points = ?, points = ?, completion = ? WHERE discord_id = ?',

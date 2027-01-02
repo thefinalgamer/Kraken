@@ -72,6 +72,7 @@ const BOARD = `
          m.live_since, m.live_checked_at,
          COUNT(*)                        AS live_trophies,
          SUM(COALESCE(t.points, 0))      AS live_raw,
+         SUM(COALESCE(t.boost, 0))       AS live_boost,
          SUM(CASE WHEN t.trophy_id IS NULL THEN 1 ELSE 0 END) AS unpriced,
          MAX(mt.earned_at)               AS last_live_at
     FROM member_trophies mt
@@ -239,7 +240,7 @@ export async function onRequestGet({ env }) {
    * read as "all my points vanished" rather than as a figure waiting on a scan.
    */
   const rows = results
-    .map((m) => ({ ...m, points: displayBanked(Number(m.live_raw) || 0, m.completion) }))
+    .map((m) => ({ ...m, points: displayBanked(Number(m.live_raw) || 0, m.completion, m.live_boost) }))
     .sort((a, b) => b.points - a.points || b.live_trophies - a.live_trophies);
 
   const total = rows.length;

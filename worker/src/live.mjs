@@ -393,6 +393,8 @@ export async function pollMember(env, member) {
 
       if (held.length && held.every((id) => price.has(id))) {
         play.points = held.reduce((sum, id) => sum + worth(id), 0);
+        // How much of that is time boost, which completion does not touch.
+        play.boost = held.reduce((sum, id) => sum + (Number(price.get(id).boost) || 0), 0);
         await env.DB.prepare('UPDATE members SET live_play = ? WHERE psn_account_id = ?')
           .bind(JSON.stringify(play), member.psn_account_id)
           .run()

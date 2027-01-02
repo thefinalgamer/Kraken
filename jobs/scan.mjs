@@ -29,9 +29,10 @@
 import { D1 } from './lib/d1.mjs';
 import { PsnClient, PsnPrivateError } from './lib/psn.mjs';
 import {
-  isUnrated, explainDelta, completionWeight, applyCompletion, scoreGameTrophies,
+  isUnrated, explainDelta, completionWeight, applyCompletion, boostWithin, scoreGameTrophies,
 } from '../shared/scoring.mjs';
 import { memberCompletion } from './lib/completion.mjs';
+import { memberBoosts } from './lib/times.mjs';
 import {
   MARK_WINDOW_SQL, COUNT_WINDOW_SQL, streamWindow, sweepable,
   streamWindows, MEMBER_WINDOWS_SQL, SWEEP_WINDOW_MS,
@@ -1174,6 +1175,11 @@ async function scanMember(psn, member, updateNo) {
   const totals = await rollUp(summary, titles, pointsByGame, accountId);
   const pointsEarned = changelog.reduce((n, c) => n + c.points_gained, 0);
   const delta = explainDelta({
+    earnedBoost: changelog.reduce((n, c) => n + (c.boost_gained ?? 0), 0),
+    // What was reported last time never said how much of it was boost, so it is read
+    // back off the score. Anything paid since lands in drift, as it should.
+    boostBefore: boostWithin(before.rawPoints, before.points, before.completion),
+    boostAfter: totals.boost,
     earnedRaw: pointsEarned,
     rawBefore: before.rawPoints,
     rawAfter: totals.rawPoints,
@@ -2067,19 +2073,23 @@ async function priceTheChangelog(changelog) {
   for (let i = 0; i < ids.length; i += 80) {
     const slice = ids.slice(i, i + 80);
     const rows = await db.query(
-      `SELECT np_comm_id, trophy_id, points FROM trophies
+      `SELECT np_comm_id, trophy_id, points, boost FROM trophies
         WHERE np_comm_id IN (${slice.map(() => '?').join(',')})`,
       slice,
     );
-    for (const r of rows) priceOf.set(`${r.np_comm_id} ${r.trophy_id}`, r.points ?? 0);
+    for (const r of rows) priceOf.set(`${r.np_comm_id} ${r.trophy_id}`, r);
   }
 
   for (const c of changelog) {
     let total = 0;
+    let boost = 0;
     for (const id of c.new_trophy_ids ?? []) {
-      total += priceOf.get(`${c.np_comm_id} ${id}`) ?? 0;
+      const price = priceOf.get(`${c.np_comm_id} ${id}`);
+      total += price?.points ?? 0;
+      boost += price?.boost ?? 0;
     }
     c.points_gained = total;
+    c.boost_gained = boost;
   }
 }
 
@@ -2175,6 +2185,8 @@ async function rollUp(summary, titles, pointsByGame, accountId) {
   let rawPoints = 0;
   for (const p of pointsByGame.values()) rawPoints += p;
 
+  const boost = (await memberBoosts(db, [accountId])).get(accountId);
+
   // memberCompletion() already floors to two places.
   const completionPct = completion;
 
@@ -2190,7 +2202,8 @@ async function rollUp(summary, titles, pointsByGame, accountId) {
     // went from 49.00% to 52.10%" instead of showing an unexplained jump on
     // games nobody touched.
     rawPoints,
-    points: applyCompletion(rawPoints, completionPct),
+    boost,
+    points: applyCompletion(rawPoints, completionPct, boost),
     projects: titles.length,
     completed,
   };

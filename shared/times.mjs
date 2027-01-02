@@ -55,6 +55,20 @@ export function timeState(game) {
   return gameHours(game) === null ? 'none yet' : null;
 }
 
+/**
+ * How much of somebody's points in a game is time boost: their trophies' shares of it.
+ *
+ * SQL, because trophies.boost is the one record of who earned what and every page that
+ * prints a banked figure needs it. `mg` and `g` are the query's own names for
+ * member_games and games. CHEAP: a game with no boost is never looked into, and one with
+ * a boost reads only the trophies that hunter has.
+ */
+export const earnedBoostSql = (mg = 'mg', g = 'g') => `CASE WHEN ${g}.boost > 0 THEN (
+           SELECT COALESCE(SUM(bt.boost), 0)
+             FROM json_each(COALESCE(${mg}.earned_ids, '[]')) be
+            CROSS JOIN trophies bt
+               ON bt.np_comm_id = ${mg}.np_comm_id AND bt.trophy_id = be.value) ELSE 0 END`;
+
 const WEIGHT = { gold: 90, silver: 30, bronze: 15 };
 
 /**

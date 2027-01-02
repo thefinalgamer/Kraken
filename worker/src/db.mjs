@@ -7,6 +7,7 @@
  */
 
 import { FINISHABLE_SQL, RANDOM_PICKS, BACKLOG_MAX } from '../../shared/votes.mjs';
+import { earnedBoostSql } from '../../shared/times.mjs';
 import {
   searchKey, titleMatchSql, titleContains, titleStartsWith,
 } from '../../shared/search.mjs';
@@ -864,7 +865,7 @@ export const gameTrophies = (env, npCommId) =>
     // local_earned is needed by the "N/M here" line on /game. It was missing
     // from this list, so that line rendered 0 for every trophy in every game
     // regardless of what the rescore had counted.
-    'SELECT trophy_id, name, type, earned_rate, points, local_earned FROM trophies WHERE np_comm_id = ?',
+    'SELECT trophy_id, name, type, earned_rate, points, boost, local_earned FROM trophies WHERE np_comm_id = ?',
     [npCommId],
   );
 
@@ -954,6 +955,7 @@ export function backlog(env, accountId, sort = 'value', limit = 5) {
             g.np_comm_id,
             mg.progress,
             (g.max_points - mg.points)              AS remaining_points,
+            (g.boost - ${earnedBoostSql()})         AS remaining_boost,
             (g.trophy_count - mg.earned_total)      AS remaining_trophies,
             (SELECT t.earned_rate FROM trophies t
               WHERE t.np_comm_id = g.np_comm_id AND t.type = 'platinum' LIMIT 1) AS plat_rate,

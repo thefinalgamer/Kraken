@@ -231,17 +231,14 @@ const stopwatch = (state) =>
     state === 'none yet' ? '<text x="16" y="24.3" text-anchor="middle" fill="currentColor">?</text>' : ''
   }</svg>`;
 
-/**
- * The Time cell. Empty for a game we know is quick, because there is nothing to say.
- * `pays` is for a hunter's own page, where every figure has been through completion.
- */
-export function timeCell(t, pays = (boost) => boost) {
+/** The Time cell. Empty for a game we know is quick, because there is nothing to say. */
+export function timeCell(t) {
   const state = t ? timeState(t) : null;
   if (!state) return '<span class="tm"></span>';
   const words = {
     boost: () => {
       const hours = gameHours(t);
-      return `<b>+${n(pays(Number(t.boost)))}</b>${hours ? `<small>${n(Math.round(hours))} hours</small>` : ''}`;
+      return `<b>+${n(t.boost)}</b>${hours ? `<small>${n(Math.round(hours))} hours</small>` : ''}`;
     },
     idle: () => '<b>No boost</b><small>Idle game</small>',
     'none yet': () => '<b class="q">No time yet</b>',

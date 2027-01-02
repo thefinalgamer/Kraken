@@ -149,7 +149,7 @@ test('the climb is the one this trophy won, and no other', { skip: !DatabaseSync
       prev_rank INTEGER, points INTEGER, raw_points INTEGER, overlay_seen_at INTEGER, last_update_at INTEGER,
       twitch_login TEXT, live_since INTEGER, live_checked_at INTEGER);
     CREATE TABLE trophies (np_comm_id TEXT, trophy_id INTEGER, name TEXT, type TEXT, points INTEGER,
-      earned_rate REAL, local_earned INTEGER);
+      earned_rate REAL, local_earned INTEGER, boost INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE games (np_comm_id TEXT, title TEXT, local_started INTEGER);
     CREATE TABLE member_trophies (psn_account_id TEXT, np_comm_id TEXT, trophy_id INTEGER, earned_at INTEGER);
     INSERT INTO games VALUES ('G', 'Game', NULL);`);
@@ -165,7 +165,7 @@ test('the climb is the one this trophy won, and no other', { skip: !DatabaseSync
   let id = 0;
   const earn = async (points, minutesAgo, type = 'silver') => {
     id += 1;
-    d.prepare('INSERT INTO trophies VALUES (?,?,?,?,?,5,NULL)').run('G', id, `T${id}`, type, points);
+    d.prepare('INSERT INTO trophies VALUES (?,?,?,?,?,5,NULL,0)').run('G', id, `T${id}`, type, points);
     d.prepare('INSERT INTO member_trophies VALUES (?,?,?,?)').run('me', 'G', id, NOW - minutesAgo * MIN);
     const res = await mod.onRequestGet({
       env, request: new Request('https://x/overlay/Pelzio/pop'), params: { name: 'Pelzio' },
@@ -184,7 +184,7 @@ test('the climb is the one this trophy won, and no other', { skip: !DatabaseSync
   assert.equal(climb(await earn(20, 5)), '2nd to 1st', '1,290 without it, 1,310 with');
 
   // Two in the same second, which is how a platinum always lands.
-  d.prepare('INSERT INTO trophies VALUES (?,?,?,?,?,5,NULL)').run('G', 90, 'The platinum', 'platinum', 5);
+  d.prepare('INSERT INTO trophies VALUES (?,?,?,?,?,5,NULL,0)').run('G', 90, 'The platinum', 'platinum', 5);
   d.prepare('INSERT INTO member_trophies VALUES (?,?,?,?)').run('me', 'G', 90, NOW - 4 * MIN);
   assert.match(await earn(5, 4, 'bronze'), /The platinum/, 'the platinum is the one to show');
 });

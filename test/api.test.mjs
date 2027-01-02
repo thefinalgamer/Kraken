@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { applyCompletion, displayBanked } from '../shared/scoring.mjs';
+import { applyCompletion, boostWithin, displayBanked } from '../shared/scoring.mjs';
 
 /**
  * The JSON API. GET /api/hunter/<name>
@@ -165,7 +165,7 @@ test('points move while they play, using the board\'s own arithmetic', async () 
    * agree with the update that follows it.
    */
   const priced = 47 + 300;
-  const expected = applyCompletion(260580 - 47 + priced, 70.9);
+  const expected = applyCompletion(260580 - 47 + priced, 70.9, boostWithin(260580, 184751, 70.9));
 
   const { body } = await get({
     member: { ...MEMBER, live_play: playNote(priced) },

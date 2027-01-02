@@ -33,6 +33,7 @@ import {
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
 import { matchNames } from '../_lib/names.js';
 import { timesSql, timeCell } from '../games.js';
+import { earnedBoostSql } from '../../shared/times.mjs';
 
 /**
  * Sorts, as a whitelist. The key never reaches SQL — it picks a fragment.
@@ -131,7 +132,7 @@ const GAME_BY_TITLE = `
    LIMIT 1`;
 
 const TROPHY_COLS = `trophy_id, name, detail, type, icon_url, hidden,
-         earned_rate, points, local_earned`;
+         earned_rate, points, boost, local_earned`;
 
 const trophiesSql = (order, grouped, flags = true) => `
   SELECT ${TROPHY_COLS}${grouped ? ', group_id' : ''}${
@@ -161,11 +162,13 @@ const GROUPS = `
  */
 const OWNERS = `
   SELECT m.psn_online_id, m.avatar_url, m.rank, m.completion,
-         mg.progress, mg.points, mg.earned_total, mg.earned_platinum,
+         mg.progress, mg.points, ${earnedBoostSql()} AS my_boost,
+         mg.earned_total, mg.earned_platinum,
          mg.earned_gold, mg.earned_silver, mg.earned_bronze,
          mg.last_played_at, mg.last_earned_at
     FROM member_games mg
     JOIN members m ON m.psn_account_id = mg.psn_account_id
+    JOIN games g ON g.np_comm_id = mg.np_comm_id
    WHERE mg.np_comm_id = ?
      AND m.rank IS NOT NULL
    ORDER BY mg.progress DESC, mg.points DESC, m.rank ASC`;
@@ -447,8 +450,8 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
        */
       hasCompletion(completion)
         ? `<span class="tpts" title="${esc(
-            `${n(t.points)} full value \u00d7 ${pct(completion)} completion`,
-          )}">${n(displayBanked(t.points, completion))}<small>${n(here)} of ${n(localTotal)} got it</small></span>`
+            `${n(t.points - (Number(t.boost) || 0))} full value \u00d7 ${pct(completion)} completion${boostWords(t.boost)}`,
+          )}">${n(displayBanked(t.points, completion, t.boost))}<small>${n(here)} of ${n(localTotal)} got it</small></span>`
         : `<span class="tpts">${n(t.points)}<small>${n(here)} of ${n(localTotal)} got it</small></span>`
     }
   </li>`;
@@ -474,7 +477,10 @@ function trophyCard(t, { localTotal, earned, live, theirs = null, whose = null, 
  * a point or so per game against flooring the total once. `members.points` is
  * the truth; these are what each game contributes to it.
  */
-const banked = (raw, completion) => displayBanked(raw, completion);
+const banked = (raw, completion, boost) => displayBanked(raw, completion, boost);
+
+/** The other half of the sum in a tooltip. Nothing for a game with no boost. */
+const boostWords = (boost) => (Number(boost) > 0 ? ` + ${n(boost)} time boost` : '');
 
 const face = (o) =>
   o.avatar_url
@@ -504,9 +510,9 @@ function ownerRow(o, id, viewing) {
       // The explainer and the multiplier appear and disappear together. A row
       // showing the raw figure must not carry a note claiming it was scaled.
       hasCompletion(o.completion)
-        ? ` title="${esc(`${n(o.points)} rarity points \u00d7 ${pct(o.completion)} completion`)}"`
+        ? ` title="${esc(`${n(o.points - (Number(o.my_boost) || 0))} rarity points \u00d7 ${pct(o.completion)} completion${boostWords(o.my_boost)}`)}"`
         : ''
-    }>${n(banked(o.points, o.completion))}</span>
+    }>${n(banked(o.points, o.completion, o.my_boost))}</span>
   </li>`;
 }
 
@@ -910,8 +916,9 @@ export async function onRequestGet({ params, env, request }) {
             // Points on the shut folder, because "is this pack worth an evening"
             // is the question, and a trophy count has never answered it.
             const raw = rows.reduce((sum, t) => sum + (Number(t.points) || 0), 0);
+            const extra = rows.reduce((sum, t) => sum + (Number(t.boost) || 0), 0);
             const scale = comparing ? null : viewer?.completion ?? null;
-            const worth = hasCompletion(scale) ? displayBanked(raw, scale) : raw;
+            const worth = hasCompletion(scale) ? displayBanked(raw, scale, extra) : raw;
 
             // Filtering, every pack opens: the point of the click was to see
             // what is left, and a row of shut folders is the scroll again.

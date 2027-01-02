@@ -31,6 +31,7 @@ import { trouble, consoleTag, VIEW_SWITCH, timesSql, timeCell } from '../games.j
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
+import { earnedBoostSql } from '../../shared/times.mjs';
 import {
   goalStatus, fmt as goalFmt, amount as goalAmount, rateAmount as goalRateAmount, MAX_FINISHED_SHOWN,
 } from '../../shared/goals.mjs';
@@ -302,7 +303,8 @@ const VS_ALL = 400;
  * two stored numbers, same as everywhere else on this page.
  */
 const VS_AHEAD = `
-  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points, g.trophy_count,
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points, g.boost, g.trophy_count,
+         ${earnedBoostSql('mine')} AS my_boost,
          mine.points AS my_points, mine.progress AS my_progress,
          mine.earned_total AS my_trophies,
          them.points AS their_points, them.progress AS their_progress,
@@ -325,7 +327,7 @@ const VS_AHEAD = `
  * is a tenth of it.
  */
 const VS_THEIRS = `
-  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points, g.trophy_count,
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points, g.boost, g.trophy_count,
          them.points AS their_points, them.progress AS their_progress,
          them.earned_total AS their_trophies
     FROM member_games them
@@ -379,7 +381,7 @@ const ANY_ZERO = `
 const gamesSql = (order, search, payOnly, listPlat) => `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points,
          g.unobtainable, g.unobtainable_note, g.closes_at, g.trophy_count,
-         mg.points, mg.progress, mg.earned_total, mg.earned_platinum,
+         g.boost, ${earnedBoostSql()} AS my_boost, mg.points, mg.progress, mg.earned_total, mg.earned_platinum,
          mg.earned_gold, mg.earned_silver, mg.earned_bronze,
          mg.last_played_at, mg.last_earned_at,
          -- Derived rather than stored, so it cannot drift from the trophies it
@@ -457,7 +459,8 @@ const PLATFORMS = {
 
 const rollBacklogSql = (plat) => `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points,
-         g.trophy_count, g.unobtainable, g.closes_at, mg.points, mg.progress
+         g.trophy_count, g.unobtainable, g.closes_at, mg.points, mg.progress,
+         g.boost, ${earnedBoostSql()} AS my_boost
     FROM member_games mg
     JOIN games g ON g.np_comm_id = mg.np_comm_id
    WHERE mg.psn_account_id = ?
@@ -479,7 +482,7 @@ const rollBacklogSql = (plat) => `
  * other in rowid order are usually two editions of the same game.
  */
 const rollWildSql = (plat) => `
-  SELECT np_comm_id, title, platform, icon_url, max_points, trophy_count,
+  SELECT np_comm_id, title, platform, icon_url, max_points, boost, trophy_count,
          unobtainable, closes_at, local_started
     FROM games
    WHERE rowid >= ?
@@ -614,8 +617,8 @@ async function wildcards(env, accountId, count, plat = null) {
  * Same rows the roll always read: nothing new is fetched to draw this.
  */
 function dealCard(g, { mine, who, completion, i }) {
-  const max = displayBanked(g.max_points, completion);
-  const got = displayBanked(g.points, completion);
+  const max = displayBanked(g.max_points, completion, g.boost);
+  const got = displayBanked(g.points, completion, g.my_boost);
   const left = Math.max(0, max - got);
   const count = Number(g.trophy_count) || 0;
   const owners = Number(g.local_started) || 0;
@@ -704,15 +707,16 @@ function progressBar(progress, shade, live = 0) {
  * colour, the same ones the games list uses, with the mod's note on hover and in
  * full on the game page.
  *
- * BANKED, NOT RAW: every number, the time boost too, goes through the hunter's completion. The stored pair
+ * BANKED, NOT RAW: both numbers go through the hunter's completion, and the time boost
+ * inside them does not: it is paid whole, so the stopwatch says the same to everybody. The stored pair
  * is the game's price list, identical for anybody with the same trophies.
  */
 function gameRow(g, who, completion, live = 0, times = null) {
   const done = Number(g.progress) === 100;
   const aired = done && live > 0 && live >= (Number(g.earned_total) || 0);
   const { row, chip } = done ? { row: ` full${aired ? ' aired' : ''}`, chip: '' } : trouble(g);
-  const max = displayBanked(g.max_points, completion);
-  const got = displayBanked(g.points, completion);
+  const max = displayBanked(g.max_points, completion, g.boost);
+  const got = displayBanked(g.points, completion, g.my_boost);
   const last = g.last_played_at || g.last_earned_at;
   const earned = Number(g.earned_total) || 0;
   const cups = [g.earned_platinum, g.earned_gold, g.earned_silver, g.earned_bronze];
@@ -732,7 +736,7 @@ function gameRow(g, who, completion, live = 0, times = null) {
     ).join('')}</span>
     ${progressBar(g.progress, barShade(g), earned ? live / earned : 0)}
     <span class="num fin">${n(earned)}<span class="of-all">/${n(g.trophy_count)}</span></span>
-    ${times ? timeCell(times.get(g.np_comm_id), (boost) => displayBanked(boost, completion)) : ''}
+    ${times ? timeCell(times.get(g.np_comm_id)) : ''}
     <span class="pts">${n(got)}${max > got ? `<small>of ${n(max)}</small>` : ''}</span>
   </li>`;
 }
@@ -878,7 +882,8 @@ function versusPage({ me, them, mine, other, total, ahead, behind, theirs, tab, 
   const A = esc(me.psn_online_id);
   const B = esc(them.psn_online_id);
   const room = (g, points, completion) =>
-    Math.max(0, displayBanked(g.max_points, completion) - displayBanked(points ?? 0, completion));
+    Math.max(0, displayBanked(g.max_points, completion, g.boost) -
+      displayBanked(points ?? 0, completion, points ? g.my_boost : 0));
   const open = (g) => gameHref(g.np_comm_id, me.psn_online_id, them.psn_online_id);
 
   const lists = [

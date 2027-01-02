@@ -37,7 +37,8 @@
  */
 
 import { esc, n, barShade, mendQuery, secureUrl, tierFor, TIER } from '../_lib/page.js';
-import { displayBanked, applyCompletion, withEarnerCounted } from '../../shared/scoring.mjs';
+import { displayBanked, applyCompletion, boostWithin, withEarnerCounted } from '../../shared/scoring.mjs';
+import { earnedBoostSql } from '../../shared/times.mjs';
 
 /**
  * How often OBS repaints it.
@@ -134,7 +135,7 @@ const MEMBER = `
  */
 const PLAYING = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
-         g.max_points, g.local_started, g.unobtainable,
+         g.max_points, g.local_started, g.unobtainable, g.boost, ${earnedBoostSql()} AS my_boost,
          mg.points, mg.progress, mg.earned_total,
          mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze
     FROM member_games mg
@@ -152,7 +153,7 @@ const PLAYING = `
  */
 const ONE_GAME = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
-         g.max_points, g.local_started, g.unobtainable,
+         g.max_points, g.local_started, g.unobtainable, g.boost, ${earnedBoostSql()} AS my_boost,
          mg.points, mg.progress, mg.earned_total,
          mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze
     FROM games g
@@ -587,8 +588,8 @@ function leftZone(g, { points = '', stream = null, money = true, was = null } = 
  */
 function gamePoints(m, g, was = null) {
   if (!g) return '';
-  const max = displayBanked(g.max_points, m.completion);
-  const got = displayBanked(g.points, m.completion);
+  const max = displayBanked(g.max_points, m.completion, g.boost);
+  const got = displayBanked(g.points, m.completion, g.my_boost);
   /**
    * LABELLED, because two bare fractions side by side is a riddle.
    *
@@ -1170,6 +1171,7 @@ async function render({ env, request, params, waitUntil }) {
         earned_silver: live.silver,
         earned_bronze: live.bronze,
         points: Number.isFinite(live.points) ? live.points : playing.points,
+        my_boost: Number.isFinite(live.points) && Number.isFinite(live.boost) ? live.boost : playing.my_boost,
       }
     : playing;
 
@@ -1233,7 +1235,13 @@ async function render({ env, request, params, waitUntil }) {
     const was = Number(playing.points) || 0;
     const now = Number(live.points) || 0;
     if (now === was) return stored;
-    return applyCompletion(raw - was + now, member.completion);
+    // The boost in each is paid whole, so it is swapped on its own.
+    const wasBoost = Number(playing.my_boost) || 0;
+    const nowBoost = Number.isFinite(live.boost) ? live.boost : wasBoost;
+    return applyCompletion(
+      raw - was + now, member.completion,
+      boostWithin(raw, stored, member.completion) - wasBoost + nowBoost,
+    );
   })();
 
   /**
@@ -1272,6 +1280,7 @@ async function render({ env, request, params, waitUntil }) {
             ? t.points
             : withEarnerCounted(t.points, t.local_earned, t.local_started, t.boost),
           member.completion,
+          t.boost,
         ), 0);
       } catch {
         points = 0;
@@ -1297,13 +1306,13 @@ async function render({ env, request, params, waitUntil }) {
     platinum: Number(member.platinum) || 0, gold: Number(member.gold) || 0,
     silver: Number(member.silver) || 0, bronze: Number(member.bronze) || 0,
   };
-  const banked = (v) => displayBanked(v, member.completion);
+  const banked = (v, boost) => displayBanked(v, member.completion, boost);
   const figures = shown && {
     id: shown.np_comm_id,
     got: Number(shown.earned_total) || 0,
     progress: progressOf(shown),
     shade: barShade(shown),
-    paid: banked(shown.points),
+    paid: banked(shown.points, shown.my_boost),
     here: stream?.here ?? 0,
     count: stream?.count ?? 0,
     points: stream?.points ?? 0,
@@ -1344,7 +1353,7 @@ async function render({ env, request, params, waitUntil }) {
         m: member,
         cab: cups,
         stream,
-        points: { got: figures?.paid ?? 0, max: banked(shown?.max_points) },
+        points: { got: figures?.paid ?? 0, max: banked(shown?.max_points, shown?.boost) },
         // "past 30th" is the longest of the short ones.
         chase: ahead
           ? (figures?.gap ?? 1) > 0

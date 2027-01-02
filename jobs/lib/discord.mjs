@@ -38,6 +38,7 @@ import {
   md,
   COLOR,
 } from '../../shared/ui.mjs';
+import { earnedBoostSql } from '../../shared/times.mjs';
 import { announceable } from '../../shared/on-stream.mjs';
 import { CONTESTED_LIMIT } from '../../shared/contested.mjs';
 import { goalTitle, amount as goalAmount } from '../../shared/goals.mjs';
@@ -1076,6 +1077,7 @@ async function enrichGames(db, member, entries) {
               g.max_points, g.local_started, g.estimated,
               g.unobtainable, g.unobtainable_note, g.closes_at,
               mg.progress, mg.earned_total, mg.points AS member_points,
+              ${earnedBoostSql()} AS member_boost,
               mg.first_earned_at, mg.last_earned_at,
               (SELECT COUNT(*) FROM member_games x
                 WHERE x.np_comm_id = g.np_comm_id AND x.progress = 100) AS completed_here

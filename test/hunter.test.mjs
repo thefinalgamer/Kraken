@@ -1501,7 +1501,7 @@ test('no games on a console means no box, and no consoles means no empty row', a
   assert.ok(broken.includes('27th<small>overall') && !broken.includes('class="pranks"'));
 });
 
-test('a hunter\'s own games wear the stopwatch, after completion', async () => {
+test('a hunter\'s own games wear the stopwatch, and the boost is paid whole', async () => {
   // 2 January: "if i look at MY GAMES there is no icon so very misleading"
   const times = [
     { np_comm_id: GAMES[0].np_comm_id, max_points: 4000, boost: 1000, time_hours: 104, time_typed: null, time_idle: 0 },
@@ -1509,8 +1509,16 @@ test('a hunter\'s own games wear the stopwatch, after completion', async () => {
   ];
   const body = (await render('Pelzio', '', { times })).out;
   assert.match(body, /<ul class="games2 timed">/);
-  const paid = displayBanked(1000, MEMBER.completion).toLocaleString('en-GB');
-  assert.ok(body.includes(`<b>+${paid}</b><small>104 hours</small>`), 'the boost goes through completion, like the points beside it');
+  // "the points were not to be touched by peoples overall %"
+  assert.ok(body.includes('<b>+1,000</b><small>104 hours</small>'));
   assert.match(body, /No time yet/);
   assert.ok(!(await render('Pelzio')).out.includes('class="tm'), 'and before the migrate there is no column at all');
+});
+
+test('completion takes its share of the rarity points and none of the boost', async () => {
+  const g = { ...GAMES[0], progress: 50, max_points: 2000, points: 1300, boost: 1000, my_boost: 600 };
+  const c = Math.floor(MEMBER.completion) / 100;
+  const body = (await render('Pelzio', '', { games: [g] })).out;
+  assert.ok(body.includes(`<span class="pts">${(Math.floor(700 * c) + 600).toLocaleString('en-GB')}<small>of ${
+    (Math.floor(1000 * c) + 1000).toLocaleString('en-GB')}</small>`));
 });

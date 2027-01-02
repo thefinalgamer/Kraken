@@ -25,7 +25,8 @@
  * hundred.
  */
 
-import { applyCompletion, displayBanked } from '../../../shared/scoring.mjs';
+import { applyCompletion, boostWithin, displayBanked } from '../../../shared/scoring.mjs';
+import { earnedBoostSql } from '../../../shared/times.mjs';
 import { secureUrl } from '../../_lib/page.js';
 import { FINISHABLE_SQL } from '../../../shared/votes.mjs';
 import { goalStatus, amount as goalAmount, rateAmount as goalRateAmount } from '../../../shared/goals.mjs';
@@ -95,6 +96,7 @@ const GAME_COLS = `
   g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count, g.max_points,
   g.local_started, g.unobtainable, g.closes_at,
   mg.points, mg.progress, mg.earned_total,
+  g.boost, ${earnedBoostSql()} AS my_boost,
   (SELECT t.local_earned FROM trophies t
     WHERE t.np_comm_id = g.np_comm_id AND t.type = 'platinum' LIMIT 1) AS plat_local,
   (SELECT COUNT(*) FROM member_games x
@@ -370,9 +372,15 @@ export async function onRequestGet({ params, env }) {
    * distinguishable from the poll saying nought.
    */
   const priced = play && Number.isFinite(play.points) ? Number(play.points) : null;
+  // How much of each is time boost, which completion does not touch.
+  const wasBoost = num(playing?.my_boost) ?? 0;
+  const nowBoost = priced !== null && Number.isFinite(play.boost) ? play.boost : wasBoost;
   const points =
     playing && raw !== null && priced !== null
-      ? applyCompletion(raw - (num(playing.points) ?? 0) + priced, m.completion)
+      ? applyCompletion(
+          raw - (num(playing.points) ?? 0) + priced, m.completion,
+          boostWithin(raw, stored, m.completion) - wasBoost + nowBoost,
+        )
       : stored;
 
   /**
@@ -396,8 +404,8 @@ export async function onRequestGet({ params, env }) {
    */
   const rawPoints = priced !== null ? priced : num(playing?.points) ?? 0;
   const game = gameOut(playing, {
-    points: displayBanked(rawPoints, m.completion),
-    max: displayBanked(num(playing?.max_points) ?? 0, m.completion),
+    points: displayBanked(rawPoints, m.completion, nowBoost),
+    max: displayBanked(num(playing?.max_points) ?? 0, m.completion, playing?.boost),
     ...(fresh
       ? {
           progress: num(fresh.progress) ?? 0,

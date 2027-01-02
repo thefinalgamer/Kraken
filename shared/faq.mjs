@@ -121,9 +121,10 @@ export const FAQ = [
       '**3. Long games pay a time boost.**\n' +
       `A game that takes ${TIME_BOOST.from} hours or more pays **${TIME_BOOST.points} extra points for ` +
       `every full ${TIME_BOOST.every} hours**, shared across its main game trophies. The time comes ` +
-      'from people here who finished it, so your own hours never change it. DLC and idle games get ' +
-      'no boost. PS4 and PS5 for now, PS3 and Vita later.\n\n' +
-      '**4. Your completion % multiplies everything.**\n' +
+      'from people here who finished it, so your own hours never change it. **Your ' +
+      'completion % never touches it**, you get all of it. DLC and idle games get no boost. PS4 ' +
+      'and PS5 for now, PS3 and Vita later.\n\n' +
+      '**4. Your completion % multiplies everything else.**\n' +
       'At 60% you bank 60% of what your trophies are worth. At 61% you bank 61%, and that ' +
       'extra point applies to **every game you have ever touched**, including ones you have ' +
       'not opened in years.\n' +

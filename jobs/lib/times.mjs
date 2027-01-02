@@ -6,7 +6,7 @@
  * never touch a score by itself and a good one lands with the next re-price.
  */
 import { D1 } from './d1.mjs';
-import { isTimed, timeBoost } from '../../shared/times.mjs';
+import { earnedBoostSql, isTimed, timeBoost } from '../../shared/times.mjs';
 
 const TIME_COLS = 'time_hours, time_typed, time_idle';
 
@@ -20,6 +20,30 @@ export async function hasTimes(db) {
     if (/no such column/i.test(String(err?.message ?? err))) return false;
     throw err;
   }
+}
+
+/**
+ * Map(account -> the time boost in their total), for the sums that finish a score.
+ * Every account asked for is in it, at nought if they have none. Before migration 048
+ * nobody has any.
+ */
+export async function memberBoosts(db, accounts) {
+  const out = new Map(accounts.map((a) => [a, 0]));
+  if (!accounts.length) return out;
+  try {
+    const rows = await db.query(
+      `SELECT mg.psn_account_id AS account, SUM(${earnedBoostSql()}) AS boost
+         FROM member_games mg
+         JOIN games g ON g.np_comm_id = mg.np_comm_id
+        WHERE mg.psn_account_id IN (${accounts.map(() => '?').join(',')}) AND g.boost > 0
+        GROUP BY mg.psn_account_id`,
+      accounts,
+    );
+    for (const r of rows) out.set(r.account, Number(r.boost) || 0);
+  } catch (err) {
+    if (!/no such column/i.test(String(err?.message ?? err))) throw err;
+  }
+  return out;
 }
 
 /** Map(np_comm_id -> boost) for every game with one, or for the ids given. */

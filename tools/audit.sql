@@ -17,7 +17,8 @@
      6  PSN progress overshoot that migration 032 should have cleaned up
      7  earned_total and the stored list of ids are different lengths
      8  members.raw_points drifted from the sum of member_games.points
-     9  points should be raw_points times the completion they are PAID at
+     9  points should be raw_points times the completion they are PAID at,
+        with the time boost outside that and paid whole
     10  local_started is 0 while member_games says somebody owns it
     11  local_earned above local_started, which cannot happen
     12  max_points above zero with completion_weight of zero
@@ -59,7 +60,7 @@ UNION ALL
 SELECT '8 raw total drift',COUNT(*) FROM members m WHERE m.last_update_at IS NOT NULL AND m.raw_points<>(SELECT COALESCE(SUM(mg.points),0) FROM member_games mg WHERE mg.psn_account_id=m.psn_account_id);
 
 /* Checks 9 to 14 - scores, local counts, the trophy log, and dead rows. */
-SELECT '9 score not raw x completion',COUNT(*) FROM members m WHERE m.last_update_at IS NOT NULL AND m.points<>CAST(m.raw_points*CAST(m.completion AS INTEGER)/100 AS INTEGER)
+SELECT '9 score does not add up',COUNT(*) FROM (SELECT m.points p,m.raw_points r,CAST(m.completion AS INTEGER) c,COALESCE((SELECT SUM(t.boost) FROM member_games mg JOIN games g ON g.np_comm_id=mg.np_comm_id AND g.boost>0 CROSS JOIN json_each(mg.earned_ids) e CROSS JOIN trophies t ON t.np_comm_id=mg.np_comm_id AND t.trophy_id=e.value WHERE mg.psn_account_id=m.psn_account_id),0) b FROM members m WHERE m.last_update_at IS NOT NULL) WHERE p<>CAST((r-b)*c/100 AS INTEGER)+b
 UNION ALL
 SELECT '10 owned but uncounted',COUNT(*) FROM games g WHERE g.local_started=0 AND EXISTS(SELECT 1 FROM member_games mg WHERE mg.np_comm_id=g.np_comm_id)
 UNION ALL

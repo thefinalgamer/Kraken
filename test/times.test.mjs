@@ -9,8 +9,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { gameHours, isTimed, shareBoost, timeBoost, timeState } from '../shared/times.mjs';
-import { localMultiplier, scoreGameTrophies, withEarnerCounted } from '../shared/scoring.mjs';
-import { hasTimes, loadBoosts, settleTimes, timesFrom } from '../jobs/lib/times.mjs';
+import {
+  applyCompletion, boostWithin, explainDelta, localMultiplier, scoreGameTrophies, withEarnerCounted,
+} from '../shared/scoring.mjs';
+import { hasTimes, loadBoosts, memberBoosts, settleTimes, timesFrom } from '../jobs/lib/times.mjs';
 import { settleLocalRarity } from '../jobs/lib/settle.mjs';
 import { splitStatements } from '../jobs/lib/migrations.mjs';
 
@@ -212,4 +214,41 @@ test('the rescore and the settle both pay it, and a fresh database has the colum
   for (const col of (await migration()).match(/ADD COLUMN \w+/g)) {
     assert.ok(schema.includes(col.split(' ').pop()), `${col} is in schema.sql`);
   }
+});
+
+test('completion never touches the boost', needsSqlite, async () => {
+  /**
+   * Martin, 2 January: "the points were not to be touched by peoples overall % its an
+   * added thing on top, this would allow for smaller people to get good points".
+   */
+  assert.equal(applyCompletion(1000, 50), 500);
+  assert.equal(applyCompletion(1900, 50, 900), 500 + 900);
+  assert.equal(applyCompletion(1900, 100, 900), 1900);
+  assert.equal(applyCompletion(1900, 0, 900), 0, 'nothing finished, nothing scored');
+
+  // Worked back from a score, for the pages that do not hold the games.
+  const score = applyCompletion(348565, 71.21, 79926);
+  assert.ok(Math.abs(applyCompletion(348565, 71.21, boostWithin(348565, score, 71.21)) - score) <= 1);
+  assert.equal(boostWithin(1000, 500, 50), 0, 'and none is none');
+
+  // End to end: a settle by somebody else pays it whole.
+  const { d, db } = await board();
+  await settleTimes(db);
+  d.exec('UPDATE members SET completion = 40');
+  await settleLocalRarity(db, ['NPWR1', 'NPWR06221_00', 'NPWR3']);
+  assert.deepEqual([...await memberBoosts(db, ['all', 'half', 'nobody'])],
+    [['all', 2800], ['half', 600], ['nobody', 0]]);
+  const m = d.prepare("SELECT raw_points, points FROM members WHERE psn_account_id = 'all'").get();
+  assert.equal(m.points, Math.floor((m.raw_points - 2800) * 0.4) + 2800);
+});
+
+test('an update says what the boost did, at full price', () => {
+  const d = explainDelta({
+    earnedRaw: 300, earnedBoost: 200, rawBefore: 1000, rawAfter: 1300,
+    completionBefore: 50, completionAfter: 60, boostBefore: 400, boostAfter: 600,
+  });
+  assert.equal(d.earned, 50 + 200);
+  assert.equal(d.backlog, 70);
+  assert.equal(d.drift, 0);
+  assert.equal(d.net, d.earned + d.backlog + d.drift);
 });

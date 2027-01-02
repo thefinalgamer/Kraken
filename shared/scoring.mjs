@@ -578,11 +578,35 @@ export function nextCompletionStep(completionPercent) {
   return Math.round(Math.min(100, paid + step) * 100) / 100;
 }
 
-export function applyCompletion(rawPoints, completionPercent) {
+/**
+ * A score: what the trophies are worth times completion, plus the time boost whole.
+ *
+ * THE BOOST IS NEVER MULTIPLIED. Martin, 2 January 2027: "the points were not to be
+ * touched by peoples overall % its an added thing on top, this would allow for smaller
+ * people to get good points". `boost` is how much of `rawPoints` is time boost, and it
+ * is paid in full at any completion.
+ */
+export function applyCompletion(rawPoints, completionPercent, boost = 0) {
   const raw = Number(rawPoints) || 0;
   const c = Number(completionPercent);
   if (!Number.isFinite(c) || c <= 0) return 0;
-  return Math.floor((raw * paidCompletion(c)) / 100);
+  const whole = Math.min(Math.max(0, Number(boost) || 0), Math.max(0, raw));
+  return Math.floor(((raw - whole) * paidCompletion(c)) / 100) + whole;
+}
+
+/**
+ * The time boost inside a stored total, worked back from the score it was paid at.
+ *
+ * For the places that hold somebody's raw total and score but not their games: the live
+ * gap on the overlay, and what the next percent pays. Right to within one point of score.
+ * At 100% there is nothing to work back from and it does not matter, so it is nought.
+ */
+export function boostWithin(rawPoints, points, completionPercent) {
+  const raw = Number(rawPoints) || 0;
+  const paid = paidCompletion(completionPercent) / 100;
+  if (raw <= 0 || paid <= 0 || paid >= 1) return 0;
+  const base = Math.max(0, (raw - (Number(points) || 0)) / (1 - paid));
+  return Math.max(0, Math.round(raw - base));
 }
 
 /**
@@ -599,11 +623,11 @@ export function applyCompletion(rawPoints, completionPercent) {
  * it with `bankedNote()` so the explainer disappears at the same moment the
  * multiplier does, rather than printing "\u00d7 0.00% completion" underneath.
  */
-export function displayBanked(raw, completionPercent) {
+export function displayBanked(raw, completionPercent, boost = 0) {
   const r = Number(raw) || 0;
   const c = Number(completionPercent);
   if (!Number.isFinite(c) || c <= 0) return r;
-  return applyCompletion(r, c);
+  return applyCompletion(r, c, boost);
 }
 
 /** True when there is a real multiplier worth explaining to the reader. */
@@ -636,6 +660,9 @@ export const hasCompletion = (completionPercent) => {
  * The first term is trophy movement valued at the old rate; the second is the
  * re-pricing. They sum exactly, so the three parts always reconcile to net and
  * the card can never show a split that does not add up.
+ *
+ * THE TIME BOOST SITS OUTSIDE ALL OF IT, because completion does not touch it. The part
+ * of each figure that is boost goes across at full value and never into `backlog`.
  */
 export function explainDelta({
   earnedRaw = 0,
@@ -643,6 +670,9 @@ export function explainDelta({
   rawAfter = 0,
   completionBefore = 0,
   completionAfter = 0,
+  earnedBoost = 0,
+  boostBefore = 0,
+  boostAfter = 0,
 } = {}) {
   // The PAID completion, not the true one. applyCompletion() steps to whole
   // percentage points, so net does too — and if the three parts were computed
@@ -650,15 +680,17 @@ export function explainDelta({
   // then show a split arguing with its own headline. See COMPLETION_STEP.
   const c0 = paidCompletion(completionBefore) / 100;
   const c1 = paidCompletion(completionAfter) / 100;
-  const driftRaw = rawAfter - rawBefore - earnedRaw;
+  const driftBoost = boostAfter - boostBefore - earnedBoost;
+  const driftRaw = rawAfter - rawBefore - earnedRaw - driftBoost;
 
-  const earned = Math.round(earnedRaw * c0);
-  const drift = Math.round(driftRaw * c0);
-  const backlog = Math.round(rawAfter * (c1 - c0));
+  const earned = Math.round((earnedRaw - earnedBoost) * c0) + earnedBoost;
+  const drift = Math.round(driftRaw * c0) + driftBoost;
+  const backlog = Math.round((rawAfter - boostAfter) * (c1 - c0));
 
   // Net comes from the stored scores, not from summing the parts, so the
   // headline figure is always the truth even if rounding nudges a component.
-  const net = applyCompletion(rawAfter, completionAfter) - applyCompletion(rawBefore, completionBefore);
+  const net = applyCompletion(rawAfter, completionAfter, boostAfter) -
+    applyCompletion(rawBefore, completionBefore, boostBefore);
 
   return { earned, backlog, drift, net };
 }

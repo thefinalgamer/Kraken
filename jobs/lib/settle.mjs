@@ -48,7 +48,7 @@
 
 import { D1 } from './d1.mjs';
 import { scoreGameTrophies, applyCompletion } from '../../shared/scoring.mjs';
-import { hasTimes, loadBoosts } from './times.mjs';
+import { hasTimes, loadBoosts, memberBoosts } from './times.mjs';
 
 const safeJson = (raw, fallback) => {
   try {
@@ -293,9 +293,10 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
       slice,
     );
 
+    const extra = await memberBoosts(db, slice);
     const totals = [];
     for (const m of rows) {
-      const after = applyCompletion(m.raw_points ?? 0, m.completion);
+      const after = applyCompletion(m.raw_points ?? 0, m.completion, extra.get(m.psn_account_id));
       if (after === (m.points ?? null)) continue;
       totals.push(
         `UPDATE members SET points = ${D1.lit(after)} WHERE psn_account_id = ${D1.lit(m.psn_account_id)}`,

@@ -15,7 +15,7 @@
  * Ten member cards per page sits comfortably inside all of these.
  */
 
-import { nextCompletionStep, applyCompletion, displayBanked } from './scoring.mjs';
+import { nextCompletionStep, applyCompletion, boostWithin, displayBanked } from './scoring.mjs';
 import { closingState, closingLabel, isUrgent, DEAD, CLOSING } from './closing.mjs';
 import { supporterTier, supporterLabel } from './supporter.mjs';
 
@@ -341,7 +341,7 @@ export const nextPayout = (m) => {
 
   const raw = Number(m?.raw_points) || 0;
   const now = Number(m?.points) || 0;
-  const gain = raw > 0 ? applyCompletion(raw, next) - now : 0;
+  const gain = raw > 0 ? applyCompletion(raw, next, boostWithin(raw, now, c)) - now : 0;
 
   // Its own line. Discord only renders "-#" as small text at the START of a
   // line — inline it prints the two characters literally.
@@ -1300,7 +1300,7 @@ export function projectNotes(member, kind, games) {
     let used = 0;
     for (const x of others) {
       const line = `**${md(x.title)}**${clockMark(x)} - ${
-        started ? `${n(x.max_points)} points` : `+${n(displayBanked(x.member_points, member.completion))}, ${finisherLine(x)}`
+        started ? `${n(x.max_points)} points` : `+${n(displayBanked(x.member_points, member.completion, x.member_boost))}, ${finisherLine(x)}`
       }`;
       if (used + line.length + 1 > 3000) break;
       kept.push(line);
@@ -1365,7 +1365,7 @@ export function projectBlocks(member, kind, games) {
       `${icon} **${md(g.title)}**${clockMark(g)} - ` +
       (started
         ? `${n(g.trophy_count)} trophies · **${n(g.max_points)}** points at 100% · ${localLine(g)}`
-        : `**+${n(displayBanked(g.member_points, member.completion))}** points banked · ${finisherLine(g)}`);
+        : `**+${n(displayBanked(g.member_points, member.completion, g.member_boost))}** points banked · ${finisherLine(g)}`);
     if (used + line.length + 2 > 3200) break;
     kept.push(line);
     used += line.length + 2;
@@ -1407,7 +1407,7 @@ function projectStats(g, started, completion) {
     lines.push(`**Your progress** ${g.progress ?? 0}% · ${n(g.earned_total ?? 0)} trophies`);
   } else {
     const worth = Number(g.max_points) || 0;
-    const banked = displayBanked(g.member_points, completion);
+    const banked = displayBanked(g.member_points, completion, g.member_boost);
     const locked = Math.max(0, worth - banked);
     lines.push(`**Banked** ${n(banked)} of ${n(worth)} points`);
     // Only when there is a gap. displayBanked falls back to the raw figure for

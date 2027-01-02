@@ -31,11 +31,12 @@ function open({ migrated = true } = {}) {
     CREATE TABLE members (psn_account_id TEXT, psn_online_id TEXT, last_update_at INTEGER,
                           points INTEGER, rank INTEGER, prev_rank INTEGER);
     CREATE TABLE games (np_comm_id TEXT PRIMARY KEY, platform TEXT, max_points INTEGER,
-                        completion_weight INTEGER);
+                        completion_weight INTEGER, boost INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE trophies (np_comm_id TEXT, trophy_id INTEGER, points INTEGER, boost INTEGER);
     CREATE TABLE member_games (psn_account_id TEXT, np_comm_id TEXT, points INTEGER,
                                earned_total INTEGER, earned_gold INTEGER DEFAULT 0,
                                earned_silver INTEGER DEFAULT 0, earned_bronze INTEGER DEFAULT 0,
-                               progress INTEGER);
+                               progress INTEGER, earned_ids TEXT);
   `);
   if (migrated) for (const s of splitStatements(MIGRATION)) d.exec(s);
   const writes = [];
@@ -45,10 +46,10 @@ function open({ migrated = true } = {}) {
     member: (id, name = id, scanned = 1) =>
       d.prepare('INSERT INTO members VALUES (?,?,?,999,1,2)').run(id, name, scanned),
     game: (id, platform, max = 1000, weight = 150) =>
-      d.prepare('INSERT INTO games VALUES (?,?,?,?)').run(id, platform, max, weight),
+      d.prepare('INSERT INTO games VALUES (?,?,?,?,0)').run(id, platform, max, weight),
     /** Ten bronzes is a whole game: 150 of 150. */
     owns: (who, id, points, bronze = 10) =>
-      d.prepare('INSERT INTO member_games VALUES (?,?,?,?,0,0,?,?)')
+      d.prepare('INSERT INTO member_games VALUES (?,?,?,?,0,0,?,?,NULL)')
         .run(who, id, points, bronze, bronze, bronze * 10),
     async query(sql, params = []) { return d.prepare(sql).all(...params).map((r) => ({ ...r })); },
     async runBatch(list) { for (const s of list) { writes.push(s); d.exec(s); } },

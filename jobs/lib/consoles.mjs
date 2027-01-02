@@ -26,6 +26,7 @@
 
 import { D1 } from './d1.mjs';
 import { applyCompletion } from '../../shared/scoring.mjs';
+import { earnedBoostSql } from '../../shared/times.mjs';
 
 /**
  * The order a shared list is claimed in, and the order the tabs run in.
@@ -46,6 +47,7 @@ const totalsSql = (where) => `
   SELECT mg.psn_account_id, m.psn_online_id,
          CASE ${CONSOLES.map((c) => `WHEN g.platform LIKE '%${c}%' THEN '${c}'`).join(' ')} END AS console,
          COALESCE(SUM(mg.points), 0) AS raw_points,
+         COALESCE(SUM(${earnedBoostSql()}), 0) AS boost,
          COALESCE(SUM(CASE WHEN g.max_points > 0 AND mg.earned_total > 0
                 THEN mg.earned_gold * 90 + mg.earned_silver * 30 + mg.earned_bronze * 15
                 ELSE 0 END), 0) AS earned,
@@ -90,7 +92,7 @@ function score(r) {
     console: r.console,
     raw_points: raw,
     completion,
-    points: applyCompletion(raw, completion),
+    points: applyCompletion(raw, completion, r.boost),
     trophies: Number(r.trophies) || 0,
     projects: Number(r.projects) || 0,
     completed: Number(r.completed) || 0,

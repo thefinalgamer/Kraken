@@ -23,7 +23,7 @@
  */
 
 import { esc, n, mendQuery, ordinal, tierFor, TIER } from '../../_lib/page.js';
-import { applyCompletion, displayBanked, withEarnerCounted } from '../../../shared/scoring.mjs';
+import { applyCompletion, boostWithin, displayBanked, withEarnerCounted } from '../../../shared/scoring.mjs';
 import { LIVE_STALE_MS } from '../../../shared/on-stream.mjs';
 
 /**
@@ -81,7 +81,7 @@ const knownOffAir = (member, now = Date.now()) =>
 const FRESH_MS = 30 * 60 * 1000;
 
 const MEMBER = `
-  SELECT psn_account_id, psn_online_id, completion, raw_points, overlay_seen_at,
+  SELECT psn_account_id, psn_online_id, completion, points, raw_points, overlay_seen_at,
          last_update_at, twitch_login, live_since, live_checked_at
     FROM members
    WHERE psn_online_id = ? COLLATE NOCASE
@@ -107,7 +107,7 @@ const NEWEST = `
 
 /** Trophies earned since their last update, up to this one and without it. */
 const SINCE = `
-  SELECT COALESCE(SUM(t.points), 0) AS points
+  SELECT COALESCE(SUM(t.points), 0) AS points, COALESCE(SUM(t.boost), 0) AS boost
     FROM member_trophies mt
     JOIN trophies t ON t.np_comm_id = mt.np_comm_id AND t.trophy_id = mt.trophy_id
    WHERE mt.psn_account_id = ?1
@@ -138,16 +138,18 @@ async function climbFor(env, member, row, paid) {
   try {
     const at = Number(row.earned_at);
     const counted = Number(member.last_update_at) >= at;
-    const other = counted
-      ? 0
-      : Number(
-          (await env.DB.prepare(SINCE)
-            .bind(member.psn_account_id, Number(member.last_update_at) || 0, at, row.np_comm_id, row.trophy_id)
-            .first())?.points,
-        ) || 0;
-    const without = counted ? raw - paid : raw + other;
-    const was = applyCompletion(without, member.completion);
-    const now = applyCompletion(without + paid, member.completion);
+    const since = counted
+      ? null
+      : await env.DB.prepare(SINCE)
+          .bind(member.psn_account_id, Number(member.last_update_at) || 0, at, row.np_comm_id, row.trophy_id)
+          .first();
+    const without = counted ? raw - paid : raw + (Number(since?.points) || 0);
+    // The time boost in the total, and in this trophy, is paid whole.
+    const mine = Number(row.boost) || 0;
+    const held = boostWithin(raw, member.points, member.completion);
+    const extra = counted ? held - mine : held + (Number(since?.boost) || 0);
+    const was = applyCompletion(without, member.completion, extra);
+    const now = applyCompletion(without + paid, member.completion, extra + mine);
     const r = await env.DB.prepare(ABOVE).bind(was, now, member.psn_account_id).first();
     const from = Number(r?.before) + 1;
     const to = Number(r?.after) + 1;
@@ -563,7 +565,7 @@ async function render({ env, request, params, waitUntil }) {
         metal: String(row.type ?? '').toLowerCase(),
         name: row.name || `Trophy #${row.trophy_id}`,
         game: row.game,
-        points: displayBanked(paid, member.completion),
+        points: displayBanked(paid, member.completion, row.boost),
         rate: row.earned_rate,
         climb,
       }),

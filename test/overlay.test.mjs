@@ -7,7 +7,7 @@ import { bodyOf } from './helpers.mjs';
 
 /** Same thousands separator the page uses, so expectations read like the bar. */
 const n = (v) => Number(v).toLocaleString('en-GB');
-import { displayBanked, applyCompletion } from '../shared/scoring.mjs';
+import { displayBanked, applyCompletion, boostWithin } from '../shared/scoring.mjs';
 
 /**
  * The stream overlay. GET /overlay/<name>
@@ -824,7 +824,9 @@ test('earning points in the game closes the gap without an update', async () => 
    * is what makes the bar agree with the update that follows it.
    */
   const live = 1410 + 300; // the poll priced 300 more than the scan stored
-  const expected = applyCompletion(160150 - 1410 + live, MEMBER.completion);
+  const expected = applyCompletion(
+    160150 - 1410 + live, MEMBER.completion, boostWithin(160150, MEMBER.points, MEMBER.completion),
+  );
   const body = bodyOf(
     (await render({
       member: { ...RAW, live_play: playNote(live) },

@@ -63,12 +63,12 @@ SELECT m.psn_online_id, m.rank, m.completion,
        (SELECT COALESCE(SUM(mg.points), 0) FROM member_games mg
          WHERE mg.psn_account_id = m.psn_account_id) AS games_say,
        m.points AS score_says,
-       CAST(m.raw_points * CAST(m.completion AS INTEGER) / 100 AS INTEGER) AS score_should_be
-  FROM members m
+       CAST((m.raw_points - m.boost) * CAST(m.completion AS INTEGER) / 100 AS INTEGER) + m.boost AS score_should_be
+  FROM (SELECT m.*, COALESCE((SELECT SUM(t.boost) FROM member_games mg JOIN games g ON g.np_comm_id=mg.np_comm_id AND g.boost>0 CROSS JOIN json_each(mg.earned_ids) e CROSS JOIN trophies t ON t.np_comm_id=mg.np_comm_id AND t.trophy_id=e.value WHERE mg.psn_account_id=m.psn_account_id),0) AS boost FROM members m) m
  WHERE m.last_update_at IS NOT NULL
    AND (m.raw_points <> (SELECT COALESCE(SUM(mg.points), 0) FROM member_games mg
                           WHERE mg.psn_account_id = m.psn_account_id)
-        OR m.points <> CAST(m.raw_points * CAST(m.completion AS INTEGER) / 100 AS INTEGER))
+        OR m.points <> CAST((m.raw_points - m.boost) * CAST(m.completion AS INTEGER) / 100 AS INTEGER) + m.boost)
  ORDER BY m.rank LIMIT 30;
 
 /* 10/11. Local counts that cannot be true. countLocalRarity in the rescore owns these. */

@@ -24,7 +24,7 @@ import { supporterTier } from '../../shared/supporter.mjs';
 import {
   MAX_RIVALS, parseRivals, serialiseRivals, addRival, removeRival,
 } from '../../shared/rivals.mjs';
-import { trophyPoints, rarityBand, RARITY_BANDS, applyCompletion } from '../../shared/scoring.mjs';
+import { trophyPoints, rarityBand, RARITY_BANDS, applyCompletion, boostWithin } from '../../shared/scoring.mjs';
 import { gameHours, isTimed, timeBoost } from '../../shared/times.mjs';
 import { faqSection, faqOptions } from '../../shared/faq.mjs';
 import {
@@ -2455,7 +2455,7 @@ function customIdTitle(title) {
  * to apply and a card that silently showed a stranger somebody else's currency
  * would be worse than one that shows the game's own.
  */
-function worthLine(member, banked, fullValue, remaining) {
+function worthLine(member, banked, fullValue, remaining, boost = { full: 0, left: 0 }) {
   const c = Number(member?.completion);
   if (!Number.isFinite(c) || c <= 0 || c >= 100) {
     return (
@@ -2463,14 +2463,15 @@ function worthLine(member, banked, fullValue, remaining) {
       (remaining > 0 ? `\n-# ${n(remaining)} still on the table` : '')
     );
   }
-  const left = applyCompletion(remaining, c);
+  const left = applyCompletion(remaining, c, boost.left);
   return (
-    `**Worth to you:** ${n(applyCompletion(banked, c))} of ` +
-    `${n(applyCompletion(fullValue, c))} points earned` +
+    `**Worth to you:** ${n(applyCompletion(banked, c, boost.full - boost.left))} of ` +
+    `${n(applyCompletion(fullValue, c, boost.full))} points earned` +
     // The working, in the same shape /rank already uses. Without it the number
     // looks like it shrank for no reason, and the multiplier is the single
     // thing about this board that most needs explaining.
-    `\n-# ${n(fullValue)} rarity points \u00d7 ${pct(c)} completion` +
+    `\n-# ${n(fullValue - boost.full)} rarity points \u00d7 ${pct(c)} completion` +
+    (boost.full > 0 ? ` + ${n(boost.full)} time boost` : '') +
     (left > 0 ? ` \u00b7 ${n(left)} still on the table` : '')
   );
 }
@@ -2517,6 +2518,7 @@ async function game(env, query, userId, pinned = null) {
   // big number and a nearly-finished game look identical.
   const fullValue = trophies.reduce((sum, t) => sum + (t.points || 0), 0);
   const banked = fullValue - worth;
+  const boostIn = (list) => list.reduce((sum, t) => sum + (Number(t.boost) || 0), 0);
   const plat = trophies.find((t) => t.type === 'platinum');
 
   // PSN has told us nothing about this game — either it is old enough that Sony
@@ -2555,7 +2557,7 @@ async function game(env, query, userId, pinned = null) {
           section(
             [
               `## ${found.title}${clockMark(found)}\n-# ${found.platform ?? 'PlayStation'} · ${n(found.trophy_count)} trophies`,
-              worthLine(member, banked, fullValue, worth) +
+              worthLine(member, banked, fullValue, worth, { full: boostIn(trophies), left: boostIn(remaining) }) +
                 (mine ? `\n**Your progress:** ${mine.progress}%` : '\n**Your progress:** not started'),
               plat
                 ? `**Plat rarity:** ${Number(plat.earned_rate) > 0
@@ -2686,11 +2688,11 @@ async function backlog(env, userId, sort) {
   // completion, which re-prices the entire library. We can't price that here
   // without storing the completion numerator and denominator, so the card
   // promises the floor and the update pays more. Better that way round.
-  const worth = (raw) => applyCompletion(raw, member.completion);
+  const worth = (g) => applyCompletion(g.remaining_points, member.completion, g.remaining_boost);
 
   const lines = rows.map((g, i) => {
     const band = g.plat_rate != null ? ` · ${RARITY_BANDS[rarityBand(g.plat_rate)]}` : '';
-    const value = worth(g.remaining_points);
+    const value = worth(g);
     // The warning rides on the title, because this is the one card that is
     // actively telling somebody to go and finish a game — recommending a
     // 100%-impossible game without saying so is the worst thing it could do.
@@ -2703,7 +2705,7 @@ async function backlog(env, userId, sort) {
   });
 
   // The line that makes it more than a to-do list.
-  const projected = member.points + rows.slice(0, 3).reduce((s, g) => s + worth(g.remaining_points), 0);
+  const projected = member.points + rows.slice(0, 3).reduce((s, g) => s + worth(g), 0);
   const wouldBe = await db.rankForPoints(env, projected);
   const gain = (member.rank ?? 0) - wouldBe;
   const passed = gain > 0 ? await db.membersBetween(env, wouldBe, member.rank) : [];
@@ -2779,8 +2781,10 @@ async function profileWords(env, m, total) {
   // can see both halves understands instantly why finishing old games pays —
   // which no amount of explaining in #rules ever achieves.
   if (m.raw_points > 0 && m.completion < 100) {
+    const boost = boostWithin(m.raw_points, m.points, m.completion);
     lines.push(
-      `-# ${n(m.raw_points)} rarity points × ${pct(m.completion)} completion. ` +
+      `-# ${n(m.raw_points - boost)} rarity points × ${pct(m.completion)} completion${
+        boost > 0 ? `, plus about ${n(boost)} in time boosts` : ''}. ` +
         `${n(m.raw_points - m.points)} still waiting in the backlog.`,
     );
   }

@@ -154,6 +154,10 @@ export const FAQ = [
         : 'The pinned board channel') +
       '. Everyone is on it, split across as many messages as it takes, and it updates ' +
       'itself. `/leaderboard` gives you a private look at the five people either side of you.\n\n' +
+      '**Why am I not on the Vita board?**\n' +
+      'A game with one trophy list across several consoles counts once: on PS5 first, then ' +
+      'PS4, then PS3, then Vita. So a PS4 and Vita game is on your PS4 board. Games worth ' +
+      '0 points do not put you on any board.\n\n' +
       '**Why can\'t people see my `/rank`?**\n' +
       'Everything except the board is private to you, so nobody\'s chat gets buried. There is ' +
       'a **Share to channel** button on `/rank` when you want to show off.\n\n' +

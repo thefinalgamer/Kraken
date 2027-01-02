@@ -58,3 +58,26 @@ export function autoPopped(mine, others, cfg = AUTO_POP) {
   }
   return out;
 }
+
+/**
+ * EVERY TROPHY IS PAID ONCE. Takes a member's auto pops on one game and hands back
+ * what is really blocked: a trophy only loses its boost here when another version
+ * they have it on is paying for it. Popped on all of them, the first one pays.
+ *
+ * Trophy numbers match between versions. Of every auto pop found on 2 January 2027,
+ * four trophies out of thousands were not on the other version too.
+ *
+ * @param {Array<{id, pays, earned: Iterable, popped: Iterable, at}>} versions
+ * @returns {Map} version id -> Set of trophy ids that pay no boost
+ */
+export function blocked(versions) {
+  const out = new Map(versions.map((v) => [v.id, new Set(v.popped ?? [])]));
+  const has = new Map(versions.map((v) => [v.id, new Set(v.earned ?? [])]));
+  for (const v of [...versions].sort((a, b) => (a.at ?? 0) - (b.at ?? 0))) {
+    for (const id of [...out.get(v.id)]) {
+      const paid = versions.some((o) => o.id !== v.id && o.pays && has.get(o.id).has(id) && !out.get(o.id).has(id));
+      if (!paid) out.get(v.id).delete(id);
+    }
+  }
+  return out;
+}

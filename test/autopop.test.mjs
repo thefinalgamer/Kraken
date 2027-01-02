@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { autoPopped } from '../shared/autopop.mjs';
+import { autoPopped, blocked } from '../shared/autopop.mjs';
 import { versionHours } from '../shared/times.mjs';
 import { findAutoPops, REPORT_KEY } from '../jobs/lib/autopops.mjs';
 import { PsnPrivateError } from '../jobs/lib/psn.mjs';
@@ -34,6 +34,23 @@ test('carrying on after a moved save keeps the later trophies', () => {
 
 test('the version played first is not caught by the one that came after', () => {
   assert.equal(autoPopped(list(12, 0, 1000), [list(50, 10 * DAY, DAY)]).size, 0);
+});
+
+test('every trophy is paid somewhere', () => {
+  const ids = [0, 1, 2];
+  const sizes = (v) => Object.fromEntries([...blocked(v)].map(([k, s]) => [k, [...s]]));
+  // The usual one: played on PS4, popped on PS5.
+  assert.deepEqual(sizes([{ id: '4', pays: true, earned: ids }, { id: '5', pays: true, earned: ids, popped: ids, at: 9 }]),
+    { 4: [], 5: [0, 1, 2] });
+  // Popped both ways round, different trophies each way, like Hitman 3.
+  assert.deepEqual(sizes([{ id: '4', pays: true, earned: ids, popped: [0], at: 5 }, { id: '5', pays: true, earned: ids, popped: [1, 2], at: 9 }]),
+    { 4: [0], 5: [1, 2] });
+  // Popped on both: the first one pays.
+  assert.deepEqual(sizes([{ id: '5', pays: true, earned: ids, popped: ids, at: 9 }, { id: '4', pays: true, earned: ids, popped: ids, at: 5 }]),
+    { 5: [0, 1, 2], 4: [] });
+  // The other version has no boost to give, or never had that trophy.
+  assert.deepEqual(sizes([{ id: '4', pays: false, earned: ids }, { id: '5', pays: true, earned: ids, popped: ids, at: 9 }]), { 4: [], 5: [] });
+  assert.deepEqual(sizes([{ id: '4', pays: true, earned: [0] }, { id: '5', pays: true, earned: ids, popped: ids, at: 9 }]), { 4: [], 5: [0] });
 });
 
 const game = (id, platform, trophy_count, time_hours, more = {}) =>

@@ -21,7 +21,7 @@
 
 import {
   page, html, lost, linkCard, esc, n, pct, flag, ordinal, tierFor, TIER, BOARDS, trophyGlyph,
-  gameHref, supporterStar, barShade, secureUrl, numberedPager, PLATFORM_SQL,
+  gameHref, supporterStar, barShade, secureUrl, numberedPager, pagesOf, PLATFORM_SQL,
   FILL_IN_JS,
 } from '../_lib/page.js';
 import { matchNames, MATCH_NAMES_JS, PICK_JS } from '../_lib/names.js';
@@ -378,6 +378,16 @@ const ANY_ZERO = `
    WHERE mg.psn_account_id = ? AND NOT COALESCE(g.max_points > 0, 0)
    LIMIT 1`;
 
+/** Which of their games are listed. The page and its page count share it. */
+const gamesWhere = (search, payOnly, listPlat) => `WHERE mg.psn_account_id = ?
+     ${payOnly ? 'AND g.max_points > 0' : ''}
+     ${listPlat ? PLATFORM_SQL : ''}
+     ${search ? `AND ${titleMatchSql('g.')}` : ''}`;
+
+const gamesCountSql = (...filters) => `
+  SELECT COUNT(*) AS c FROM member_games mg JOIN games g ON g.np_comm_id = mg.np_comm_id
+   ${gamesWhere(...filters)}`;
+
 const gamesSql = (order, search, payOnly, listPlat) => `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, ${ownValueSql()},
          g.unobtainable, g.unobtainable_note, g.closes_at, g.trophy_count,
@@ -393,10 +403,7 @@ const gamesSql = (order, search, payOnly, listPlat) => `
     LEFT JOIN (SELECT np_comm_id, COUNT(*) AS dead
                  FROM trophies WHERE unobtainable = 1
                 GROUP BY np_comm_id) d ON d.np_comm_id = g.np_comm_id
-   WHERE mg.psn_account_id = ?
-     ${payOnly ? 'AND g.max_points > 0' : ''}
-     ${listPlat ? PLATFORM_SQL : ''}
-     ${search ? `AND ${titleMatchSql('g.')}` : ''}
+   ${gamesWhere(search, payOnly, listPlat)}
    ORDER BY ${order}
    LIMIT ? OFFSET ?`;
 
@@ -999,9 +1006,8 @@ const TAB_JS = `<script>
 /**
  * Previous / Next.
  *
- * `pages` is null while searching. Counting the matches would mean a second
- * full scan of the library to print "of 4", so instead one extra row is
- * fetched and its existence is the whole of "is there a next page".
+ * One extra row is fetched and its existence is "is there a next page". A search or a
+ * filter is only counted when there is one, see pagesOf().
  */
 function pager(name, sort, q, pageNo, pages, hasNext, payOnly, platKey) {
   const path = `/hunter/${encodeURIComponent(name)}`;
@@ -1284,24 +1290,17 @@ export async function onRequestGet({ params, env, request }) {
   }
 
   const projects = Number(m.projects) || 0;
-  // Page count is known when browsing (members.projects is stored) and unknown
-  // when searching, where counting would cost a second full scan.
-  // `projects` counts their whole library, so it cannot describe a filtered
-  // one. Unknown, exactly as a search is: one extra row answers "is there a
-  // next page" and the numbers go back to 1.
-  const pages = q || payOnly || listPlat ? null : Math.max(1, Math.ceil(projects / PER_PAGE));
+  // Page count is known when browsing, because members.projects is stored. That is
+  // their whole library, so a search or a filter is counted below, see pagesOf().
+  const narrowed = Boolean(q || payOnly || listPlat);
+  let pages = narrowed ? null : Math.max(1, Math.ceil(projects / PER_PAGE));
   const shownPage = pages ? Math.min(pageNo, pages) : pageNo;
   const offset = (shownPage - 1) * PER_PAGE;
 
   // One extra row, purely so Next knows whether it exists.
   // Bound in the order the fragments appear in the query.
-  const args = [
-    m.psn_account_id,
-    ...(q ? titleContains(q) : []),
-    ...(listPlat ? [listPlat] : []),
-    PER_PAGE + 1,
-    offset,
-  ];
+  const filters = [m.psn_account_id, ...(q ? titleContains(q) : []), ...(listPlat ? [listPlat] : [])];
+  const args = [...filters, PER_PAGE + 1, offset];
 
   /**
    * IS THERE ANYTHING TO HIDE. Martin pressed the button on his own page and nothing
@@ -1318,6 +1317,10 @@ export async function onRequestGet({ params, env, request }) {
 
   const hasNext = fetched.length > PER_PAGE;
   const games = fetched.slice(0, PER_PAGE);
+  if (narrowed) {
+    pages = await pagesOf(env, gamesCountSql(!!q, payOnly, listPlat), filters,
+      { pageNo: shownPage, hasNext, perPage: PER_PAGE });
+  }
 
   /**
    * THE STOPWATCH. Martin: "if i look at MY GAMES there is no icon so very misleading".

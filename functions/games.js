@@ -20,7 +20,7 @@
 
 import {
   page, html, esc, n, closingState, closingLabel, isUrgent, deadTitle, DAY_MS,
-  secureUrl, numberedPager, trophyGlyph, PLATFORMS, PLATFORM_SQL,
+  secureUrl, numberedPager, pagesOf, trophyGlyph, PLATFORMS, PLATFORM_SQL,
 } from './_lib/page.js';
 import { titleMatchSql, titleContains } from '../shared/search.mjs';
 import { gameHours, timeState } from '../shared/times.mjs';
@@ -80,6 +80,15 @@ const NO_DLC = `AND NOT EXISTS (SELECT 1 FROM trophies t
                       WHERE t.np_comm_id = g.np_comm_id
                         AND t.group_id IS NOT NULL AND t.group_id <> 'default')`;
 
+/** Which games are on the list. The page and its page count share it, so they agree. */
+const whereSql = (search, payOnly, plat, noDlc) => `WHERE g.local_started > 0
+     ${payOnly ? 'AND g.max_points > 0' : ''}
+     ${plat ? PLATFORM_SQL : ''}
+     ${noDlc ? NO_DLC : ''}
+     ${search ? `AND ${titleMatchSql('g.')}` : ''}`;
+
+const countSql = (...filters) => `SELECT COUNT(*) AS c FROM games g ${whereSql(...filters)}`;
+
 /**
  * `dead_trophies` is what tells a wholly-gone game from a partly-broken one.
  *
@@ -98,11 +107,7 @@ const listSql = (order, search, payOnly, plat, noDlc) => `
     LEFT JOIN (SELECT np_comm_id, COUNT(*) AS dead
                  FROM trophies WHERE unobtainable = 1
                 GROUP BY np_comm_id) d ON d.np_comm_id = g.np_comm_id
-   WHERE g.local_started > 0
-     ${payOnly ? 'AND g.max_points > 0' : ''}
-     ${plat ? PLATFORM_SQL : ''}
-     ${noDlc ? NO_DLC : ''}
-     ${search ? `AND ${titleMatchSql('g.')}` : ''}
+   ${whereSql(search, payOnly, plat, noDlc)}
    ORDER BY ${order}
    LIMIT ? OFFSET ?`;
 
@@ -449,18 +454,23 @@ export async function onRequestGet({ env, request }) {
 
   // Bound in the order the fragments appear: the search LIKE, then the
   // platform LIKE, then the window.
-  const args = [
-    ...(q ? titleContains(q) : []),
-    ...(plat ? [plat] : []),
-    PER_PAGE + 1,
-    offset,
-  ];
+  const filters = [...(q ? titleContains(q) : []), ...(plat ? [plat] : [])];
+  const args = [...filters, PER_PAGE + 1, offset];
 
-  const { results: fetched = [] } = await env.DB.prepare(
-    listSql(SORTS[sort].sql, !!q, payOnly, plat, noDlc),
+  const list = async (paying) => (await env.DB.prepare(
+    listSql(SORTS[sort].sql, !!q, paying, plat, noDlc),
   )
     .bind(...args)
-    .all();
+    .all()).results ?? [];
+  let fetched = await list(payOnly);
+
+  /**
+   * A SEARCH THAT FINDS NOTHING LOOKS IN THE 0 POINT GAMES TOO. Martin, 2 January 2027,
+   * on Taco Master: "i cant even find it". Three people here have finished it and this
+   * page said nobody owned it. Browsing still hides them.
+   */
+  const onlyZero = Boolean(q && payOnly && pageNo === 1 && !fetched.length && (fetched = await list(false)).length);
+  if (onlyZero) keep.pays = 'all';
 
   const hasNext = fetched.length > PER_PAGE;
   const games = fetched.slice(0, PER_PAGE);
@@ -469,12 +479,11 @@ export async function onRequestGet({ env, request }) {
   // The covers at the top are for somebody arriving, not for page nine or a search.
   const front = pageNo === 1 && !q && sort !== 'closing';
 
-  // The total, when browsing. A search is unknown, and that is fine: the pager
-  // shows every page back to 1 and the next one if there is one. Nothing counts
-  // the consoles or the DLC overnight either, and more kv keys to save one page
-  // number is not a trade worth making.
+  // The total when browsing is counted overnight. A search, a console or No DLC is
+  // counted here instead, see pagesOf().
+  const narrowed = Boolean(q || plat || noDlc);
   const [counted, cupRows, ownRows, closing, timeRows] = await Promise.all([
-    q || plat || noDlc ? null : listedCount(env, payOnly),
+    narrowed ? null : listedCount(env, payOnly),
     ids.length ? rowsOf(env.DB.prepare(cupsSql(ids.length)).bind(...ids)) : [],
     ids.length ? rowsOf(env.DB.prepare(ownersSql(ids.length)).bind(...ids)) : [],
     front ? rowsOf(env.DB.prepare(CLOSING).bind(Date.now())) : [],
@@ -488,6 +497,10 @@ export async function onRequestGet({ env, request }) {
   // Last night's count is only a guide. The page in hand overrules it.
   if (pages !== null && (hasNext ? pages <= pageNo : pages < pageNo)) {
     pages = hasNext ? null : pageNo;
+  }
+  if (narrowed) {
+    pages = await pagesOf(env, countSql(!!q, payOnly && !onlyZero, plat, noDlc), filters,
+      { pageNo, hasNext, perPage: PER_PAGE });
   }
 
   /** Every link on this page keeps the sort, the search and the filters. */
@@ -525,7 +538,7 @@ export async function onRequestGet({ env, request }) {
     href({ dlc: noDlc ? null : 'none' }),
   )}"><span>No DLC</span></a>`;
 
-  const paysLine = `${
+  const paysLine = onlyZero || (q && !games.length) ? '' : `${
     counted ? `${n(counted)} games${payOnly ? ' worth points' : ''}. ` : ''
   }<a href="${esc(href({ pays: payOnly ? 'all' : null }))}">${
     payOnly ? 'Show the 0 point ones too' : 'Hide the 0 point ones'
@@ -546,7 +559,7 @@ export async function onRequestGet({ env, request }) {
 
     ${
       q
-        ? `<p class="gfound">Showing games matching <b>${esc(q)}</b>.
+        ? `<p class="gfound">Showing${onlyZero ? ' 0 point' : ''} games matching <b>${esc(q)}</b>.
              <a href="${esc(href({ q: '' }))}">Clear</a></p>`
         : ''
     }

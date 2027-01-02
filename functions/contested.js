@@ -23,7 +23,7 @@
 
 import {
   page, html, esc, n, gameHref, closingState, closingLabel, isUrgent, secureUrl,
-  numberedPager, DAY_MS, PLATFORMS, PLATFORM_SQL,
+  numberedPager, pagesOf, DAY_MS, PLATFORMS, PLATFORM_SQL,
 } from './_lib/page.js';
 import { localMultiplier } from '../shared/scoring.mjs';
 import { CONTESTED_MIN_OWNERS } from '../shared/contested.mjs';
@@ -66,6 +66,16 @@ const SORTS = {
 };
 const DEFAULT_SORT = 'stuck';
 
+/** Which games are contested. The page and its page count share it, so they agree. */
+const fromSql = (extra) => `FROM games g
+    JOIN trophies t
+      ON t.np_comm_id = g.np_comm_id AND t.type = 'platinum'
+   WHERE g.local_started >= ?
+     AND t.local_earned < g.local_started
+     AND g.max_points > 0
+     AND g.unobtainable = 0
+     ${extra}`;
+
 /**
  * `extra` narrows the canonical list and never loosens it. All three uses are
  * literals in this file.
@@ -75,14 +85,7 @@ const listSql = (extra, order) => `
          g.estimated, g.local_started, g.unobtainable, g.closes_at,
          t.local_earned AS platted_here,
          t.points       AS plat_points
-    FROM games g
-    JOIN trophies t
-      ON t.np_comm_id = g.np_comm_id AND t.type = 'platinum'
-   WHERE g.local_started >= ?
-     AND t.local_earned < g.local_started
-     AND g.max_points > 0
-     AND g.unobtainable = 0
-     ${extra}
+    ${fromSql(extra)}
    ORDER BY ${order}
    LIMIT ? OFFSET ?`;
 
@@ -201,12 +204,14 @@ export async function onRequestGet({ env, request }) {
   const front = pageNo === 1;
 
   // One more than shown, so the existence of that row IS "is there a next
-  // page". No COUNT, for the reason /games explains.
+  // page". How many there are is only asked when there is one, see pagesOf().
+  const extra = `AND g.closes_at IS NULL ${platKey ? PLATFORM_SQL : ''}`;
+  const filters = platKey ? [PLATFORMS[platKey].match] : [];
   const [{ results: fetched = [] }, closing, near] = await Promise.all([
     ask(
-      `AND g.closes_at IS NULL ${platKey ? PLATFORM_SQL : ''}`,
+      extra,
       SORTS[sort].sql,
-      ...(platKey ? [PLATFORMS[platKey].match] : []),
+      ...filters,
       PER_PAGE + 1,
       (pageNo - 1) * PER_PAGE,
     ),
@@ -218,6 +223,8 @@ export async function onRequestGet({ env, request }) {
 
   const hasNext = fetched.length > PER_PAGE;
   const games = fetched.slice(0, PER_PAGE);
+  const pages = await pagesOf(env, `SELECT COUNT(*) AS c ${fromSql(extra)}`,
+    [CONTESTED_MIN_OWNERS, ...filters], { pageNo, hasNext, perPage: PER_PAGE });
 
   const racers = new Map();
   const ids = [...new Set([...games, ...closing, ...near].map((g) => g.np_comm_id))];
@@ -288,7 +295,8 @@ export async function onRequestGet({ env, request }) {
           }</p>`
     }
     <div class="gfoot rfoot">${numberedPager({
-      pageNo, hasNext, href: (p) => href({ page: p }),
+      pageNo, pages, hasNext, href: (p) => href({ page: p }), action: '/contested',
+      hidden: { ...(sort === DEFAULT_SORT ? {} : { sort }), ...(platKey ? { pl: platKey } : {}) },
     })}</div>`;
 
   return html(

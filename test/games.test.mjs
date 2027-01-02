@@ -204,6 +204,31 @@ test('an empty search says so', async () => {
   assert.ok(out.includes('No games matching'));
 });
 
+test('a search that only matches 0 point games shows them instead of saying nobody owns one', async () => {
+  const taco = { ...ROWS[0], np_comm_id: 'TACO', title: 'Taco Master', max_points: 0 };
+  const env = fakeEnv([taco]);
+  const asked = [];
+  const prepare = env.DB.prepare;
+  env.DB.prepare = (sql) => {
+    if (!sql.includes('OFFSET')) return prepare(sql);
+    asked.push(sql);
+    const paying = sql.includes('g.max_points > 0');
+    return { bind: () => ({ all: async () => ({ results: paying ? [] : [taco] }) }) };
+  };
+  const res = await mod.onRequestGet({ env, request: new Request('https://x.test/games?q=taco+master') });
+  const out = await res.text();
+  assert.equal(asked.length, 2);
+  assert.match(out, /Showing 0 point games matching <b>taco master/);
+  assert.match(out, /<li class="game">[\s\S]{0,900}Taco Master/);
+  assert.ok(!out.includes('No games matching'));
+  assert.ok(!out.includes('Show the 0 point ones too'));
+
+  // Browsing still hides them, and never asks twice.
+  asked.length = 0;
+  await mod.onRequestGet({ env, request: new Request('https://x.test/games') });
+  assert.equal(asked.length, 1);
+});
+
 test('a hostile game title cannot inject markup', async () => {
   const { out } = await render([{ ...ROWS[0], title: '<img src=x onerror=alert(1)>' }]);
   assert.ok(out.includes('&lt;img'));

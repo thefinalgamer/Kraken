@@ -51,6 +51,27 @@ export const n = (v) => Number(v ?? 0).toLocaleString('en-GB');
 export const pct = (v) => `${(Math.floor(Number(v ?? 0) * 100 + 1e-6) / 100).toFixed(2)}%`;
 
 /**
+ * How many pages a FILTERED list has, for the strip above.
+ *
+ * Martin, 2 January 2027: "things like ps5 only show page 1 and 2 nothing more". Only
+ * the unfiltered lists had a stored count, so every filter and search offered the next
+ * page and nothing past it. This counts, and only when there IS a next page: the last
+ * page already knows where it is. `sql` must return one row with the total as `c`.
+ *
+ * A count that fails gives null, and the strip goes back to offering what is certain.
+ */
+export async function pagesOf(env, sql, args, { pageNo, hasNext, perPage }) {
+  if (!hasNext) return pageNo;
+  try {
+    const row = await env.DB.prepare(sql).bind(...args).first();
+    const total = Number(row?.c);
+    return total > 0 ? Math.max(pageNo + 1, Math.ceil(total / perPage)) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Numbered pages: « Previous  1 … 4 5 [6] 7 8 … 23  Next », plus a box to jump
  * straight to a page.
  *

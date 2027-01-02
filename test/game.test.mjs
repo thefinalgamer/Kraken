@@ -1025,3 +1025,10 @@ test('the bare page looks for your own trophies, and a page about somebody does 
   assert.doesNotMatch(theirs.out, /searchParams\.set\('as'/, 'or it would ask for itself for ever');
   assert.match(theirs.out.slice(theirs.out.indexOf('id="tview"')), /viewbar/, 'and this is what comes back');
 });
+
+test('a game\'s own page says what its length adds', async () => {
+  const on = (await render({ game: { ...GAME, boost: 900, time_hours: 95 } })).out;
+  assert.match(on, /class="gwatch"><span class="tm on">[\s\S]*?<b>\+900<\/b><small>95 hours<\/small>/);
+  const quick = (await render({ game: { ...GAME, boost: 0, time_hours: 6 } })).out;
+  assert.ok(!quick.includes('class="gwatch"'), 'a quick game has nothing to say');
+});

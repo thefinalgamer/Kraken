@@ -153,7 +153,7 @@ const ownersSql = (count) => `
    GROUP BY mg.np_comm_id`;
 
 /** How long each game takes. Its own query, so the page survives a push before the migrate. */
-const timesSql = (count) => `
+export const timesSql = (count) => `
   SELECT np_comm_id, max_points, boost, time_hours, time_typed, time_idle
     FROM games WHERE np_comm_id IN (${Array(count).fill('?').join(',')})`;
 
@@ -231,14 +231,17 @@ const stopwatch = (state) =>
     state === 'none yet' ? '<text x="16" y="24.3" text-anchor="middle" fill="currentColor">?</text>' : ''
   }</svg>`;
 
-/** The Time cell. Empty for a game we know is quick, because there is nothing to say. */
-function timeCell(t) {
+/**
+ * The Time cell. Empty for a game we know is quick, because there is nothing to say.
+ * `pays` is for a hunter's own page, where every figure has been through completion.
+ */
+export function timeCell(t, pays = (boost) => boost) {
   const state = t ? timeState(t) : null;
   if (!state) return '<span class="tm"></span>';
   const words = {
     boost: () => {
       const hours = gameHours(t);
-      return `<b>+${n(t.boost)}</b>${hours ? `<small>${n(Math.round(hours))} hours</small>` : ''}`;
+      return `<b>+${n(pays(Number(t.boost)))}</b>${hours ? `<small>${n(Math.round(hours))} hours</small>` : ''}`;
     },
     idle: () => '<b>No boost</b><small>Idle game</small>',
     'none yet': () => '<b class="q">No time yet</b>',

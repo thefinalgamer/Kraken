@@ -32,6 +32,7 @@ import {
 } from '../_lib/page.js';
 import { displayBanked, hasCompletion } from '../../shared/scoring.mjs';
 import { matchNames } from '../_lib/names.js';
+import { timesSql, timeCell } from '../games.js';
 
 /**
  * Sorts, as a whitelist. The key never reaches SQL — it picks a fragment.
@@ -674,6 +675,14 @@ export async function onRequestGet({ params, env, request }) {
       ? `<p class="gsay">No hunter called <b>${esc(who)}</b> is on the board.</p>`
       : `<p class="gsay"><b>${esc(who)}</b> does not own this one, so there is nothing to ${why}.</p>`;
 
+  /**
+   * How long it takes and what that adds. The same cell as the games list, and its own
+   * query, so a database without migration 048 loses the line and not the page.
+   */
+  const timed = await env.DB.prepare(timesSql(1)).bind(g.np_comm_id).first().catch(() => null);
+  const cell = timed ? timeCell(timed) : '';
+  const clock = /<svg/.test(cell) ? `<div class="gwatch">${cell}</div>` : '';
+
   const [{ results: owners = [] }, viewer, rival, { results: onStream = [] }] = await Promise.all([
     env.DB.prepare(OWNERS).bind(g.np_comm_id).all(),
     as ? env.DB.prepare(VIEWER).bind(as, g.np_comm_id).first() : Promise.resolve(null),
@@ -961,6 +970,7 @@ export async function onRequestGet({ params, env, request }) {
             ? '<small class="est" title="PSN has published no rarity for this game yet">estimated</small>'
             : ''
         }</p>
+        ${clock}
         <div class="gcupbar">${cupsIn(trophies)
           .map(
             ([type, count]) =>

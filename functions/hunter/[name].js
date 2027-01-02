@@ -27,7 +27,7 @@ import {
 import { matchNames, MATCH_NAMES_JS, PICK_JS } from '../_lib/names.js';
 import { whoIs } from '../_lib/board.js';
 import { topRow } from '../index.js';
-import { trouble, consoleTag, VIEW_SWITCH } from '../games.js';
+import { trouble, consoleTag, VIEW_SWITCH, timesSql, timeCell } from '../games.js';
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
@@ -704,10 +704,10 @@ function progressBar(progress, shade, live = 0) {
  * colour, the same ones the games list uses, with the mod's note on hover and in
  * full on the game page.
  *
- * BANKED, NOT RAW: both numbers go through the hunter's completion. The stored pair
+ * BANKED, NOT RAW: every number, the time boost too, goes through the hunter's completion. The stored pair
  * is the game's price list, identical for anybody with the same trophies.
  */
-function gameRow(g, who, completion, live = 0) {
+function gameRow(g, who, completion, live = 0, times = null) {
   const done = Number(g.progress) === 100;
   const aired = done && live > 0 && live >= (Number(g.earned_total) || 0);
   const { row, chip } = done ? { row: ` full${aired ? ' aired' : ''}`, chip: '' } : trouble(g);
@@ -732,6 +732,7 @@ function gameRow(g, who, completion, live = 0) {
     ).join('')}</span>
     ${progressBar(g.progress, barShade(g), earned ? live / earned : 0)}
     <span class="num fin">${n(earned)}<span class="of-all">/${n(g.trophy_count)}</span></span>
+    ${times ? timeCell(times.get(g.np_comm_id), (boost) => displayBanked(boost, completion)) : ''}
     <span class="pts">${n(got)}${max > got ? `<small>of ${n(max)}</small>` : ''}</span>
   </li>`;
 }
@@ -1314,6 +1315,19 @@ export async function onRequestGet({ params, env, request }) {
   const games = fetched.slice(0, PER_PAGE);
 
   /**
+   * THE STOPWATCH. Martin: "if i look at MY GAMES there is no icon so very misleading".
+   * Its own query, like the games list, so a database without migration 048 loses the
+   * column and not the page.
+   */
+  const { results: timeRows = [] } = games.length
+    ? await env.DB.prepare(timesSql(games.length))
+        .bind(...games.map((g) => g.np_comm_id))
+        .all()
+        .catch(() => ({ results: [] }))
+    : { results: [] };
+  const times = timeRows.length ? new Map(timeRows.map((r) => [r.np_comm_id, r])) : null;
+
+  /**
    * ...and what the search found that is NOT theirs. Only while searching, and
    * wrapped: a suggestion list is the last thing on the page that should be
    * able to take the page down with it.
@@ -1452,11 +1466,13 @@ export async function onRequestGet({ params, env, request }) {
     }
     ${
       games.length
-        ? `<div class="lib"><div class="ghead" aria-hidden="true"><span></span><span>Game</span><span
-              class="wide">Trophies</span><span>Progress</span><span class="fin"></span><span>Points</span></div>
-           <ul class="games2">${games
+        ? `<div class="lib"><div class="ghead${times ? ' timed' : ''}" aria-hidden="true"><span></span><span>Game</span><span
+              class="wide">Trophies</span><span>Progress</span><span class="fin"></span>${
+                times ? '<span class="tm">Time</span>' : ''
+              }<span>Points</span></div>
+           <ul class="games2${times ? ' timed' : ''}">${games
              .map((g) =>
-               gameRow(g, m.psn_online_id, m.completion, onStream.get(g.np_comm_id) ?? 0),
+               gameRow(g, m.psn_online_id, m.completion, onStream.get(g.np_comm_id) ?? 0, times),
              )
              .join('')}</ul></div>
            <div class="gfoot"><span></span>${pager(

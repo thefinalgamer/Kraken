@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { displayBanked } from '../shared/scoring.mjs';
 import { bodyOf } from './helpers.mjs';
 
 /**
@@ -102,7 +103,7 @@ let vsQueries = 0;
 
 const fakeEnv = ({
   onStream = [], member = MEMBER, games = GAMES, updates = UPDATES, rivals = [],
-  wishes = [], missing = [], goals = [], consoles = [], vsConsoles = [],
+  wishes = [], missing = [], goals = [], times = [], consoles = [], vsConsoles = [],
   vsMember = null, vsAhead = [], vsBehind = [], vsTheirs = [],
   names = [{ psn_online_id: 'JFL__Leon' }, { psn_online_id: 'MRTheChez' },
     { psn_online_id: 'th3finalgamer--' }] } = {}) => ({
@@ -133,6 +134,10 @@ const fakeEnv = ({
         vsQueries += 1;
       }
       const answer = (args) => {
+        // The stopwatch's own query. Nothing by default, which is a database before 048.
+        if (sql.includes('time_hours')) {
+          return { all: async () => ({ results: times }) };
+        }
         if (sql.includes('FROM member_consoles')) {
           return {
             all: async () => {
@@ -1494,4 +1499,18 @@ test('no games on a console means no box, and no consoles means no empty row', a
   // A missing table costs the boxes, never the page.
   const broken = await get(new Error('no such table: member_consoles'));
   assert.ok(broken.includes('27th<small>overall') && !broken.includes('class="pranks"'));
+});
+
+test('a hunter\'s own games wear the stopwatch, after completion', async () => {
+  // 2 January: "if i look at MY GAMES there is no icon so very misleading"
+  const times = [
+    { np_comm_id: GAMES[0].np_comm_id, max_points: 4000, boost: 1000, time_hours: 104, time_typed: null, time_idle: 0 },
+    { np_comm_id: GAMES[1].np_comm_id, max_points: 400, boost: 0, time_hours: null, time_typed: null, time_idle: 0 },
+  ];
+  const body = (await render('Pelzio', '', { times })).out;
+  assert.match(body, /<ul class="games2 timed">/);
+  const paid = displayBanked(1000, MEMBER.completion).toLocaleString('en-GB');
+  assert.ok(body.includes(`<b>+${paid}</b><small>104 hours</small>`), 'the boost goes through completion, like the points beside it');
+  assert.match(body, /No time yet/);
+  assert.ok(!(await render('Pelzio')).out.includes('class="tm'), 'and before the migrate there is no column at all');
 });

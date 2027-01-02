@@ -1660,6 +1660,57 @@ a.dt:focus-visible{outline:none}
   .fbars b small{display:none}
 }
 
+/* THE STOPWATCH everywhere else. A tab in the cover's other corner, or beside the
+   console on a phone's list. Only a boost says its number; the grey ones are the
+   watch alone on a cover, with the words kept for a screen reader. */
+.gcovers .timed .tm{display:flex;align-items:center;gap:7px;grid-area:1/1/2/3;align-self:end;justify-self:start;z-index:1;
+  margin:0 0 -1px;height:46px;padding:0 24px 0 9px;background:var(--ground);white-space:nowrap;
+  clip-path:polygon(0 0,calc(100% - 12px) 0,100% 100%,0 100%)}
+.gcovers .game.some .tm,.gcovers .game.all .tm{background:var(--bar)}
+.gcovers .game.some:hover .tm,.gcovers .game.all:hover .tm{background:var(--lit)}
+.gcovers .timed .tm svg{width:32px;height:32px}
+.gcovers .timed .tm b{font-size:22px}
+.gcovers .timed .tm small,.gcovers .ghead .tm,.gcovers .timed .tm:empty{display:none}
+.gcovers .timed .tm.off>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (min-width:641px) and (max-width:960px){
+  html:not(.gcovers) .timed .game,html:not(.gcovers) .ghead.timed{grid-template-columns:150px minmax(0,1fr) 70px 104px 84px}
+  html:not(.gcovers) .timed .tm{display:flex;align-items:center;gap:8px;white-space:nowrap;padding-left:4px}
+  html:not(.gcovers) .timed .tm small{display:none}
+  html:not(.gcovers) .timed .tm.off b{font-size:14px;white-space:normal}
+  .ghead.timed .tm{text-align:left}
+}
+@media (min-width:641px) and (max-width:800px){
+  html:not(.gcovers) .timed .game,html:not(.gcovers) .ghead.timed{grid-template-columns:130px minmax(0,1fr) 62px 40px 84px;column-gap:12px}
+  html:not(.gcovers) .timed .tm>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html:not(.gcovers) .timed .game::before{left:133px}
+}
+@media (max-width:640px){
+  html:not(.gcovers) .timed .game{grid-template-columns:88px auto minmax(0,1fr) auto;align-content:center;gap:0}
+  html:not(.gcovers) .timed .game .cv{grid-area:auto;position:absolute;inset:0 auto 0 0;width:88px}
+  html:not(.gcovers) .timed .game .ti{display:contents}
+  html:not(.gcovers) .timed .game .ti a{grid-area:1/2/2/4;align-self:end;margin:0 10px 0 17px}
+  html:not(.gcovers) .timed .game .gtag{grid-area:2/2;align-self:center;margin:6px 0 0 17px}
+  html:not(.gcovers) .timed .game .gchip{grid-area:3/2/4/5;justify-self:start;margin:5px 0 0 19px}
+  html:not(.gcovers) .timed .game .tm{display:flex;grid-area:2/3;align-items:center;gap:5px;margin:6px 0 0 11px;white-space:nowrap}
+  html:not(.gcovers) .timed .game .tm svg{width:21px;height:21px}
+  html:not(.gcovers) .timed .game .tm b{font-size:16px;line-height:1}
+  html:not(.gcovers) .timed .game .tm.off b{font-size:13.5px;font-weight:700}
+  html:not(.gcovers) .timed .game .tm small{display:none}
+  html:not(.gcovers) .timed .game .pts{grid-area:1/4;margin-bottom:1px}
+  html:not(.gcovers) .timed .game .fin{grid-area:2/4;align-self:center;margin-top:6px}
+  .gcovers .timed .tm{height:32px;gap:5px;padding:0 15px 0 6px;clip-path:polygon(0 0,calc(100% - 8px) 0,100% 100%,0 100%)}
+  .gcovers .timed .tm svg{width:22px;height:22px}
+  .gcovers .timed .tm b{font-size:17px}
+}
+/* Two covers side by side on a small phone: no room for both numbers, so the points win. */
+@media (max-width:374px){
+  .gcovers .timed .tm>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html:not(.gcovers) .timed .game .tm.off>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media (max-width:360px){
+  html:not(.gcovers) .timed .game{grid-template-columns:66px auto minmax(0,1fr) auto}
+  html:not(.gcovers) .timed .game .cv{width:66px}
+}
 /* The smallest phones: the short figures, so the name keeps some room. */
 @media (max-width:360px){
   html:not(.gcovers) .game{grid-template-columns:66px minmax(0,1fr) auto;column-gap:8px;padding-right:14px}
@@ -2380,7 +2431,7 @@ a.dt:focus-visible{outline:none}
 .game .pts .est,.gbig .est{border:0;padding:0;color:var(--brass)}
 .game .pts .est{margin:0 7px 0 0;font-size:11px}
 .game.all .num,.game.all .pts{color:#d3aaa7}
-/* The Time column. Only on a computer and only in the list, for now. */
+/* The Time column on a computer's list. Everywhere else is further down, THE STOPWATCH. */
 .tm{display:none}
 @media (min-width:961px){
   html:not(.gcovers) .timed .game,html:not(.gcovers) .ghead.timed{grid-template-columns:150px minmax(0,1fr) 192px 40px 46px 74px 122px 84px}
@@ -2404,6 +2455,48 @@ a.dt:focus-visible{outline:none}
 .gcups .none{color:#6f868c}
 .gnone{margin:0;padding:34px 9px;color:#a9bcc0;font-size:16px}
 
+/* The stopwatch on a hunter's games. Beside the bar on a phone, where the row is full. */
+@media (min-width:1240px){
+  html:not(.gcovers) .lib .timed .game,html:not(.gcovers) .lib .ghead.timed{grid-template-columns:150px minmax(0,1fr) 192px 168px 58px 116px 96px;column-gap:16px}
+}
+@media (min-width:961px) and (max-width:1239px){
+  html:not(.gcovers) .lib .timed .game,html:not(.gcovers) .lib .ghead.timed{grid-template-columns:150px minmax(0,1fr) 168px 62px 116px 96px}
+  html:not(.gcovers) .lib .timed .gcups,html:not(.gcovers) .lib .ghead.timed .wide{display:none}
+}
+@media (min-width:641px) and (max-width:960px){
+  html:not(.gcovers) .lib .timed .ti>small{overflow:hidden;white-space:nowrap}
+}
+@media (min-width:801px) and (max-width:960px){
+  html:not(.gcovers) .lib .timed .game,html:not(.gcovers) .lib .ghead.timed{grid-template-columns:150px minmax(0,1fr) 140px 104px 96px}
+}
+@media (min-width:641px) and (max-width:800px){
+  html:not(.gcovers) .lib .timed .game,html:not(.gcovers) .lib .ghead.timed{grid-template-columns:130px minmax(0,1fr) 130px 40px 90px}
+}
+@media (max-width:640px){
+  html:not(.gcovers) .lib .timed .game{grid-template-columns:88px minmax(0,1fr) auto;grid-template-rows:1fr auto;align-content:stretch;column-gap:10px}
+  html:not(.gcovers) .lib .timed .game .cv{position:static;grid-area:1/1/3/2;width:auto}
+  html:not(.gcovers) .lib .timed .game .ti{display:block}
+  html:not(.gcovers) .lib .timed .game .ti a{margin:0}
+  html:not(.gcovers) .lib .timed .game .gtag,html:not(.gcovers) .lib .timed .game .gchip{margin:0}
+  html:not(.gcovers) .lib .timed .game .pts{grid-area:1/3;align-self:center}
+  html:not(.gcovers) .lib .timed .game .tm{grid-area:2/3;justify-self:end;margin:0}
+  html:not(.gcovers) .lib .timed .game .tm.off>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  html:not(.gcovers) .lib .timed .game:has(.tm.on,.tm.off) .pb{grid-area:2/2/3/3}
+}
+.gcovers .game.full .tm{background:var(--bar)}
+.gcovers .game.full:hover .tm{background:var(--lit)}
+
+/* And on a game's own page, under its points. */
+.gwatch{display:flex;align-items:center;gap:12px;margin:20px 0 0;font:800 30px/1 "Saira Semi Condensed",Inter,system-ui,sans-serif}
+.gwatch .tm{display:flex;align-items:center;gap:12px}
+.gwatch .tm>span{display:flex;align-items:baseline;gap:10px}
+.gwatch .tm.on{color:var(--ink)}
+.gwatch .tm.off{color:#9fb2b6}
+.gwatch svg{width:42px;height:42px;flex:none}
+.gwatch text{font:800 15px "Saira Semi Condensed",Inter,system-ui,sans-serif}
+.gwatch b.q{font-size:22px;font-weight:700}
+.gwatch .off b{font-size:24px}
+.gwatch small{font:500 16px/1 Inter,system-ui,sans-serif;color:#a9bcc0}
 /* NOTHING HERE. A wrong address, a hunter who is not on the board, a game nobody
    owns. One long leaning bar with the bad news, then the way out of it. */
 .lost{max-width:820px;margin:0 auto;padding:44px 0 12px}

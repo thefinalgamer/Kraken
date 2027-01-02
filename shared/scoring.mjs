@@ -579,6 +579,14 @@ export function nextCompletionStep(completionPercent) {
 }
 
 /**
+ * Completion from its two sums, floored to two places and never rounded, or somebody
+ * on 99.996% is told they have finished. The scan, the rescore and the live check on a
+ * stream all use this one.
+ */
+export const completionPct = (earned, defined) =>
+  defined > 0 ? Math.floor((earned / defined) * 100 * 100) / 100 : 0;
+
+/**
  * A score: what the trophies are worth times completion, plus the time boost whole.
  *
  * THE BOOST IS NEVER MULTIPLIED. Martin, 2 January 2027: "the points were not to be

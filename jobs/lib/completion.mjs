@@ -1,3 +1,5 @@
+import { completionPct } from '../../shared/scoring.mjs';
+
 /**
  * Completion — the multiplier on everyone's score — computed from the database.
  *
@@ -77,6 +79,5 @@ export async function memberCompletion(db, accountId) {
   const row = (await db.one(COMPLETION_SQL, [accountId])) ?? { earned: 0, defined: 0 };
   const earned = Number(row.earned) || 0;
   const defined = Number(row.defined) || 0;
-  const raw = defined ? (earned / defined) * 100 : 0;
-  return { completion: Math.floor(raw * 100) / 100, earned, defined };
+  return { completion: completionPct(earned, defined), earned, defined };
 }

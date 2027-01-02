@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { pollMember, POLL_EVERY_MS, CALLS_PER_MINUTE, BACKOFF_MS } from '../worker/src/live.mjs';
+import { pollMember, POLL_EVERY_MS, CALLS_PER_MINUTE, BACKOFF_MS, REST_OF_LIBRARY } from '../worker/src/live.mjs';
+import { COMPLETION_SQL } from '../jobs/lib/completion.mjs';
 
 /**
  * The live poll.
@@ -45,8 +46,10 @@ function harness({
     { trophyId: 13, earned: false },
   ],
   rateLimit = false,
+  rest = null,
 } = {}) {
   const writes = [];
+  const restAsked = [];
   const calls = [];
 
   const env = {
@@ -59,6 +62,7 @@ function harness({
           bind(...a) { stmt.args = a; return stmt; },
           async first() {
             if (sql.includes('worker_state')) return state[stmt.args[0]] ?? null;
+            if (sql === REST_OF_LIBRARY) { restAsked.push(stmt.args); return rest; }
             return null;
           },
           async all() {
@@ -94,7 +98,7 @@ function harness({
     return { ok: true, status: 200, json: async () => ({ trophies }) };
   };
 
-  return { env, writes, calls, member };
+  return { env, writes, calls, member, restAsked };
 }
 
 const psnCalls = (calls) => calls.filter((c) => c.includes('m.np.playstation.com'));
@@ -619,4 +623,40 @@ test('a trophy earned this session is priced with them counted, like the pop', a
     'the new one is corrected, the old one is left as the settle priced it',
   );
   assert.ok(last.points < 695 + 23, 'and it is lower than the uncorrected sum');
+});
+
+test('completion moves during a stream, and the library is only read once', async () => {
+  // Leon, 2 January 2027: "account completion % dosnt update on the overlay mid stream".
+  const leon = { ...LIVE_MEMBER, last_update_at: NOW - 3 * 3600000 };
+  const priced = [11, 12, 13].map((trophy_id) => ({ trophy_id, points: 20, completion_weight: 1000, game_points: 500 }));
+  const one = harness({ member: leon, priced, rest: { earned: 9000, defined: 10000 } });
+  await pollMember(one.env, leon);
+  const noteOf = (writes) => JSON.parse(writes.filter((w) => w.sql.includes('live_play')).at(-1).args[0]);
+  const note = noteOf(one.writes);
+  // 30 bronze, 8 silver and 4 gold are 1,050, on top of the rest of the library.
+  assert.equal(note.completion, 91.36);
+  assert.deepEqual(one.restAsked, [['acct-1', 'NPWR_A']]);
+
+  const again = { ...leon, live_play: JSON.stringify(note) };
+  const two = harness({ member: again, priced, titles: [{ npCommunicationId: 'NPWR_A', trophyTitleName: 'inFAMOUS 2',
+    trophyTitlePlatform: 'PS3', earnedTrophies: { bronze: 31, silver: 8, gold: 4, platinum: 0 } }] });
+  await pollMember(two.env, again);
+  assert.equal(two.restAsked.length, 0, 'the rest of it came from the note');
+  assert.equal(noteOf(two.writes).completion, 91.5);
+
+  // They ran /update: the old sums are thrown away.
+  const updated = { ...again, last_update_at: NOW };
+  const three = harness({ member: updated, priced, rest: { earned: 9500, defined: 10000 } });
+  await pollMember(three.env, updated);
+  assert.equal(three.restAsked.length, 1);
+
+  // A game that pays nothing does not count towards completion, so it moves nothing.
+  const free = harness({ member: leon, priced: priced.map((p) => ({ ...p, game_points: 0 })), rest: { earned: 1, defined: 2 } });
+  await pollMember(free.env, leon);
+  assert.equal(noteOf(free.writes).completion, undefined);
+});
+
+test('the live sum is the board\'s own sum with one game left out', () => {
+  const tidy = (sql) => sql.replace(/\s+/g, ' ').trim();
+  assert.equal(tidy(REST_OF_LIBRARY).replace(' AND mg.np_comm_id <> ?', ''), tidy(COMPLETION_SQL));
 });

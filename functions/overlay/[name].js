@@ -676,11 +676,9 @@ function midZone(m, total, ahead, points, place, was = null) {
  * has fresh counts for. `cab` is null whenever there is no such game, and then
  * this prints exactly what it always printed.
  *
- * WHAT STAYS STALE, deliberately: the completion percentage and the
- * started/finished pair beside it. Completion is a weighted fraction over their
- * whole library, so a live one would be this page CALCULATING a score rather
- * than printing a figure somebody else worked out, and that is the line this
- * project does not cross.
+ * THE PERCENTAGE AND THE PAIR BESIDE IT MOVE TOO, since Leon asked on 2 January 2027.
+ * The stream check works the percentage out with the board's own sum and leaves it in
+ * the note, so this page still only prints a figure it was handed.
  */
 function rightZone(m, cab, was = null) {
   const done = Number(m.completed) || 0;
@@ -757,7 +755,7 @@ const writeNote = (x) =>
  *   2. the console   27th on PS5, leaving the overall place
  *   3. 319/355       half of completion, keeping the percentage
  *   4. the title     clamped shorter, never removed
- *   5. completion    the percentage too. It does not move all night
+ *   5. completion    the percentage too
  *   6. the platform  on a PS3 stream it is half the reason anybody is watching
  *   7. this stream
  *   8. the chase     leaving the rank on its own
@@ -1009,7 +1007,7 @@ async function render({ env, request, params, waitUntil }) {
   const asked = raw == null || raw.trim() === '' ? NaN : Number(raw);
   const scale = Number.isFinite(asked) ? Math.min(200, Math.max(70, asked)) / 100 : 1;
 
-  const member = await env.DB.prepare(MEMBER).bind(name).first().catch(() => null);
+  let member = await env.DB.prepare(MEMBER).bind(name).first().catch(() => null);
   if (!member) {
     /**
      * 404 WITH AN EMPTY BODY, not an error card.
@@ -1198,6 +1196,13 @@ async function render({ env, request, params, waitUntil }) {
     };
   })();
 
+  // Good until their next update, which is when the scan's own figure takes over.
+  const liveCompletion = live && playing && live.id === playing.np_comm_id
+    && Number.isFinite(live.completion)
+    && live.rest?.upto === (Number(member.last_update_at) || 0)
+    ? live.completion
+    : member.completion;
+
   /**
    * THE CHASE MOVES LIVE TOO, and it is the same bug as the game points were.
    *
@@ -1239,10 +1244,21 @@ async function render({ env, request, params, waitUntil }) {
     const wasBoost = Number(playing.my_boost) || 0;
     const nowBoost = Number.isFinite(live.boost) ? live.boost : wasBoost;
     return applyCompletion(
-      raw - was + now, member.completion,
+      raw - was + now, liveCompletion,
       boostWithin(raw, stored, member.completion) - wasBoost + nowBoost,
     );
   })();
+
+  // From here on everything is banked and printed at the completion they are on now. A
+  // game they just finished moves the pair beside it as well.
+  const noted = live && playing && live.id === playing.np_comm_id && live.counts !== false;
+  member = {
+    ...member,
+    completion: liveCompletion,
+    completed: (Number(member.completed) || 0)
+      + (noted && Number(live.progress) === 100 && Number(playing.progress ?? 0) < 100 ? 1 : 0),
+    projects: (Number(member.projects) || 0) + (noted && playing.progress == null ? 1 : 0),
+  };
 
   /**
    * Only while they are actually on air. Off stream there is no "tonight" to

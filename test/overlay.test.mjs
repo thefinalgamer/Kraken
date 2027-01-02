@@ -1334,3 +1334,23 @@ test('a diagnostic that cannot write still shows an overlay', async () => {
   assert.equal(res.status, 200);
   assert.match(await res.text(), /http-equiv="refresh"/);
 });
+
+test('the account percentage moves during a stream', async () => {
+  const note = (over = {}) => JSON.stringify({
+    id: PLAYING.np_comm_id, at: Date.now(), counts: true, progress: 100,
+    platinum: 1, gold: 8, silver: 12, bronze: 30, points: 1710, completion: 77.77,
+    rest: { earned: 1, defined: 2, upto: 500 }, ...over,
+  });
+  const show = async (live_play) =>
+    bodyOf((await render({ member: { ...RAW, last_update_at: 500, live_play }, ahead: { rank: 1, points: 152000 } })).out);
+
+  const live = await show(note());
+  assert.match(live, /class="pctv">77\.77%/);
+  assert.match(live, new RegExp(`${n(MEMBER.completed + 1)}/${n(MEMBER.projects)}<`), 'and a game just finished counts');
+  const gap = 152000 - applyCompletion(160150 - 1410 + 1710, 77.77, boostWithin(160150, MEMBER.points, MEMBER.completion));
+  assert.ok(gap <= 0 || live.includes(`${n(gap)}</b> to 1st`), 'the chase uses it too');
+
+  // A note from before their last update is out of date, and the scan's figure wins.
+  const old = await show(note({ rest: { earned: 1, defined: 2, upto: 400 } }));
+  assert.match(old, new RegExp(`class="pctv">${MEMBER.completion.toFixed(2)}%`));
+});

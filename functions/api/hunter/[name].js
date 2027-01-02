@@ -376,10 +376,15 @@ export async function onRequestGet({ params, env }) {
   // How much of each is time boost, which completion does not touch.
   const wasBoost = num(playing?.my_boost) ?? 0;
   const nowBoost = priced !== null && Number.isFinite(play.boost) ? play.boost : wasBoost;
+  // Worked out by the same check, and only good until their next update.
+  const completion = play && playing && Number.isFinite(play.completion)
+    && play.rest?.upto === (num(m.last_update_at) ?? 0)
+    ? play.completion
+    : m.completion;
   const points =
     playing && raw !== null && priced !== null
       ? applyCompletion(
-          raw - (num(playing.points) ?? 0) + priced, m.completion,
+          raw - (num(playing.points) ?? 0) + priced, completion,
           boostWithin(raw, stored, m.completion) - wasBoost + nowBoost,
         )
       : stored;
@@ -405,8 +410,8 @@ export async function onRequestGet({ params, env }) {
    */
   const rawPoints = priced !== null ? priced : num(playing?.points) ?? 0;
   const game = gameOut(playing, {
-    points: displayBanked(rawPoints, m.completion, nowBoost),
-    max: displayBanked(num(playing?.max_points) ?? 0, m.completion, playing?.boost),
+    points: displayBanked(rawPoints, completion, nowBoost),
+    max: displayBanked(num(playing?.max_points) ?? 0, completion, playing?.boost),
     ...(fresh
       ? {
           progress: num(fresh.progress) ?? 0,
@@ -435,7 +440,7 @@ export async function onRequestGet({ params, env }) {
       // What the board currently shows, kept beside the live figure so a
       // reader can tell the difference rather than guess at it.
       storedPoints: stored,
-      completion: num(m.completion) ?? 0,
+      completion: num(completion) ?? 0,
       cabinet: {
         platinum: num(m.platinum) ?? 0,
         gold: num(m.gold) ?? 0,

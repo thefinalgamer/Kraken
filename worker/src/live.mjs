@@ -28,7 +28,7 @@
 
 import { isLive } from './twitch.mjs';
 import { accessToken, recentTitles, earnedForTitle } from './psn.mjs';
-import { withEarnerCounted } from '../../shared/scoring.mjs';
+import { completionPct, withEarnerCounted } from '../../shared/scoring.mjs';
 
 /** How often one member can be looked at. */
 export const POLL_EVERY_MS = 10000;
@@ -46,6 +46,21 @@ export const BACKOFF_MS = 15 * 60 * 1000;
  * life into the log. The scan does the history; this does the last few minutes.
  */
 const RECENT_MS = 20 * 60 * 1000;
+
+/**
+ * Completion over everything EXCEPT the game on screen. The same two sums and the same
+ * two conditions as COMPLETION_SQL in jobs/lib/completion.mjs, which explains them.
+ * test/live-poll.test.mjs holds the two together.
+ */
+export const REST_OF_LIBRARY = `
+  SELECT COALESCE(SUM(mg.earned_gold * 90 + mg.earned_silver * 30 + mg.earned_bronze * 15), 0) AS earned,
+         COALESCE(SUM(g.completion_weight), 0) AS defined
+    FROM member_games mg
+    JOIN games g ON g.np_comm_id = mg.np_comm_id
+   WHERE mg.psn_account_id = ?
+     AND g.max_points > 0
+     AND mg.earned_total > 0
+     AND mg.np_comm_id <> ?`;
 
 const readState = (env, key) =>
   env.DB.prepare('SELECT value, expires_at FROM worker_state WHERE key = ?')
@@ -246,10 +261,16 @@ export async function pollMember(env, member) {
       : pinned || (top?.npCommunicationId ?? null);
 
     let carried = null;
+    // Their completion, and the rest of their library it was worked out from. Good until
+    // their next update, which is when the scan's own figure takes over.
+    let heldPct = {};
     try {
       const was = JSON.parse(member.live_play ?? 'null');
       if (was && was.id && was.id === showing && Number.isFinite(was.points)) {
         carried = was.points;
+      }
+      if (was?.id && was.id === showing && was.rest && was.rest.upto === (Number(member.last_update_at) || 0)) {
+        heldPct = { rest: was.rest, completion: was.completion };
       }
     } catch {
       // A mangled column is not worth a poll. It gets overwritten below.
@@ -269,6 +290,7 @@ export async function pollMember(env, member) {
           silver: Number(ce.silver) || 0,
           bronze: Number(ce.bronze) || 0,
           points: carried,
+          ...heldPct,
         }
       : { id: showing, at: now, counts: false, points: carried };
 
@@ -352,7 +374,7 @@ export async function pollMember(env, member) {
      */
     if (moved.npCommunicationId === play.id) {
       const { results: priced = [] } = await env.DB.prepare(
-        `SELECT t.*, g.local_started
+        `SELECT t.*, g.local_started, g.completion_weight, g.max_points AS game_points
            FROM trophies t
            LEFT JOIN games g ON g.np_comm_id = t.np_comm_id
           WHERE t.np_comm_id = ?`,
@@ -402,6 +424,34 @@ export async function pollMember(env, member) {
         play.points = held.reduce((sum, id) => sum + worth(id) - (popped.has(id) ? boostOn(id) : 0), 0);
         // How much of that is time boost, which completion does not touch.
         play.boost = held.reduce((sum, id) => sum + (popped.has(id) ? 0 : boostOn(id)), 0);
+
+        /**
+         * THEIR COMPLETION, TOO. Leon, 2 January 2027: "account completion % dosnt update
+         * on the overlay mid stream". It was left out on the grounds that it does not move
+         * all night, and on a stream it does.
+         *
+         * The board's own sum, lib/completion.mjs, with this one game's trophies swapped
+         * for the live ones. The rest of the library is read ONCE per game per update and
+         * kept in the note: some of these libraries are 15,000 games and this runs every
+         * ten seconds.
+         */
+        const weight = Number(priced[0]?.completion_weight) || 0;
+        if (weight > 0 && Number(priced[0]?.game_points) > 0) {
+          if (!play.rest) {
+            const rest = await env.DB.prepare(REST_OF_LIBRARY)
+              .bind(member.psn_account_id, play.id).first().catch(() => null);
+            if (rest) {
+              play.rest = { earned: Number(rest.earned) || 0, defined: Number(rest.defined) || 0,
+                upto: Number(member.last_update_at) || 0 };
+            }
+          }
+          if (play.rest) {
+            play.completion = completionPct(
+              play.rest.earned + play.gold * 90 + play.silver * 30 + play.bronze * 15,
+              play.rest.defined + weight,
+            );
+          }
+        }
         await env.DB.prepare('UPDATE members SET live_play = ? WHERE psn_account_id = ?')
           .bind(JSON.stringify(play), member.psn_account_id)
           .run()

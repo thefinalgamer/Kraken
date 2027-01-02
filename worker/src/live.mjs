@@ -392,9 +392,16 @@ export async function pollMember(env, member) {
       };
 
       if (held.length && held.every((id) => price.has(id))) {
-        play.points = held.reduce((sum, id) => sum + worth(id), 0);
+        // Anything they auto popped pays no boost, the same as in the scan.
+        const pops = await env.DB.prepare(
+          'SELECT popped FROM auto_pops WHERE psn_account_id = ? AND np_comm_id = ?',
+        ).bind(member.psn_account_id, moved.npCommunicationId).first().catch(() => null);
+        let popped = new Set();
+        try { popped = new Set(JSON.parse(pops?.popped ?? '[]').map(Number)); } catch { /* unreadable: none */ }
+        const boostOn = (id) => Number(price.get(id).boost) || 0;
+        play.points = held.reduce((sum, id) => sum + worth(id) - (popped.has(id) ? boostOn(id) : 0), 0);
         // How much of that is time boost, which completion does not touch.
-        play.boost = held.reduce((sum, id) => sum + (Number(price.get(id).boost) || 0), 0);
+        play.boost = held.reduce((sum, id) => sum + (popped.has(id) ? 0 : boostOn(id)), 0);
         await env.DB.prepare('UPDATE members SET live_play = ? WHERE psn_account_id = ?')
           .bind(JSON.stringify(play), member.psn_account_id)
           .run()

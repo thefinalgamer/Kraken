@@ -8,7 +8,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { gameHours, isTimed, shareBoost, timeBoost, timeState } from '../shared/times.mjs';
+import {
+  earnedBoostSql, gameHours, isTimed, ownValueSql, shareBoost, timeBoost, timeState, unpaidBoostSql,
+} from '../shared/times.mjs';
+import { settlePops } from '../jobs/lib/autopops.mjs';
+import { timeCell } from '../functions/games.js';
 import {
   applyCompletion, boostWithin, explainDelta, localMultiplier, scoreGameTrophies, withEarnerCounted,
 } from '../shared/scoring.mjs';
@@ -156,7 +160,10 @@ async function board({ migrate = true } = {}) {
     ['NPWR06221_00', 0, null, null, null, 6, 748.9, 1, 2, 0, 0, null, null],
     ['NPWR1', 1, null, null, null, 3, 93.3, 1, 2, 0, 0, null, null],
   ]);
-  if (migrate) for (const s of splitStatements(await migration())) d.exec(s);
+  if (migrate) {
+    for (const s of splitStatements(await migration())) d.exec(s);
+    d.exec(await readFile(new URL('../migrations/050-auto-pops.sql', import.meta.url), 'utf8'));
+  }
   return { d, db: wrap(d) };
 }
 
@@ -240,6 +247,69 @@ test('completion never touches the boost', needsSqlite, async () => {
     [['all', 2800], ['half', 600], ['nobody', 0]]);
   const m = d.prepare("SELECT raw_points, points FROM members WHERE psn_account_id = 'all'").get();
   assert.equal(m.points, Math.floor((m.raw_points - 2800) * 0.4) + 2800);
+});
+
+test('auto popped trophies pay no boost anywhere, and a popped version borrows its time', needsSqlite, async () => {
+  const { d, db } = await board();
+  // NPWR1 on PS5: same five trophies, and everybody here moved a save, so it measured minutes.
+  d.exec(`UPDATE games SET trophy_count = 5;
+    INSERT INTO games (np_comm_id, title, title_search, platform, max_points, trophy_count)
+      VALUES ('NPWR5', 'Long One', 'long one', 'PS5', 1, 5);
+    INSERT INTO trophies (np_comm_id, trophy_id, type, earned_rate, points, group_id)
+      SELECT 'NPWR5', trophy_id, type, earned_rate, 0, group_id FROM trophies WHERE np_comm_id = 'NPWR1';
+    INSERT INTO members VALUES ('legit', 'legit', 0, 0, 100);
+    INSERT INTO member_games VALUES ('all', 'NPWR5', 100, 5, '[0,1,2,3,4]', 0), ('half', 'NPWR5', 80, 4, '[0,1,2,3]', 0),
+      ('legit', 'NPWR5', 80, 4, '[0,1,2,3]', 0);
+    INSERT INTO auto_pops VALUES ('all', 'NPWR5', 5, '[0,1,2,3]', 9, 9), ('half', 'NPWR5', 4, '[1,2]', 9, 9);`);
+  await settleTimes(db);
+  assert.equal(d.prepare("SELECT time_hours AS h FROM games WHERE np_comm_id = 'NPWR5'").get().h, 93.3);
+  assert.equal(d.prepare("SELECT time_people AS p FROM games WHERE np_comm_id = 'NPWR5'").get().p, 0);
+
+  const left = await settlePops(db);
+  assert.deepEqual([...left.get('all NPWR5')], [0, 1, 2, 3]);
+  // 'half' only ever had trophy 1 on PS4, so 2 is paid on PS5 or it is paid nowhere.
+  assert.deepEqual([...left.get('half NPWR5')], [1]);
+  assert.equal(d.prepare("SELECT popped AS p FROM auto_pops WHERE psn_account_id = 'half'").get().p, '[1]');
+
+  await settleLocalRarity(db, ['NPWR1', 'NPWR5']);
+  const row = (who) => d.prepare(`SELECT mg.points, g.max_points AS full, ${ownValueSql()}, ${earnedBoostSql()} AS mine,
+      ${unpaidBoostSql()} AS unpaid FROM member_games mg JOIN games g ON g.np_comm_id = mg.np_comm_id
+      WHERE mg.psn_account_id = ? AND mg.np_comm_id = 'NPWR5'`).get(who);
+  const all = row('all');
+  assert.equal(all.mine, 0);
+  assert.equal(all.unpaid, 900);
+  assert.equal(all.points, all.full - 900, 'the normal points are all still there');
+  assert.equal(all.max_points, all.points, 'so it reads as finished');
+  assert.equal(all.boost, 0);
+  const legit = row('legit');
+  assert.equal(legit.mine, 900, 'really played it, really paid');
+  const half = row('half');
+  assert.equal(half.mine + half.unpaid, 900);
+  assert.ok(half.mine > 0 && half.unpaid > 0);
+
+  const extra = await memberBoosts(db, ['all', 'legit', 'half']);
+  assert.equal(extra.get('all'), 900, 'once, on PS4');
+  assert.equal(extra.get('legit'), 900);
+  for (const who of ['all', 'legit', 'half']) {
+    const m = d.prepare('SELECT raw_points AS r, points AS p FROM members WHERE psn_account_id = ?').get(who);
+    const sumOf = d.prepare('SELECT SUM(points) AS s FROM member_games WHERE psn_account_id = ?').get(who).s;
+    assert.equal(m.r, sumOf);
+    assert.equal(m.p, applyCompletion(m.r, 100, extra.get(who)));
+  }
+  assert.equal((await settleLocalRarity(db, ['NPWR1', 'NPWR5'])).trophies, 0);
+
+  const game = { max_points: 5000, boost: 900, time_hours: 93.3 };
+  assert.match(timeCell(game, all), /No boost<\/b><small>Auto popped/);
+  assert.match(timeCell(game, legit), /\+900/);
+  assert.match(timeCell(game, half), new RegExp(`\\+${half.boost}<`));
+});
+
+test('every place that adds up a member\'s points takes auto pops off', async () => {
+  const read = (f) => readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+  for (const f of ['jobs/rescore.mjs', 'jobs/lib/settle.mjs', 'jobs/scan.mjs']) {
+    assert.match(await read(f), /points -= unpaid\.get\(/, f);
+  }
+  assert.match(await read('worker/src/live.mjs'), /popped\.has\(id\) \? boostOn\(id\)/);
 });
 
 test('an update says what the boost did, at full price', () => {

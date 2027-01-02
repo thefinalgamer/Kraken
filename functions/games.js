@@ -223,6 +223,7 @@ const WATCH_FACE = 'M16 7a12 12 0 1 0 0 24 12 12 0 0 0 0-24z';
 const WATCH = {
   boost: `${WATCH_FACE}M14 12.5h4v4.5h4.5v4H18v4.5h-4V21H9.5v-4H14z`,
   idle: `${WATCH_FACE}M10.6 13.5h4v11h-4zM17.4 13.5h4v11h-4z`,
+  popped: `${WATCH_FACE}M10.6 13.5h4v11h-4zM17.4 13.5h4v11h-4z`,
   'none yet': `${WATCH_FACE}m0 3.4a8.6 8.6 0 1 1 0 17.2 8.6 8.6 0 0 1 0-17.2z`,
 };
 const stopwatch = (state) =>
@@ -231,16 +232,26 @@ const stopwatch = (state) =>
     state === 'none yet' ? '<text x="16" y="24.3" text-anchor="middle" fill="currentColor">?</text>' : ''
   }</svg>`;
 
-/** The Time cell. Empty for a game we know is quick, because there is nothing to say. */
-export function timeCell(t) {
-  const state = t ? timeState(t) : null;
+/**
+ * The Time cell. Empty for a game we know is quick, because there is nothing to say.
+ *
+ * `mine` is one hunter's row, on their own page. Somebody who auto popped the lot gets
+ * the pause sign and the reason, because +1,900 there would promise points they have not
+ * got. Popped some of it, and it says what they can still have.
+ */
+export function timeCell(t, mine = null) {
+  let state = t ? timeState(t) : null;
   if (!state) return '<span class="tm"></span>';
+  const popped = state === 'boost' && Number(mine?.unpaid) > 0;
+  if (popped && !(Number(mine.boost) > 0)) state = 'popped';
+  else if (popped) t = { ...t, boost: mine.boost };
   const words = {
     boost: () => {
       const hours = gameHours(t);
       return `<b>+${n(t.boost)}</b>${hours ? `<small>${n(Math.round(hours))} hours</small>` : ''}`;
     },
     idle: () => '<b>No boost</b><small>Idle game</small>',
+    popped: () => '<b>No boost</b><small>Auto popped</small>',
     'none yet': () => '<b class="q">No time yet</b>',
   }[state]();
   return `<span class="tm ${state === 'boost' ? 'on' : 'off'}">${stopwatch(state)}<span>${words}</span></span>`;

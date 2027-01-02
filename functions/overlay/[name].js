@@ -38,7 +38,7 @@
 
 import { esc, n, barShade, mendQuery, secureUrl, tierFor, TIER } from '../_lib/page.js';
 import { displayBanked, applyCompletion, boostWithin, withEarnerCounted } from '../../shared/scoring.mjs';
-import { earnedBoostSql } from '../../shared/times.mjs';
+import { earnedBoostSql, ownValueSql } from '../../shared/times.mjs';
 
 /**
  * How often OBS repaints it.
@@ -135,7 +135,7 @@ const MEMBER = `
  */
 const PLAYING = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
-         g.max_points, g.local_started, g.unobtainable, g.boost, ${earnedBoostSql()} AS my_boost,
+         ${ownValueSql()}, g.local_started, g.unobtainable, ${earnedBoostSql()} AS my_boost,
          mg.points, mg.progress, mg.earned_total,
          mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze
     FROM member_games mg
@@ -153,7 +153,7 @@ const PLAYING = `
  */
 const ONE_GAME = `
   SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
-         g.max_points, g.local_started, g.unobtainable, g.boost, ${earnedBoostSql()} AS my_boost,
+         ${ownValueSql()}, g.local_started, g.unobtainable, ${earnedBoostSql()} AS my_boost,
          mg.points, mg.progress, mg.earned_total,
          mg.earned_platinum, mg.earned_gold, mg.earned_silver, mg.earned_bronze
     FROM games g

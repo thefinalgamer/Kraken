@@ -123,7 +123,9 @@ export const FAQ = [
       `every full ${TIME_BOOST.every} hours**, shared across its main game trophies. The time comes ` +
       'from people here who finished it, so your own hours never change it. **Your ' +
       'completion % never touches it**, you get all of it. DLC and idle games get no boost. PS4 ' +
-      'and PS5 for now, PS3 and Vita later.\n\n' +
+      'and PS5 for now, PS3 and Vita later.\n' +
+      'Play a game on PS4 and PS5 and you get it on both. **Trophies you auto popped from the ' +
+      'other version pay no time boost**, only their normal points.\n\n' +
       '**4. Your completion % multiplies everything else.**\n' +
       'At 60% you bank 60% of what your trophies are worth. At 61% you bank 61%, and that ' +
       'extra point applies to **every game you have ever touched**, including ones you have ' +

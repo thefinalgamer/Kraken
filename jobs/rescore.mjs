@@ -33,7 +33,8 @@ import { settleGoals } from './lib/goals.mjs';
 import { settleRarest } from './lib/rarest.mjs';
 import { settleConsoles, CONSOLES } from './lib/consoles.mjs';
 import { repairNames } from './lib/identity.mjs';
-import { hasTimes, loadBoosts, memberBoosts, settleTimes } from './lib/times.mjs';
+import { hasTimes, loadBoosts, memberBoosts, settleTimes, unpaidBoosts } from './lib/times.mjs';
+import { settlePops } from './lib/autopops.mjs';
 import { drawCards, drawProfiles, drawBoard, drawHome, drawContested } from './lib/cards.mjs';
 import {
   CONTESTED_SQL,
@@ -457,6 +458,7 @@ async function rescoreMember(member) {
     [member.psn_account_id],
   );
 
+  const unpaid = await unpaidBoosts(db, { account: member.psn_account_id });
   let rawPoints = 0;
   const changed = new Map(); // new value -> the games that now hold it
 
@@ -465,6 +467,7 @@ async function rescoreMember(member) {
     const defs = safeJson(row.defs, []);
     let points = 0;
     for (const [trophyId, pts] of defs) if (earned.has(trophyId)) points += pts || 0;
+    points -= unpaid.get(`${member.psn_account_id} ${row.np_comm_id}`) ?? 0;
     rawPoints += points;
 
     // Only rows whose value actually moved. For Lucas that skips 13,334
@@ -607,6 +610,12 @@ async function main() {
     }
     boosts = await loadBoosts(db);
     console.log(`time boost: ${boosts.size} games`);
+    try {
+      const popped = await settlePops(db);
+      if (popped) console.log(`auto pops: ${popped.size} get no boost for what they popped`);
+    } catch (err) {
+      console.error('Could not go over the auto pops, so they stand as they were:', err.message);
+    }
   } else {
     console.log('No time boost yet: run migrate first.');
   }

@@ -67,7 +67,28 @@ export const earnedBoostSql = (mg = 'mg', g = 'g') => `CASE WHEN ${g}.boost > 0 
            SELECT COALESCE(SUM(bt.boost), 0)
              FROM json_each(COALESCE(${mg}.earned_ids, '[]')) be
             CROSS JOIN trophies bt
-               ON bt.np_comm_id = ${mg}.np_comm_id AND bt.trophy_id = be.value) ELSE 0 END`;
+               ON bt.np_comm_id = ${mg}.np_comm_id AND bt.trophy_id = be.value)
+           - ${unpaidBoostSql(mg, g)} ELSE 0 END`;
+
+/**
+ * How much of a game's boost this hunter cannot have, because they auto popped the
+ * trophies it is on. See shared/autopop.mjs. Nought for nearly everybody.
+ *
+ * Anything that says what a game is worth TO SOMEBODY takes this off: the full value
+ * as well as what they have, or a popped game reads as unfinished at 100%.
+ */
+export function unpaidBoostSql(mg = 'mg', g = 'g') {
+  return `CASE WHEN ${g}.boost > 0 THEN COALESCE((
+           SELECT SUM(ut.boost)
+             FROM auto_pops ap
+            CROSS JOIN json_each(ap.popped) ue
+            CROSS JOIN trophies ut ON ut.np_comm_id = ap.np_comm_id AND ut.trophy_id = ue.value
+            WHERE ap.psn_account_id = ${mg}.psn_account_id AND ap.np_comm_id = ${mg}.np_comm_id), 0) ELSE 0 END`;
+}
+
+/** A game's full value and its boost, as they stand for one hunter. */
+export const ownValueSql = (mg = 'mg', g = 'g') =>
+  `(${g}.max_points - ${unpaidBoostSql(mg, g)}) AS max_points, (${g}.boost - ${unpaidBoostSql(mg, g)}) AS boost`;
 
 const WEIGHT = { gold: 90, silver: 30, bronze: 15 };
 

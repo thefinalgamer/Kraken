@@ -31,7 +31,7 @@ import { trouble, consoleTag, VIEW_SWITCH, timesSql, timeCell } from '../games.j
 import { titleMatchSql, titleContains } from '../../shared/search.mjs';
 import { parseRivals, MAX_RIVALS } from '../../shared/rivals.mjs';
 import { displayBanked } from '../../shared/scoring.mjs';
-import { earnedBoostSql } from '../../shared/times.mjs';
+import { earnedBoostSql, ownValueSql, unpaidBoostSql } from '../../shared/times.mjs';
 import {
   goalStatus, fmt as goalFmt, amount as goalAmount, rateAmount as goalRateAmount, MAX_FINISHED_SHOWN,
 } from '../../shared/goals.mjs';
@@ -303,7 +303,7 @@ const VS_ALL = 400;
  * two stored numbers, same as everywhere else on this page.
  */
 const VS_AHEAD = `
-  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points, g.boost, g.trophy_count,
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, ${ownValueSql('mine')}, g.trophy_count,
          ${earnedBoostSql('mine')} AS my_boost,
          mine.points AS my_points, mine.progress AS my_progress,
          mine.earned_total AS my_trophies,
@@ -379,9 +379,9 @@ const ANY_ZERO = `
    LIMIT 1`;
 
 const gamesSql = (order, search, payOnly, listPlat) => `
-  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points,
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, ${ownValueSql()},
          g.unobtainable, g.unobtainable_note, g.closes_at, g.trophy_count,
-         g.boost, ${earnedBoostSql()} AS my_boost, mg.points, mg.progress, mg.earned_total, mg.earned_platinum,
+         ${unpaidBoostSql()} AS unpaid, ${earnedBoostSql()} AS my_boost, mg.points, mg.progress, mg.earned_total, mg.earned_platinum,
          mg.earned_gold, mg.earned_silver, mg.earned_bronze,
          mg.last_played_at, mg.last_earned_at,
          -- Derived rather than stored, so it cannot drift from the trophies it
@@ -458,9 +458,9 @@ const PLATFORMS = {
 };
 
 const rollBacklogSql = (plat) => `
-  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.max_points,
+  SELECT g.np_comm_id, g.title, g.platform, g.icon_url, ${ownValueSql()},
          g.trophy_count, g.unobtainable, g.closes_at, mg.points, mg.progress,
-         g.boost, ${earnedBoostSql()} AS my_boost
+         ${earnedBoostSql()} AS my_boost
     FROM member_games mg
     JOIN games g ON g.np_comm_id = mg.np_comm_id
    WHERE mg.psn_account_id = ?
@@ -736,7 +736,7 @@ function gameRow(g, who, completion, live = 0, times = null) {
     ).join('')}</span>
     ${progressBar(g.progress, barShade(g), earned ? live / earned : 0)}
     <span class="num fin">${n(earned)}<span class="of-all">/${n(g.trophy_count)}</span></span>
-    ${times ? timeCell(times.get(g.np_comm_id)) : ''}
+    ${times ? timeCell(times.get(g.np_comm_id), g) : ''}
     <span class="pts">${n(got)}${max > got ? `<small>of ${n(max)}</small>` : ''}</span>
   </li>`;
 }

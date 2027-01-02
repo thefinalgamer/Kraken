@@ -205,3 +205,14 @@ CREATE TABLE IF NOT EXISTS kv (
   value             TEXT,
   updated_at        INTEGER
 );
+
+-- Who auto popped what. See migrations/050-auto-pops.sql.
+CREATE TABLE IF NOT EXISTS auto_pops (
+  psn_account_id TEXT NOT NULL,
+  np_comm_id     TEXT NOT NULL,
+  earned         INTEGER NOT NULL,
+  popped         TEXT NOT NULL DEFAULT '[]',
+  popped_at      INTEGER,
+  checked_at     INTEGER NOT NULL,
+  PRIMARY KEY (psn_account_id, np_comm_id)
+);

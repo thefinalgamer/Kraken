@@ -64,7 +64,7 @@ SELECT m.psn_online_id, m.rank, m.completion,
          WHERE mg.psn_account_id = m.psn_account_id) AS games_say,
        m.points AS score_says,
        CAST((m.raw_points - m.boost) * CAST(m.completion AS INTEGER) / 100 AS INTEGER) + m.boost AS score_should_be
-  FROM (SELECT m.*, COALESCE((SELECT SUM(t.boost) FROM member_games mg JOIN games g ON g.np_comm_id=mg.np_comm_id AND g.boost>0 CROSS JOIN json_each(mg.earned_ids) e CROSS JOIN trophies t ON t.np_comm_id=mg.np_comm_id AND t.trophy_id=e.value WHERE mg.psn_account_id=m.psn_account_id),0) AS boost FROM members m) m
+  FROM (SELECT m.*, COALESCE((SELECT SUM(t.boost) FROM member_games mg JOIN games g ON g.np_comm_id=mg.np_comm_id AND g.boost>0 CROSS JOIN json_each(mg.earned_ids) e CROSS JOIN trophies t ON t.np_comm_id=mg.np_comm_id AND t.trophy_id=e.value WHERE mg.psn_account_id=m.psn_account_id),0)-COALESCE((SELECT SUM(t.boost) FROM auto_pops a CROSS JOIN json_each(a.popped) e CROSS JOIN trophies t ON t.np_comm_id=a.np_comm_id AND t.trophy_id=e.value WHERE a.psn_account_id=m.psn_account_id),0) AS boost FROM members m) m
  WHERE m.last_update_at IS NOT NULL
    AND (m.raw_points <> (SELECT COALESCE(SUM(mg.points), 0) FROM member_games mg
                           WHERE mg.psn_account_id = m.psn_account_id)

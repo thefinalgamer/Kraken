@@ -38,7 +38,7 @@ import {
   md,
   COLOR,
 } from '../../shared/ui.mjs';
-import { earnedBoostSql } from '../../shared/times.mjs';
+import { earnedBoostSql, unpaidBoostSql } from '../../shared/times.mjs';
 import { announceable } from '../../shared/on-stream.mjs';
 import { CONTESTED_LIMIT } from '../../shared/contested.mjs';
 import { goalTitle, amount as goalAmount } from '../../shared/goals.mjs';
@@ -1074,7 +1074,7 @@ async function enrichGames(db, member, entries) {
     const slice = ids.slice(i, i + 80);
     const rows = await db.query(
       `SELECT g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count,
-              g.max_points, g.local_started, g.estimated,
+              (g.max_points - ${unpaidBoostSql()}) AS max_points, g.local_started, g.estimated,
               g.unobtainable, g.unobtainable_note, g.closes_at,
               mg.progress, mg.earned_total, mg.points AS member_points,
               ${earnedBoostSql()} AS member_boost,

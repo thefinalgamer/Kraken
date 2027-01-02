@@ -32,7 +32,8 @@ import {
   isUnrated, explainDelta, completionWeight, applyCompletion, boostWithin, scoreGameTrophies,
 } from '../shared/scoring.mjs';
 import { memberCompletion } from './lib/completion.mjs';
-import { memberBoosts } from './lib/times.mjs';
+import { memberBoosts, unpaidBoosts } from './lib/times.mjs';
+import { findAutoPops, poppedBy } from './lib/autopops.mjs';
 import {
   MARK_WINDOW_SQL, COUNT_WINDOW_SQL, streamWindow, sweepable,
   streamWindows, MEMBER_WINDOWS_SQL, SWEEP_WINDOW_MS,
@@ -1155,6 +1156,20 @@ async function scanMember(psn, member, updateNo) {
   // games so it costs a second rather than the rescore's several minutes; the
   // nightly job still recounts the whole board and remains the authority.
   //
+  /**
+   * Anything they just auto popped, before a single point is added up. Only versions
+   * whose trophy count moved since the last look, so for most updates this asks PSN
+   * nothing. Ten minutes at most: a newcomer's whole library carries on next time.
+   */
+  try {
+    const pops = await findAutoPops(db, async () => psn, {
+      account: accountId, deadline: Date.now() + 10 * 60_000, log: () => {},
+    });
+    if (pops?.looked) console.log(`  auto pops: ${pops.looked} checked, ${pops.found} found, ${pops.left} left`);
+  } catch (err) {
+    console.error('Could not check for auto pops (the scan carries on):', err?.message ?? err);
+  }
+
   // Deliberately BEFORE recomputeMemberPoints(), so the member in front of us
   // is priced against the counts their own play just changed.
   await settleLocalRarity(db, changelog.map((c) => c.np_comm_id), { skipAccountId: accountId });
@@ -1165,7 +1180,7 @@ async function scanMember(psn, member, updateNo) {
 
   // Price the new trophies at what they are worth NOW, after the settle. Until
   // this runs every changelog entry says points_gained: 0.
-  await priceTheChangelog(changelog);
+  await priceTheChangelog(changelog, accountId);
 
   // Which DLC packs, or base games, finished this session. Batched the same way
   // and for the same reason: a handful of queries after the loop beats one per
@@ -2061,7 +2076,7 @@ async function findCompletedGroups(accountId, changelog) {
   );
 }
 
-async function priceTheChangelog(changelog) {
+async function priceTheChangelog(changelog, accountId) {
   const games = changelog.filter((c) => c.new_trophy_ids?.length);
   if (!games.length) return;
 
@@ -2080,13 +2095,16 @@ async function priceTheChangelog(changelog) {
     for (const r of rows) priceOf.set(`${r.np_comm_id} ${r.trophy_id}`, r);
   }
 
+  const popped = await poppedBy(db, accountId);
   for (const c of changelog) {
     let total = 0;
     let boost = 0;
     for (const id of c.new_trophy_ids ?? []) {
       const price = priceOf.get(`${c.np_comm_id} ${id}`);
-      total += price?.points ?? 0;
-      boost += price?.boost ?? 0;
+      // An auto pop pays the trophy and not the boost on it.
+      const extra = popped.get(c.np_comm_id)?.has(Number(id)) ? 0 : price?.boost ?? 0;
+      total += (price?.points ?? 0) - (price?.boost ?? 0) + extra;
+      boost += extra;
     }
     c.points_gained = total;
     c.boost_gained = boost;
@@ -2107,6 +2125,7 @@ async function recomputeMemberPoints(accountId) {
     [accountId],
   );
 
+  const unpaid = await unpaidBoosts(db, { account: accountId });
   const byGame = new Map();
   const updates = [];
   for (const row of rows) {
@@ -2114,6 +2133,7 @@ async function recomputeMemberPoints(accountId) {
     const defs = safeJson(row.defs, []);
     let points = 0;
     for (const [trophyId, pts] of defs) if (earned.has(trophyId)) points += pts || 0;
+    points -= unpaid.get(`${accountId} ${row.np_comm_id}`) ?? 0;
     byGame.set(row.np_comm_id, points);
     updates.push([points, accountId, row.np_comm_id, row.was_points ?? null]);
   }

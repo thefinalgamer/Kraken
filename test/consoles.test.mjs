@@ -33,6 +33,7 @@ function open({ migrated = true } = {}) {
     CREATE TABLE games (np_comm_id TEXT PRIMARY KEY, platform TEXT, max_points INTEGER,
                         completion_weight INTEGER, boost INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE trophies (np_comm_id TEXT, trophy_id INTEGER, points INTEGER, boost INTEGER);
+    CREATE TABLE auto_pops (psn_account_id TEXT, np_comm_id TEXT, earned INTEGER, popped TEXT, popped_at INTEGER, checked_at INTEGER, PRIMARY KEY (psn_account_id, np_comm_id));
     CREATE TABLE member_games (psn_account_id TEXT, np_comm_id TEXT, points INTEGER,
                                earned_total INTEGER, earned_gold INTEGER DEFAULT 0,
                                earned_silver INTEGER DEFAULT 0, earned_bronze INTEGER DEFAULT 0,

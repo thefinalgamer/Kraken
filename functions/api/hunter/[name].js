@@ -26,7 +26,7 @@
  */
 
 import { applyCompletion, boostWithin, displayBanked } from '../../../shared/scoring.mjs';
-import { earnedBoostSql } from '../../../shared/times.mjs';
+import { earnedBoostSql, ownValueSql, unpaidBoostSql } from '../../../shared/times.mjs';
 import { secureUrl } from '../../_lib/page.js';
 import { FINISHABLE_SQL } from '../../../shared/votes.mjs';
 import { goalStatus, amount as goalAmount, rateAmount as goalRateAmount } from '../../../shared/goals.mjs';
@@ -93,10 +93,10 @@ const AHEAD = 'SELECT rank, psn_online_id, points FROM members WHERE rank = ? LI
  * 100%.
  */
 const GAME_COLS = `
-  g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count, g.max_points,
+  g.np_comm_id, g.title, g.platform, g.icon_url, g.trophy_count, ${ownValueSql()},
   g.local_started, g.unobtainable, g.closes_at,
   mg.points, mg.progress, mg.earned_total,
-  g.boost, ${earnedBoostSql()} AS my_boost,
+  ${earnedBoostSql()} AS my_boost,
   (SELECT t.local_earned FROM trophies t
     WHERE t.np_comm_id = g.np_comm_id AND t.type = 'platinum' LIMIT 1) AS plat_local,
   (SELECT COUNT(*) FROM member_games x
@@ -194,7 +194,8 @@ const MILESTONE = `
  * rather than anything Sony publishes.
  */
 const CLOSING = `
-  SELECT g.np_comm_id, g.title, g.icon_url, g.closes_at, g.max_points,
+  SELECT g.np_comm_id, g.title, g.icon_url, g.closes_at,
+         (g.max_points - ${unpaidBoostSql()}) AS max_points,
          g.trophy_count, mg.progress, mg.earned_total, mg.points
     FROM member_games mg
     JOIN games g ON g.np_comm_id = mg.np_comm_id

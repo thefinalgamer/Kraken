@@ -7,7 +7,7 @@
  */
 
 import { FINISHABLE_SQL, RANDOM_PICKS, BACKLOG_MAX } from '../../shared/votes.mjs';
-import { earnedBoostSql } from '../../shared/times.mjs';
+import { earnedBoostSql, unpaidBoostSql } from '../../shared/times.mjs';
 import {
   searchKey, titleMatchSql, titleContains, titleStartsWith,
 } from '../../shared/search.mjs';
@@ -954,8 +954,8 @@ export function backlog(env, accountId, sort = 'value', limit = 5) {
     `SELECT g.title,
             g.np_comm_id,
             mg.progress,
-            (g.max_points - mg.points)              AS remaining_points,
-            (g.boost - ${earnedBoostSql()})         AS remaining_boost,
+            (g.max_points - mg.points - ${unpaidBoostSql()}) AS remaining_points,
+            (g.boost - ${earnedBoostSql()} - ${unpaidBoostSql()}) AS remaining_boost,
             (g.trophy_count - mg.earned_total)      AS remaining_trophies,
             (SELECT t.earned_rate FROM trophies t
               WHERE t.np_comm_id = g.np_comm_id AND t.type = 'platinum' LIMIT 1) AS plat_rate,

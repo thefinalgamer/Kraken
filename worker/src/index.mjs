@@ -3127,7 +3127,9 @@ async function gameTime(interaction, env, userId, { title, version, hours, idle,
       `**${n(Math.round(time))} hours**, ` +
         (game.time_typed != null
           ? 'typed in by a mod.'
-          : `from ${n(people)} ${people === 1 ? 'person' : 'people'} here who finished it and stopped.`),
+          : people
+            ? `from ${n(people)} ${people === 1 ? 'person' : 'people'} here who finished it and stopped.`
+            : 'from the other version of it, which has the same number of trophies.'),
     );
     lines.push(
       due

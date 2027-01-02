@@ -48,7 +48,7 @@
 
 import { D1 } from './d1.mjs';
 import { scoreGameTrophies, applyCompletion } from '../../shared/scoring.mjs';
-import { hasTimes, loadBoosts, memberBoosts } from './times.mjs';
+import { hasTimes, loadBoosts, memberBoosts, unpaidBoosts } from './times.mjs';
 
 const safeJson = (raw, fallback) => {
   try {
@@ -248,6 +248,7 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
   // The member being scanned is left out on purpose: recomputeMemberPoints()
   // runs immediately after this and rebuilds their whole library properly.
   // Touching them here would only be overwritten a second later.
+  const unpaid = await unpaidBoosts(db, { games: [...pointsByGame.keys()] });
   const rowWrites = [];
   const touched = new Set();
   for (const o of owners) {
@@ -256,6 +257,7 @@ export async function settleLocalRarity(db, gameIds, { skipAccountId = null } = 
     if (!values) continue;
     let points = 0;
     for (const id of o.earned) points += values.get(id) ?? 0;
+    points -= unpaid.get(`${o.accountId} ${o.game}`) ?? 0;
     if (points === o.wasPoints) continue;
     touched.add(o.accountId);
     rowWrites.push(

@@ -1,16 +1,16 @@
 /**
- * Find every auto pop, and work out what stopping the boost on them would do.
+ * Find every auto pop. The rule is in shared/autopop.mjs, and what it costs is in
+ * shared/times.mjs (`unpaidBoostSql`) and ./times.mjs (`unpaidBoosts`).
  *
- * CHANGES NO SCORES. It fills `auto_pops` (migration 050) and saves a list in kv
- * under 'autopop_report' for Martin, Urbi and Leon to check first. The rule is in
- * shared/autopop.mjs.
+ * It fills `auto_pops` (migration 050). A full run also saves a list in kv under
+ * 'autopop_report': who popped what, and everybody's place before and after.
  *
  * Dates have to be asked for again because most libraries were scanned before the
  * board kept them. One PSN call per version, and a second only when there is a burst
  * worth explaining. It picks up where it left off, so it can be stopped at any time.
  *
- * Runs first in Admin -> backfill-names, which already has a PSN login, and does
- * nothing once everything has been looked at.
+ * One member at the end of their own /update, or everybody from Admin -> backfill-names,
+ * which already has a PSN login and does nothing once everything has been looked at.
  */
 import { D1 } from './d1.mjs';
 import { PsnPrivateError } from './psn.mjs';
@@ -59,10 +59,12 @@ export function versionGroups(games, hours) {
  * @param getPsn  called only when there is something to ask, so a finished job never logs in
  * @returns null before migration 050, else { looked, left, failed, found }
  */
-export async function findAutoPops(db, getPsn, { deadline = Infinity, log = console.log } = {}) {
+export async function findAutoPops(db, getPsn, { account = null, deadline = Infinity, log = console.log } = {}) {
   let seen;
   try {
-    seen = await db.query('SELECT psn_account_id, np_comm_id, earned FROM auto_pops');
+    seen = account === null
+      ? await db.query('SELECT psn_account_id, np_comm_id, earned FROM auto_pops')
+      : await db.query('SELECT psn_account_id, np_comm_id, earned FROM auto_pops WHERE psn_account_id = ?', [account]);
   } catch (err) {
     if (/no such table/i.test(String(err?.message ?? err))) return null;
     throw err;
@@ -78,7 +80,8 @@ export async function findAutoPops(db, getPsn, { deadline = Infinity, log = cons
 
   const owned = await forIds(db, ids, (q) =>
     `SELECT psn_account_id, np_comm_id, earned_total FROM member_games
-      WHERE np_comm_id IN (${q}) AND earned_total >= ${AUTO_POP.atLeast}`);
+      WHERE np_comm_id IN (${q}) AND earned_total >= ${AUTO_POP.atLeast}${
+        account === null ? '' : ` AND psn_account_id = ${D1.lit(account)}`}`);
   const sets = new Map();
   for (const r of owned) {
     const key = `${r.psn_account_id} ${nameOf.get(r.np_comm_id).name}`;
@@ -98,7 +101,8 @@ export async function findAutoPops(db, getPsn, { deadline = Infinity, log = cons
   if (todo.length) {
     log(`Auto pops: ${todo.length} to check`);
     const extra = new Map();
-    for (const r of await forIds(db, ids, (q) =>
+    const asked = [...new Set(todo.flatMap((r) => [r.np_comm_id, ...r.others.map((o) => o.np_comm_id)]))];
+    for (const r of await forIds(db, asked, (q) =>
       `SELECT np_comm_id, trophy_id FROM trophies
         WHERE np_comm_id IN (${q}) AND group_id IS NOT NULL AND group_id <> 'default'`)) {
       if (!extra.has(r.np_comm_id)) extra.set(r.np_comm_id, new Set());
@@ -158,23 +162,53 @@ export async function findAutoPops(db, getPsn, { deadline = Infinity, log = cons
       if (tally.looked % 100 === 0) log(`  ${tally.looked} checked, ${tally.found} auto pops, ${tally.left} to go`);
     }
   }
-  await writeReport(db, games, hours, tally);
+  if (account === null) await writeReport(db, games, hours, tally);
+  else if (tally.found) await settlePops(db, { account, games, hours });
   return tally;
 }
 
-/** Map("account version" -> trophy ids that pay no boost there), once each one is paid somewhere. */
-async function settlePops(db, groups, due, pops) {
-  const raw = new Map(pops.map((p) => [`${p.psn_account_id} ${p.np_comm_id}`, p]));
-  const nameOf = new Map();
-  const wanted = new Set(pops.map((p) => p.np_comm_id));
-  for (const [name, list] of groups) {
-    if (list.some((g) => wanted.has(g.np_comm_id))) for (const g of list) nameOf.set(g.np_comm_id, name);
+/** Map(version -> Set of trophy ids) one member auto popped. Empty before migration 050. */
+export async function poppedBy(db, account) {
+  try {
+    const rows = await db.query(
+      `SELECT np_comm_id, popped FROM auto_pops WHERE psn_account_id = ? AND popped <> '[]'`, [account]);
+    return new Map(rows.map((r) => [r.np_comm_id, new Set(parse(r.popped).map(Number))]));
+  } catch (err) {
+    if (/no such table/i.test(String(err?.message ?? err))) return new Map();
+    throw err;
   }
+}
+
+/**
+ * Go over the auto pops so every trophy is paid on one version, and save any that change.
+ *
+ * Runs in every rescore as well, because which versions pay a boost moves as times do.
+ * @returns Map("account version" -> Set of ids paid no boost there), or null before 050
+ */
+export async function settlePops(db, { account = null, games = null, hours = null } = {}) {
+  let pops;
+  try {
+    pops = await db.query(
+      `SELECT psn_account_id, np_comm_id, popped, popped_at FROM auto_pops
+        WHERE popped <> '[]'${account === null ? '' : ' AND psn_account_id = ?'}`,
+      account === null ? [] : [account]);
+  } catch (err) {
+    if (/no such table/i.test(String(err?.message ?? err))) return null;
+    throw err;
+  }
+  const out = new Map();
+  if (!pops.length) return out;
+  const list = games ?? await loadGames(db);
+  const due = boostsDue(list, hours ?? versionHours(list));
+  const raw = new Map(pops.map((p) => [`${p.psn_account_id} ${p.np_comm_id}`, p]));
+  const nameOf = new Map(list.map((g) => [g.np_comm_id, g.title_search]));
+  const names = new Set(pops.map((p) => nameOf.get(p.np_comm_id)).filter(Boolean));
+  const ids = list.filter((g) => names.has(g.title_search)).map((g) => g.np_comm_id);
   const who = new Set(pops.map((p) => p.psn_account_id));
   const sets = new Map();
-  for (const r of await forIds(db, [...nameOf.keys()], (q) =>
+  for (const r of await forIds(db, ids, (q) =>
     `SELECT psn_account_id, np_comm_id, earned_ids FROM member_games
-      WHERE np_comm_id IN (${q}) AND earned_total > 0`)) {
+      WHERE np_comm_id IN (${q}) AND earned_total > 0${account === null ? '' : ` AND psn_account_id = ${D1.lit(account)}`}`)) {
     if (!who.has(r.psn_account_id)) continue;
     const key = `${r.psn_account_id} ${nameOf.get(r.np_comm_id)}`;
     const pop = raw.get(`${r.psn_account_id} ${r.np_comm_id}`);
@@ -182,12 +216,22 @@ async function settlePops(db, groups, due, pops) {
       pays: due.get(r.np_comm_id) > 0, earned: parse(r.earned_ids).map(Number),
       popped: parse(pop?.popped).map(Number), at: pop?.popped_at ?? null }]);
   }
-  const out = new Map();
   for (const versions of sets.values()) {
-    for (const [id, ids] of blocked(versions)) if (ids.size) out.set(`${versions[0].account} ${id}`, ids);
+    for (const [id, blockedIds] of blocked(versions)) {
+      const key = `${versions[0].account} ${id}`;
+      const was = versions.find((v) => v.id === id).popped;
+      if (blockedIds.size) out.set(key, blockedIds);
+      if (blockedIds.size === was.length) continue;
+      await db.run('UPDATE auto_pops SET popped = ? WHERE psn_account_id = ? AND np_comm_id = ?',
+        [JSON.stringify([...blockedIds]), versions[0].account, id]);
+    }
   }
   return out;
 }
+
+/** What each version's boost should be, borrowed times and all. */
+const boostsDue = (games, hours) => new Map(games.map((g) => [g.np_comm_id,
+  timeBoost({ time_hours: hours.get(g.np_comm_id)?.hours ?? null, time_idle: g.time_idle })]));
 
 /**
  * What would happen to everybody if it was switched on.
@@ -197,13 +241,12 @@ async function settlePops(db, groups, due, pops) {
  */
 export async function writeReport(db, games, hours, tally) {
   const byId = new Map(games.map((g) => [g.np_comm_id, g]));
-  const due = new Map(games.map((g) => [g.np_comm_id,
-    timeBoost({ time_hours: hours.get(g.np_comm_id)?.hours ?? null, time_idle: g.time_idle })]));
+  const due = boostsDue(games, hours);
+  const noBoost = await settlePops(db, { games, hours });
 
   const pops = (await db.query(
     `SELECT psn_account_id, np_comm_id, popped, popped_at FROM auto_pops WHERE popped <> '[]'`,
   )).filter((p) => byId.has(p.np_comm_id));
-  const poppedBy = await settlePops(db, versionGroups(games, hours), due, pops);
 
   const ids = [...new Set([
     ...games.filter((g) => due.get(g.np_comm_id) !== Number(g.boost || 0)).map((g) => g.np_comm_id),
@@ -232,13 +275,13 @@ export async function writeReport(db, games, hours, tally) {
       WHERE np_comm_id IN (${q}) AND earned_total > 0`)) {
     const p = people.get(r.psn_account_id);
     if (!p) continue;
-    const popped = poppedBy.get(`${r.psn_account_id} ${r.np_comm_id}`);
+    const popped = noBoost.get(`${r.psn_account_id} ${r.np_comm_id}`);
     let was = 0;
     let will = 0;
     let missed = 0;
     for (const raw of parse(r.earned_ids)) {
       const id = Number(raw);
-      was += now.get(r.np_comm_id)?.get(id) ?? 0;
+      if (!popped?.has(id)) was += now.get(r.np_comm_id)?.get(id) ?? 0;
       const share = then.get(r.np_comm_id)?.get(id) ?? 0;
       if (popped?.has(id)) missed += share;
       else will += share;

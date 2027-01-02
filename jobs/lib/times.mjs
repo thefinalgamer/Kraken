@@ -6,7 +6,7 @@
  * never touch a score by itself and a good one lands with the next re-price.
  */
 import { D1 } from './d1.mjs';
-import { earnedBoostSql, isTimed, timeBoost } from '../../shared/times.mjs';
+import { earnedBoostSql, isTimed, timeBoost, versionHours } from '../../shared/times.mjs';
 
 const TIME_COLS = 'time_hours, time_typed, time_idle';
 
@@ -41,7 +41,39 @@ export async function memberBoosts(db, accounts) {
     );
     for (const r of rows) out.set(r.account, Number(r.boost) || 0);
   } catch (err) {
-    if (!/no such column/i.test(String(err?.message ?? err))) throw err;
+    if (!/no such (column|table: auto_pops)/i.test(String(err?.message ?? err))) throw err;
+  }
+  return out;
+}
+
+/**
+ * Map("account game" -> boost they are not paid), for one member or for some games.
+ * Auto pops, see shared/autopop.mjs. Ask only once the trophies carry their new boosts.
+ */
+export async function unpaidBoosts(db, { account = null, games = null }) {
+  const out = new Map();
+  const ask = async (where, params) => {
+    for (const r of await db.query(
+      `SELECT ap.psn_account_id AS account, ap.np_comm_id AS game, SUM(t.boost) AS unpaid
+         FROM auto_pops ap
+        CROSS JOIN json_each(ap.popped) e
+        CROSS JOIN trophies t ON t.np_comm_id = ap.np_comm_id AND t.trophy_id = e.value
+        WHERE ${where} GROUP BY ap.psn_account_id, ap.np_comm_id`, params)) {
+      if (Number(r.unpaid) > 0) out.set(`${r.account} ${r.game}`, Number(r.unpaid));
+    }
+  };
+  try {
+    if (account !== null) await ask('ap.psn_account_id = ?', [account]);
+    else {
+      const per = D1.chunkSize(1);
+      for (let i = 0; i < games.length; i += per) {
+        const part = games.slice(i, i + per);
+        await ask(`ap.np_comm_id IN (${part.map(() => '?').join(',')})`, part);
+      }
+    }
+  } catch (err) {
+    // Before migration 050, or before 048: nobody has any.
+    if (!/no such (table|column)/i.test(String(err?.message ?? err))) throw err;
   }
   return out;
 }
@@ -103,6 +135,7 @@ export async function settleTimes(db) {
 
   const games = await db.query(
     `SELECT np_comm_id, platform, title_search, max_points, time_hours, time_people,
+            time_typed, time_idle, trophy_count,
             EXISTS (SELECT 1 FROM member_games mg
                      WHERE mg.np_comm_id = games.np_comm_id AND mg.progress = 100) AS finished
        FROM games
@@ -113,6 +146,13 @@ export async function settleTimes(db) {
     games.filter((g) => g.finished && g.max_points > 0 && isTimed(g.platform)),
     meta.unlinked,
   );
+
+  // A version with no usable time goes by the other one's. Nobody is counted for a
+  // borrowed time, which is how /time knows to say where it came from.
+  const borrowed = versionHours(games.filter((g) => g.max_points > 0).map((g) => ({
+    ...g, time_hours: want.get(g.np_comm_id)?.hours ?? null,
+  })));
+  for (const [id, b] of borrowed) if (b.from) want.set(id, { hours: b.hours, people: 0 });
 
   const writes = [];
   for (const g of games) {

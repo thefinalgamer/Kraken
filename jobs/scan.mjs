@@ -42,6 +42,7 @@ import { settleConsoles } from './lib/consoles.mjs';
 import { drawCards, drawProfiles, drawBoard, drawUpdate, drawGame } from './lib/cards.mjs';
 import { settleGoals } from './lib/goals.mjs';
 import { settleRarest } from './lib/rarest.mjs';
+import { autoPopTest } from './lib/autopop-test.mjs';
 import { titleProgress } from './lib/progress.mjs';
 import { checkNames, saveNames } from './lib/identity.mjs';
 import { cleanTitle } from './lib/titles.mjs';
@@ -462,6 +463,14 @@ async function main() {
     const daysLeft = psn.daysUntilReauth();
     if (daysLeft !== null && daysLeft <= 3) {
       await announce('the token expiry warning', () => warnTokenExpiry(daysLeft));
+    }
+
+    // Martin's own account only, once, and it changes no scores. See lib/autopop-test.mjs.
+    try {
+      const test = await autoPopTest(db, psn, member);
+      if (test) console.log(`Auto pop test: ${test.lists} lists read, ${test.missed} missed`);
+    } catch (err) {
+      console.error('The auto pop test did not finish (the scan is saved):', err?.message ?? err);
     }
 
     console.log(

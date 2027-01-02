@@ -105,3 +105,48 @@ export function shareBoost(trophies, boost) {
   for (const { t } of parts) t.points += t.boost;
   return trophies;
 }
+
+/** A time under this much of the other version's was spoiled by auto pops. */
+export const SPOILED_UNDER = 1 / 3;
+
+/**
+ * The hours every version should go by, once the ones with none borrow.
+ *
+ * GTA V on PS5 measured twelve minutes, because nearly everybody here moved a PS4
+ * save over, so whoever really played it got no boost. Martin, 2 January 2027:
+ * "games like gta 5 that need a time use the one on ps4 if the trophy list count is
+ * the same". It goes both ways round, and a version nobody has timed borrows too.
+ *
+ * SAME NUMBER OF TROPHIES OR NOTHING. That is what stops the 2005 Resident Evil 4
+ * taking the remake's 72 hours. A time a mod typed is never replaced, and an idle
+ * game neither lends nor borrows.
+ *
+ * @param games [{ np_comm_id, title_search, platform, trophy_count, time_hours, time_typed, time_idle }]
+ * @returns Map(np_comm_id -> { hours, from }) where `from` is the version it borrowed, or null
+ */
+export function versionHours(games) {
+  const groups = new Map();
+  for (const g of games) {
+    if (!isTimed(g.platform) || Number(g.time_idle) === 1) continue;
+    const key = `${g.title_search}\u0000${g.trophy_count}`;
+    groups.set(key, [...(groups.get(key) ?? []), g]);
+  }
+  const out = new Map();
+  for (const g of games) out.set(g.np_comm_id, { hours: gameHours(g), from: null });
+  for (const [key, versions] of groups) {
+    if (key.startsWith('null\u0000') || key.startsWith('\u0000') || versions.length < 2) continue;
+    for (const g of versions) {
+      if (g.time_typed != null) continue;
+      const own = gameHours(g);
+      const lender = versions
+        .filter((v) => v !== g && gameHours(v) >= TIME_BOOST.from)
+        .sort((a, b) => (b.time_typed != null) - (a.time_typed != null) || gameHours(b) - gameHours(a))[0];
+      if (!lender) continue;
+      const theirs = gameHours(lender);
+      if (own === null || own < theirs * SPOILED_UNDER) {
+        out.set(g.np_comm_id, { hours: theirs, from: lender.np_comm_id });
+      }
+    }
+  }
+  return out;
+}

@@ -32,6 +32,7 @@
 
 import { D1 } from './lib/d1.mjs';
 import { PsnClient } from './lib/psn.mjs';
+import { findAutoPops } from './lib/autopops.mjs';
 
 const env = process.env;
 
@@ -356,6 +357,25 @@ const report = (row, label) => {
     console.log('  nothing on the website is waiting on it.');
   }
 };
+
+/**
+ * AUTO POPS FIRST. It borrows this job because this one already has a PSN login and a
+ * button to press, and it does nothing once everybody has been checked. A run that had
+ * auto pops to look for stops there, so the two can never add up to more than GitHub's
+ * two hours. Changes no scores, see lib/autopops.mjs.
+ */
+try {
+  const pops = await findAutoPops(db, connect, { deadline: started + BUDGET_MS });
+  if (pops?.looked || pops?.left) {
+    console.log(`Auto pops: ${pops.looked} checked, ${pops.found} found, ` +
+      `${pops.failed} could not be read, ${pops.left} left. ` +
+      (pops.left ? 'Run it again to carry on.' : 'The list is ready.'));
+    process.exit(0);
+  }
+} catch (err) {
+  console.error('The auto pop check stopped:', err?.message ?? err);
+  process.exit(1);
+}
 
 const remaining = await db.one(PROGRESS);
 report(remaining, 'Before');
